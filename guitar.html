@@ -540,6 +540,7 @@
   <div class="tsc-body" id="tscBody">
     <!-- Upload -->
     <div class="tsc-upload" id="tscUpload">
+      <p id="tscConnection" role="status"></p>
       <div class="drop-zone" id="tscDropZone">
         <span class="big">🎵</span>
         <p class="hint">拖拽音频文件到此处，或 <span id="tscPick">点击选择</span></p>
@@ -547,6 +548,7 @@
         <input type="file" id="tscFile" accept=".mp3,.wav,.ogg,.flac,.m4a,.webm">
       </div>
       <div class="tsc-btns">
+        <button class="tsc-btn sec" id="tscDemo">▶ 试听示例谱</button>
         <button class="tsc-btn rec" id="tscRec">🎤 录音</button>
         <button class="tsc-btn sec" id="tscBack">← 返回歌单</button>
       </div>
@@ -659,7 +661,8 @@
       </div>
     </div>
     <div class="ct-tbar">
-      <span class="ct-autoind" id="ctAutoInd">—</span>
+      <span class="ct-autoind" role="status" id="ctAutoInd">—</span>
+      <button id="ctBackup" hidden>导出当前草稿</button>
       <div class="ct-sep"></div>
       <div class="ct-tpg"><button id="ctTpDown">♭−</button><span class="ct-tpv" id="ctTpVal">0</span><button id="ctTpUp">♯+</button></div>
       <div class="ct-sep"></div>
@@ -1160,10 +1163,14 @@ function loadHistory(){
   list.innerHTML = '<div style="text-align:center;color:#5a4a70;font-size:12px;padding:8px">⏳ 加载历史...</div>';
   wrap.style.display = '';
 
+  var connection = document.getElementById('tscConnection');
+  connection.textContent = '正在连接本机扒谱服务…';
   fetch(API + '/api/transcriptions')
     .then(function(r){ return r.json(); })
     .then(function(items){
-      if (!items || !items.length) {
+      if (!Array.isArray(items)) throw new Error('无法读取转录历史');
+      connection.textContent = '本机服务已连接，可以上传或录音。';
+      if (!items.length) {
         list.innerHTML = '<div style="text-align:center;color:#3a2a50;font-size:12px;padding:8px">暂无历史转录</div>';
         return;
       }
@@ -1191,7 +1198,8 @@ function loadHistory(){
         });
       });
     }).catch(function(){
-      list.innerHTML = '<div style="text-align:center;color:#3a2a50;font-size:12px;padding:8px">⚠ 后端未连接，历史不可用</div>';
+      connection.textContent = '本机服务未连接。可以直接试听示例；处理自己的录音请先运行 guitar-transcriber/start.bat。';
+      wrap.style.display = 'none';
     });
 }
 
@@ -1337,6 +1345,19 @@ function pollTask(taskId){
   }, 1500);
 }
 
+document.getElementById('tscDemo').addEventListener('click', function(){
+  // Standard tuning, open-string arpeggios in two bars of 4/4.
+  var tuning = [64, 59, 55, 50, 45, 40];
+  var bars = [[6, 3, 2, 1], [5, 3, 2, 1]].map(function(strings){
+    return {notes: strings.map(function(string, beat){
+      return {string: string, fret: 0, beat: beat, pitch: tuning[string - 1], duration: 1};
+    })};
+  });
+  var demo = {title: '示例 · 空弦练习', tempo: 96, duration: 5, num_bars: 2, note_count: 8, bars: bars};
+  showResult(demo);
+  playTab(demo);
+});
+
 // Show result
 function showResult(data){
   hideAll();
@@ -1352,7 +1373,8 @@ function showResult(data){
   document.getElementById('tscDur').textContent = (data.duration || 0) + 's';
   document.getElementById('tscTempo').textContent = data.tempo || '-';
 
-  currentMidiUrl = API + data.midi_url;
+  currentMidiUrl = data.midi_url ? API + data.midi_url : null;
+  document.getElementById('tscDownloadMidi').style.display = currentMidiUrl ? '' : 'none';
 
   // Store tab data for capo re-render
   window._tscTabData = data;
@@ -1829,15 +1851,15 @@ function transposeChordPro(text, semitones){
 
 var CT_STORE = 'custom-tabs-data';
 function ctLoadAll(){ try{ return JSON.parse(localStorage.getItem(CT_STORE)) || {}; }catch(e){ return {}; } }
-function ctSaveAll(data){ try{ localStorage.setItem(CT_STORE, JSON.stringify(data)); }catch(e){ alert('保存失败：localStorage 可能已满。'); } }
+function ctSaveAll(data){ try{ localStorage.setItem(CT_STORE, JSON.stringify(data)); return true; }catch(e){ return false; } }
 function ctGetTab(id){ var a = ctLoadAll(); return a[id] || null; }
 function ctSaveTab(tab){
   var a = ctLoadAll(), id = tab.id || ('tab_' + Date.now());
   tab.id = id; tab.updatedAt = Date.now();
   if(!tab.createdAt) tab.createdAt = Date.now();
-  a[id] = tab; ctSaveAll(a); return id;
+  a[id] = tab; return ctSaveAll(a) ? id : null;
 }
-function ctDeleteTab(id){ var a = ctLoadAll(); delete a[id]; ctSaveAll(a); }
+function ctDeleteTab(id){ var a = ctLoadAll(); delete a[id]; return ctSaveAll(a); }
 
 function ctFmtTime(ts){
   var diff = Date.now() - ts;
@@ -1876,12 +1898,21 @@ function ctDoSave(showFb){
     artist: ctEArtist.value.trim(), key: ctEKey.value, capo: ctECapo.value,
     tempo: ctETempo.value, content: ctEText.value
   };
+  clearTimeout(ctAutoTimer);
   var sid = ctSaveTab(tab);
+  document.getElementById('ctBackup').hidden = !!sid;
+  if(!sid){
+    ctSave.textContent = '重试保存'; ctSave.classList.remove('sv-ok');
+    ctUpdateAutoInd('未保存 · 浏览器存储不可用，可导出草稿');
+    return false;
+  }
+  ctUpdateAutoInd('已保存到本机');
   ctEditingId = sid; ctOrigContent = ctEText.value; ctTpOffset = 0; ctTpVal.textContent = '0';
   if(showFb !== false){
-    ctSave.textContent = '✓ 已保存'; ctSave.classList.add('sv-ok'); ctUpdateAutoInd('已保存');
+    ctSave.textContent = '✓ 已保存'; ctSave.classList.add('sv-ok'); ctUpdateAutoInd('已保存到本机');
     setTimeout(function(){ ctSave.textContent = '💾 保存'; ctSave.classList.remove('sv-ok'); }, 1500);
   }
+  return true;
 }
 
 function ctRenderList(filter){
@@ -1917,6 +1948,8 @@ function ctShowList(){
 }
 
 function ctOpenEditor(tabId){
+  document.getElementById('ctBackup').hidden = true;
+  ctSave.textContent = '💾 保存';
   ctEditingId = tabId || null; ctTpOffset = 0; ctTpVal.textContent = '0';
   if(tabId){
     var tab = ctGetTab(tabId);
@@ -1936,13 +1969,15 @@ function ctOpenEditor(tabId){
   ctEText.focus();
 }
 
-function ctCloseEditor(){
-  ctDoSave(false);
+function ctCloseEditor(deleted){
+  clearTimeout(ctAutoTimer);
+  if(!deleted && !ctDoSave(false)) return false;
   ctLView.style.display = ''; ctEView.classList.remove('on');
   ctSave.style.display = 'none'; ctBack.style.display = 'none';
   ctTopTitle.textContent = '✏️ 自编曲谱';
   ctEditingId = null; ctTpOffset = 0; ctOrigContent = '';
   ctRenderList(ctFilter);
+  return true;
 }
 
 function ctAutoSave(){
@@ -2063,7 +2098,7 @@ document.getElementById('ctsCard').addEventListener('click', function(){
   ctOvl.classList.add('on'); ctShowList();
 });
 document.getElementById('ctClose').addEventListener('click', function(){
-  if(ctEView.classList.contains('on')) ctCloseEditor();
+  if(ctEView.classList.contains('on') && !ctCloseEditor()) return;
   ctOvl.classList.remove('on');
 });
 document.getElementById('ctBack').addEventListener('click', function(){ ctCloseEditor(); });
@@ -2090,13 +2125,14 @@ document.getElementById('ctLImport').addEventListener('change', function(){
   reader.onload = function(e){
     try{
       var data = JSON.parse(e.target.result);
-      if(data.content){
-        data.id = null; ctSaveTab(data); ctRenderList(ctFilter);
+      if(typeof data.content === 'string'){
+        data.id = null; if(!ctSaveTab(data)) return alert('导入未保存，请检查浏览器存储。'); ctRenderList(ctFilter);
         alert('导入成功！');
       } else if(typeof data === 'object'){
         var all = ctLoadAll(), count = 0;
         for(var k in data){ if(data[k].content){ var nid = 'tab_' + Date.now() + '_' + (count++); data[k].id = nid; data[k].updatedAt = Date.now(); all[nid] = data[k]; } }
-        ctSaveAll(all); ctRenderList(ctFilter);
+        if(!ctSaveAll(all)) return alert('导入未保存，请检查浏览器存储。');
+        ctRenderList(ctFilter);
         alert('导入成功！已导入 ' + count + ' 首曲谱。');
       }
     }catch(err){ alert('导入失败：文件格式不正确。'); }
@@ -2121,6 +2157,8 @@ document.getElementById('ctTpDown').addEventListener('click', function(){
   ctEText.value = transposeChordPro(ctOrigContent, ctTpOffset); ctUpdatePreview();
 });
 
+document.getElementById('ctBackup').addEventListener('click', ctExportJson);
+
 // Export buttons
 document.getElementById('ctExportTxt').addEventListener('click', ctExportTxt);
 document.getElementById('ctExportJson').addEventListener('click', ctExportJson);
@@ -2133,8 +2171,8 @@ document.getElementById('ctDelete').addEventListener('click', function(){
 document.getElementById('ctDelCancel').addEventListener('click', function(){ ctDelOvl.classList.remove('on'); ctPendingDel = null; });
 document.getElementById('ctDelConfirm').addEventListener('click', function(){
   if(ctPendingDel){
-    ctDeleteTab(ctPendingDel);
-    if(ctPendingDel === ctEditingId){ ctCloseEditor(); }
+    if(!ctDeleteTab(ctPendingDel)) return alert('删除失败，请检查浏览器存储。');
+    if(ctPendingDel === ctEditingId){ ctCloseEditor(true); }
     ctRenderList(ctFilter);
   }
   ctDelOvl.classList.remove('on'); ctPendingDel = null;
