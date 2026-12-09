@@ -538,6 +538,7 @@
     <button id="tscClose" class="tsc-close-btn">✕ 关闭</button>
   </div>
   <div class="tsc-body" id="tscBody">
+    <small>木吉他采样来自 <a href="https://github.com/nbrosowsky/tonejs-instruments">N. Brosowsky / tonejs-instruments</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></small>
     <!-- Upload -->
     <div class="tsc-upload" id="tscUpload">
       <p id="tscConnection" role="status"></p>
@@ -587,6 +588,7 @@
       <div class="at-wrap" id="tscAtWrap"><div id="tscAtRender"></div></div>
       <p class="note">※ AI 转录结果仅供参考，复杂曲目可能需要手动调整</p>
       <div class="tsc-actions">
+        <label>音色 <select id="tscTone"><option value="sample">木吉他采样</option><option value="synth">原合成音色</option></select></label>
         <button class="tsc-btn" id="tscPlay">▶ 播放</button>
         <button class="tsc-btn" id="tscStop" style="display:none">⏹ 停止</button>
         <button class="tsc-btn" id="tscDownloadMidi">⬇ 下载 .mid</button>
@@ -1346,14 +1348,18 @@ function pollTask(taskId){
 }
 
 document.getElementById('tscDemo').addEventListener('click', function(){
-  // Standard tuning, open-string arpeggios in two bars of 4/4.
-  var tuning = [64, 59, 55, 50, 45, 40];
-  var bars = [[6, 3, 2, 1], [5, 3, 2, 1]].map(function(strings){
-    return {notes: strings.map(function(string, beat){
-      return {string: string, fret: 0, beat: beat, pitch: tuning[string - 1], duration: 1};
-    })};
+  var tuning = [40,45,50,55,59,64];
+  var shapes = [[-1,3,2,0,0,0],[-1,0,2,0,1,0],[-1,-1,0,2,1,1],[3,2,0,0,0,1]];
+  var bars = shapes.map(function(shape){
+    var notes = [];
+    shape.forEach(function(fret,i){
+      if(fret < 0) return;
+      var pitch = tuning[i] + fret, beat = notes.length * 0.035;
+      notes.push({string:6-i, fret:fret, pitch:pitch, beat:beat, duration:3.9-beat, velocity:86-i*3});
+    });
+    return {notes:notes};
   });
-  var demo = {title: '示例 · 空弦练习', tempo: 96, duration: 5, num_bars: 2, note_count: 8, bars: bars};
+  var demo = {title:'示例 · Cmaj7 → Am7 → Dm7 → G7', tempo:96, duration:10, num_bars:4, chord_count:4, note_count:20, bars:bars, demo:true};
   showResult(demo);
   playTab(demo);
 });
@@ -1393,14 +1399,16 @@ document.getElementById('tscCapoDown').addEventListener('click', function(){
   if(window._tscCapo > 0){
     window._tscCapo--;
     document.getElementById('tscCapoVal').textContent = window._tscCapo;
-    renderTab(window._tscTabData, window._tscCapo);
+    renderTab(window._tscTabData, window._tscTabData.demo ? 0 : window._tscCapo);
+    if(window._tscTabData.demo && _pbPlaying) playTab(window._tscTabData);
   }
 });
 document.getElementById('tscCapoUp').addEventListener('click', function(){
   if(window._tscCapo < 11){
     window._tscCapo++;
     document.getElementById('tscCapoVal').textContent = window._tscCapo;
-    renderTab(window._tscTabData, window._tscCapo);
+    renderTab(window._tscTabData, window._tscTabData.demo ? 0 : window._tscCapo);
+    if(window._tscTabData.demo && _pbPlaying) playTab(window._tscTabData);
   }
 });
 
@@ -1539,7 +1547,7 @@ function _ensurePlaybackGraph(ctx) {
   reverb.normalize = true;
 
   var wet = ctx.createGain();
-  wet.gain.value = 0.55;
+  wet.gain.value = 0.12;
   wet.connect(ctx.destination);
 
   reverb.connect(wet);
@@ -1547,13 +1555,33 @@ function _ensurePlaybackGraph(ctx) {
   return { dry: dry, reverb: reverb };
 }
 
-function playTab(data) {
+var sampleRoots = [[40,'E2'],[45,'A2'],[50,'D3'],[55,'G3'],[59,'B3'],[64,'E4'],[69,'A4'],[74,'D5']];
+var sampleBank;
+function loadGuitarSamples(ctx){
+  if(!sampleBank) sampleBank = Promise.all(sampleRoots.map(async function(root){
+    var response = await fetch('guitar-samples/' + root[1] + '.mp3');
+    if(!response.ok) throw Error('采样无法加载');
+    return ctx.decodeAudioData(await response.arrayBuffer());
+  })).catch(function(error){ sampleBank = null; throw error; });
+  return sampleBank;
+}
+
+async function playTab(data) {
   stopPlayback();
 
   var ctx = new (window.AudioContext || window.webkitAudioContext)();
   _pbCtx = ctx;
   _pbPlaying = true;
 
+  var samples;
+  try {
+    await ctx.resume();
+    if(document.getElementById('tscTone').value === 'sample') samples = await loadGuitarSamples(ctx);
+  } catch(error){
+    if(ctx === _pbCtx){ stopPlayback(); alert('音频加载失败，可重试或选择原合成音色。'); }
+    return;
+  }
+  if(ctx !== _pbCtx) return;
   var graph = _ensurePlaybackGraph(ctx);
 
   var tempo = data.tempo || 120;
@@ -1563,34 +1591,38 @@ function playTab(data) {
   var bars = data.bars || [];
   if (!bars.length) { stopPlayback(); return; }
 
-  for (var bi = 0; bi < bars.length; bi++) {
-    var notes = bars[bi].notes || [];
-    var barStartBeat = bi * 4;
-    for (var ni = 0; ni < notes.length; ni++) {
-      var n = notes[ni];
-      var freq = 440 * Math.pow(2, (n.pitch - 69) / 12);
-      var startTime = now + (barStartBeat + n.beat) * spb;
-      // Extend duration so notes overlap naturally (legato)
-      var dur = Math.max(0.8, n.duration * spb * 2.5);
-
-      var buf = createKSBuffer(ctx, freq, dur, n.velocity || 100);
-      var src = ctx.createBufferSource();
-      src.buffer = buf;
-      var g = ctx.createGain();
-      // Fade out at the very end of the buffer to avoid click
-      var bufDur = buf.duration;
-      g.gain.setValueAtTime(1, startTime);
-      g.gain.setValueAtTime(1, startTime + bufDur - 0.02);
-      g.gain.linearRampToValueAtTime(0, startTime + bufDur);
-      // Connect to both dry and reverb
-      src.connect(g);
-      g.connect(graph.dry);
-      g.connect(graph.reverb);
-      src.start(startTime);
-      // No hard stop — buffer plays to end naturally
-      _pbNodes.push(src, g);
+  var events = [];
+  bars.forEach(function(bar,i){
+    bar.notes.forEach(function(note){ events.push({note:note, beat:i*4+note.beat}); });
+  });
+  events.sort(function(a,b){ return a.beat-b.beat; });
+  var nextBeat = {};
+  events.reverse().forEach(function(event){
+    var n = event.note;
+    var length = Math.min(n.duration, (nextBeat[n.string] ?? Infinity) - event.beat);
+    nextBeat[n.string] = event.beat;
+    if(length <= 0) return;
+    var start = now + event.beat*spb, duration = Math.max(0.01,length*spb);
+    var src = ctx.createBufferSource();
+    var pitch = n.pitch + (data.demo ? window._tscCapo : 0);
+    if(samples){
+      var index = 0;
+      sampleRoots.forEach(function(root,i){
+        if(Math.abs(root[0]-pitch) < Math.abs(sampleRoots[index][0]-pitch)) index=i;
+      });
+      src.buffer = samples[index];
+      src.playbackRate.value = Math.pow(2,(pitch-sampleRoots[index][0])/12);
+    } else {
+      src.buffer = createKSBuffer(ctx,440*Math.pow(2,(pitch-69)/12),duration,n.velocity);
     }
-  }
+    var gain = ctx.createGain(), volume = samples ? (n.velocity || 90)/180 : 1;
+    gain.gain.setValueAtTime(volume,start);
+    gain.gain.setValueAtTime(volume,start+Math.max(0,duration-0.035));
+    gain.gain.linearRampToValueAtTime(0,start+duration);
+    src.connect(gain); gain.connect(graph.dry); gain.connect(graph.reverb);
+    src.start(start); src.stop(start+duration);
+    _pbNodes.push(src,gain);
+  });
 
   // Highlight
   var totalBars = bars.length;
@@ -1657,6 +1689,7 @@ function stopPlayback() {
   document.getElementById('tscStop').style.display = 'none';
 }
 
+document.getElementById('tscTone').addEventListener('change',function(){ if(_pbPlaying) playTab(window._tscTabData); });
 document.getElementById('tscPlay').addEventListener('click', function(){
   if (window._tscTabData) playTab(window._tscTabData);
 });
