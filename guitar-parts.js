@@ -55,6 +55,7 @@ const GuitarParts = (() => {
   function patternNotes(pattern,shape,capo,tempo){
     const notes=[], grid=Array.from(pattern[2]),meter=pattern[3];
     const sounding=tuning.map((_,i)=>i).filter(i=>shape[i]>=0);
+    const lastAttack=grid.reduce((last,action,i)=>action==='·'?last:i,-1);
     grid.forEach((action,i)=>{
       if(action==='·')return;
       let strings=sounding;
@@ -67,6 +68,7 @@ const GuitarParts = (() => {
       strings.forEach((j,k)=>{
         const beat=slot*meter/grid.length+(action==='合'?0:k*.008*tempo/60);
         notes.push({beat,duration:action==='×'?Math.min(.13*tempo/60,meter-beat):meter-beat,
+          trailingBeats:i===lastAttack && action!=='×'?(grid.length-1-i)*meter/grid.length:0,
           pitch:tuning[j]+shape[j]+capo,string:6-j,strum:'↓↑'.includes(action),
           velocity:action==='↑'||action==='×'?63:(i===0?96:82)});
       });

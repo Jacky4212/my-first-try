@@ -1905,6 +1905,9 @@ async function playTab(data) {
     }
     var fadeStart = start + duration - release;
     release *= releaseScale;
+    // Fade a ringing final stroke gently across trailing empty subdivisions.
+    var extraTail = Math.min((n.trailingBeats || 0)*spb*0.45, 0.32);
+    release += Math.min(extraTail, Math.max(0, start + nextStringGap*spb + 0.12 - fadeStart - release));
     var end = fadeStart + release;
     var silentRamp = Math.min(0.008, release*0.15);
     gain.gain.setValueAtTime(volume, fadeStart);
