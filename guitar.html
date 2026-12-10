@@ -439,6 +439,37 @@
 #rhythmGrid span{display:grid;text-align:center;min-width:25px;background:#322d3b;border-radius:4px}
 #rhythmGrid .current{background:#316d58;color:white}
 #rhythmPanel select,#rhythmPanel input,#rhythmPanel button{font:inherit}
+.vwr .bot{background:#15151b;border-top:1px solid #34303d;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#vRoll,.reader-toggle{border:1px solid #514b5b;background:#26232d;color:#eee9f2;border-radius:8px;font:inherit;padding:6px 12px}
+#vRoll.on{background:#653533}
+#readerSettings:not([hidden]){width:100%;display:flex;align-items:center;justify-content:center;gap:10px 16px;flex-wrap:wrap;max-height:30vh;overflow:auto;border-top:1px solid #403947;padding-top:8px}
+#readerSettings .sep{display:none}
+#scorePosition:empty{display:none}
+#scorePosition{font-size:13px;color:#d5c9df;font-variant-numeric:tabular-nums}
+.ct-eview{flex-direction:column}
+.ct-playbar{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid #393240;flex:none}
+.ct-playbar output{color:#f5c7dc;font-size:13px}
+#ctAudition,#ctInsertChord,#ctInsertNote{border-radius:7px;padding:7px 12px;font:inherit;cursor:pointer}
+#ctAudition{background:#efadcc;color:#211723;border:0;font-weight:650}
+#ctInsertChord,#ctInsertNote{background:#37303f;color:#f1e9f4;border:1px solid #5d5065}
+.ct-eside label,.ct-fields summary,.ct-eside .ct-fld label,.ct-eside .ct-sttl,.ct-tbar .ct-autoind{color:#cbbfd3}
+.ct-fields{width:100%}.ct-fields summary{cursor:pointer;padding:6px 0}.ct-fields[open] summary{margin-bottom:6px}
+.ct-eside select,.ct-eside input{max-width:100%;color-scheme:dark}
+.ct-tbar button{color:#d1c4d9}
+.vwr button:focus-visible,.ct-ovl :focus-visible{outline:2px solid #a8d8ea;outline-offset:2px}
+@media(max-width:650px){
+ .ct-top .ct-tbtns{flex-wrap:wrap;justify-content:flex-end;gap:4px}
+ .ct-ovl .ct-top{padding:6px 8px}
+ .ct-ebody{min-height:0}
+ .ct-eside{max-height:32vh;align-items:center}
+ .ct-emid,.ct-eprev{min-height:180px}
+ .ct-tbar{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto}
+ .ct-tbar>*{flex:none}
+ .vwr .bot{gap:6px}
+ #introPlay,#vRoll,#readerToggle,#ctAudition,#ctSave,#ctInsertChord,#ctInsertNote{min-height:44px}
+ #readerSettings button,.ct-tbar button{min-width:28px;min-height:28px}
+ #readerSettings label{display:inline-flex;align-items:center;min-height:32px}
+}
 </style>
 </head>
 <body>
@@ -481,7 +512,7 @@
 <div class="vwr" id="vwr">
   <div class="top">
     <span class="t" id="vTitle">—</span>
-    <button id="vClose">✕</button>
+    <button id="vClose" aria-label="关闭读谱">✕</button>
   </div>
   <div class="body" id="vBody">
     <div class="ld" id="vLd">加载中...</div>
@@ -501,16 +532,20 @@
   </details>
   <div class="bot">
     <button class="btr" id="introPlay" hidden>▶ 播放《后来》</button>
-    <span id="scoreOptions" hidden><label><input type="checkbox" id="seekScore" checked>点谱跳转</label> <label><input type="checkbox" id="vocalTrack" checked>钢琴主唱</label> <output id="scorePosition"></output></span>
+
     <button class="btr" id="vRoll">▶ 自动滚动</button>
 
+    <output id="scorePosition"></output>
+    <button id="readerToggle" class="reader-toggle" aria-controls="readerSettings" aria-expanded="false">读谱设置 ▾</button>
+    <div id="readerSettings" hidden>
+    <span id="scoreOptions" hidden><label><input type="checkbox" id="seekScore" checked>点谱跳转</label> <label><input type="checkbox" id="vocalTrack" checked>钢琴主唱</label></span>
     <div class="sep"></div>
 
     <div class="cgrp">
-      <span class="lb">速度</span>
+      <span class="lb">滚动速度</span>
       <span class="vl" id="spdVal">4.0</span>
-      <input type="range" id="spdRng" min="1" max="10" step="0.1" value="4">
-      <input type="text" class="ni" id="spdInp" value="4.0" maxlength="4" inputmode="decimal">
+      <input type="range" id="spdRng" aria-label="自动滚动速度" min="1" max="10" step="0.1" value="4">
+      <input type="text" class="ni" id="spdInp" aria-label="输入滚动速度" value="4.0" maxlength="4" inputmode="decimal">
       <div class="agrp">
         <button data-d="1">▲</button>
         <button data-d="-1">▼</button>
@@ -521,20 +556,20 @@
 
     <div class="cgrp">
       <span class="lb">缩放</span>
-      <button class="zbtn" id="zmOut">−</button>
+      <button class="zbtn" id="zmOut" aria-label="缩小谱面">−</button>
       <span class="vl" id="zmVal" style="min-width:36px">25%</span>
-      <button class="zbtn" id="zmIn">+</button>
+      <button class="zbtn" id="zmIn" aria-label="放大谱面">+</button>
     </div>
 
     <div class="sep"></div>
 
     <div class="cgrp metro">
-      <button class="metro-btn" id="mBtn" title="快捷键 M">▶</button>
+      <button class="metro-btn" id="mBtn" aria-label="开关节拍器" title="快捷键 M">▶</button>
       <span class="lb">BPM</span>
-      <input type="range" id="mBpm" min="40" max="240" value="120" step="1" style="width:70px">
+      <input type="range" id="mBpm" aria-label="节拍速度 BPM" min="40" max="240" value="120" step="1" style="width:70px">
       <span class="vl" id="mBpmV" style="min-width:28px">120</span>
       <span class="bdots" id="mDots"></span>
-      <select class="metro-sel" id="mTime">
+      <select class="metro-sel" id="mTime" aria-label="节拍器拍号">
         <option value="2">2/4</option>
         <option value="3">3/4</option>
         <option value="4" selected>4/4</option>
@@ -546,9 +581,10 @@
 
     <div class="cgrp">
       <span class="lb">变调夹</span>
-      <button class="zbtn" id="cDown">−</button>
+      <button class="zbtn" id="cDown" aria-label="降低变调夹一品">−</button>
       <span class="vl" id="cVal" style="min-width:16px">0</span>
-      <button class="zbtn" id="cUp">+</button>
+      <button class="zbtn" id="cUp" aria-label="升高变调夹一品">+</button>
+    </div>
     </div>
   </div>
 </div>
@@ -646,24 +682,27 @@
 
   <!-- Editor View -->
   <div class="ct-eview" id="ctEView">
+    <div class="ct-playbar"><button id="ctAudition">▶ 试听草稿</button><output id="ctAudioStatus" role="status"></output></div>
     <div class="ct-ebody">
       <div class="ct-eside">
-        <div class="ct-sttl">📋 曲谱信息</div>
+        <details class="ct-fields"><summary>曲谱信息与伴奏设置</summary>
         <div class="ct-fld"><label>标题</label><input type="text" id="ctETitle" placeholder="歌曲名" maxlength="100"></div>
         <div class="ct-fld"><label>艺人</label><input type="text" id="ctEArtist" placeholder="原唱/艺人" maxlength="60"></div>
         <div class="ct-fld"><label>原调</label><select id="ctEKey"><option value="">未指定</option><option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option><option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option></select></div>
         <div class="ct-fld"><label>变调夹</label><select id="ctECapo"><option value="0">无 (0)</option><option value="1">1品</option><option value="2">2品</option><option value="3">3品</option><option value="4">4品</option><option value="5">5品</option><option value="6">6品</option><option value="7">7品</option><option value="8">8品</option><option value="9">9品</option><option value="10">10品</option><option value="11">11品</option><option value="12">12品</option></select></div>
         <div class="ct-fld"><label>速度 BPM</label><input type="number" id="ctETempo" placeholder="如 120" min="20" max="300" step="1"></div>
-        <div class="ct-sttl">🎸 常用和弦</div>
         <label>伴奏节奏 <select id="ctPattern"></select></label>
+        </details>
+        <div class="ct-sttl">插入到光标位置</div>
+
         <label>和弦名 <input id="ctChordName" value="C" placeholder="例如 Bbmaj7、G/B" size="10"></label>
         <button id="ctInsertChord">插入和弦</button>
         <label>单音 <select id="ctPitch"></select></label>
         <label>拍数 <select id="ctLength"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option></select></label>
         <button id="ctInsertNote">插入单音或休止</button>
-        <button id="ctAudition">▶ 试听草稿</button><output id="ctAudioStatus"></output>
+
         <small>和弦按一小节演奏，单音和休止按所选拍数演奏。音名按未夹变调夹的音高填写。</small>
-        <div class="ct-cgrid" id="ctCGrid"></div>
+        <details class="ct-fields"><summary>常用和弦指法</summary><div class="ct-cgrid" id="ctCGrid"></div></details>
       </div>
       <div class="ct-emid">
         <textarea id="ctEText" placeholder="在此输入 ChordPro 格式的吉他谱...
@@ -1002,6 +1041,12 @@ function highlightIntro(beat){
   Object.assign(introMark.style,{left:(x-5*scale)+'px',top:top+'px',width:16*scale+'px',height:Math.max(0,bottom-top)+'px'});
 }
 
+var readerToggle=document.getElementById('readerToggle'), readerSettings=document.getElementById('readerSettings');
+readerToggle.onclick=function(){
+  readerSettings.hidden=!readerSettings.hidden;
+  readerToggle.setAttribute('aria-expanded',String(!readerSettings.hidden));
+  readerToggle.textContent=readerSettings.hidden?'读谱设置 ▾':'收起设置 ▴';
+};
 // ===== Viewer =====
 function openViewer(song){
   stopRoll();
