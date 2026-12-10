@@ -19,3 +19,16 @@ function angelIntro(bar,capo){
     });
   });
 }
+var angelIntroColumns=[
+  [49,100,152,203,254,305,357,408],[511,562,614,665,717],
+  [41,84,127,171,213,257,300,344],[430,473,517,560,603,646,690,733,776],
+  [43,89,134,180,225,271,317,363],[454,500,545,591,637,683,729,774],
+  [49,100,152,203,254,305,357,408],[511,562,614,665]
+];
+var angelTargets=angelIntroColumns.map(function(columns,bar){
+  var notes=angelIntro(bar,0), beats=Array.from(new Set(notes.map(function(n){return n.beat;})));
+  return notes.map(function(n){
+    var scale=1080/813;
+    return {x:columns[beats.indexOf(n.beat)]*scale,y:(647+280*Math.floor(bar/2)+(n.string-1)*22.5)*scale,beat:bar*4+n.beat};
+  });
+});

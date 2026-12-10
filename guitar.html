@@ -977,6 +977,12 @@ vImg.addEventListener('click',function(e){
   if(currentSongId==='tianshi' && document.getElementById('seekScore').checked){
     var bounds=vImg.getBoundingClientRect(), ratio=bounds.width/1080;
     var px=(e.clientX-bounds.left)/ratio,py=(e.clientY-bounds.top)/ratio;
+    var near=angelTargets.flat().filter(function(n){return Math.abs(px-n.x)<30 && Math.abs(py-n.y)<27;});
+    if(near.length){
+      var distance=function(n){return Math.hypot(px-n.x,py-n.y);};
+      playAngel(near.reduce(function(a,b){return distance(a)<=distance(b)?a:b;}).beat);
+      return;
+    }
     var hits=angelChords.map(function(c,i){return {c:c,i:i};}).filter(function(hit){return Math.abs(py-hit.c.y)<85;});
     if(hits.length){var hit=hits.reduce(function(a,b){return Math.abs(px-a.c.x)<Math.abs(px-b.c.x)?a:b;});playAngel(hit.i*4);}
     return;
@@ -1966,14 +1972,16 @@ async function playTab(data) {
     if(data.angel && beat>=offset && barIdx<angelChords.length){
       scorePosition=beat;
       var chord=angelChords[barIdx], image=vImg.getBoundingClientRect(), area=vBody.getBoundingClientRect(), ratio=image.width/1080;
-      var top=image.top+(chord.y-25)*ratio;
+      var notes=angelTargets[barIdx], active=notes && notes.filter(function(n){return n.beat<=beat;}).slice(-1)[0];
+      var marker=active || chord, halfWidth=active?13:28, halfHeight=active?13:25, height=active?26:70;
+      var top=image.top+(marker.y-halfHeight)*ratio;
       if(barIdx!==_pbBarIdx){
         _pbBarIdx=barIdx;
-        if(top<area.top||top+90*ratio>area.bottom){vBody.scrollTop+=top-area.top-30;image=vImg.getBoundingClientRect();top=image.top+(chord.y-25)*ratio;}
+        if(top<area.top||top+90*ratio>area.bottom){vBody.scrollTop+=top-area.top-30;image=vImg.getBoundingClientRect();top=image.top+(marker.y-halfHeight)*ratio;}
         document.getElementById('scorePosition').value=chord.name+' · '+(barIdx+1)+'/'+angelChords.length;
       }
-      introMark.hidden=top<area.top||top+70*ratio>area.bottom;
-      Object.assign(introMark.style,{left:(image.left+(chord.x-28)*ratio)+'px',top:top+'px',width:60*ratio+'px',height:70*ratio+'px'});
+      introMark.hidden=top<area.top||top+height*ratio>area.bottom;
+      Object.assign(introMark.style,{left:(image.left+(marker.x-halfWidth)*ratio)+'px',top:top+'px',width:(halfWidth*2)*ratio+'px',height:height*ratio+'px'});
     }
     if(data.intro && beat>=offset) highlightIntro(beat);
 
