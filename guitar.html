@@ -532,8 +532,9 @@ input[type=checkbox]{accent-color:#c497d5}
   </div>
   <details id="rhythmPanel">
     <summary>扫弦与指弹节奏</summary>
+    <label id="songPatternLabel" hidden>歌曲伴奏节奏（前奏后生效） <select id="songPattern"></select></label>
     <div class="rhythm-controls">
-      <label>节奏 <select id="rhythmSelect"></select></label>
+      <label>示例节奏 <select id="rhythmSelect"></select></label>
       <label>每小节一个和弦 <input id="rhythmChords" value="C G Am F" size="14"></label>
       <button id="rhythmPlay">▶ 试听示例</button>
       <output id="rhythmStatus"></output>
@@ -1016,7 +1017,7 @@ function playAngel(fromBeat){
   stopRoll();stopMetro();
   var bars=angelChords.map(function(c,i){
     if(i<8)return {notes:angelIntro(i,getMeta('tianshi').capo)};
-    return {notes:GuitarParts.patternNotes(rhythms[2],GuitarParts.chord(c.name,CHORD_DEFS).strings,getMeta('tianshi').capo,mBpmV_)};
+    return {notes:GuitarParts.patternNotes(rhythms[Number(songPattern.value)],GuitarParts.chord(c.name,CHORD_DEFS).strings,getMeta('tianshi').capo,mBpmV_)};
   });
   playTab({angel:true,tempo:mBpmV_,fromBeat:fromBeat||0,bars:bars});
 }
@@ -1093,6 +1094,8 @@ function openViewer(song){
   vwr.classList.add('on');
   currentSongId = song.id;
   scoreOptions.hidden=introPlay.hidden=!['hourai','tianshi'].includes(song.id);
+  document.getElementById('songPatternLabel').hidden=song.id!=='tianshi';
+  if(song.id==='tianshi') songPattern.value=getMeta(song.id).patternIndex ?? 2;
   scorePosition=0; document.getElementById('scorePosition').value='';
   if(!introPlay.hidden){
     introPlay.textContent='▶ 播放伴奏';
@@ -1690,12 +1693,17 @@ function _getReverb(ctx) {
   // Generate a simple reverb impulse response (algorithmic)
   if (_REVERB_IR && _REVERB_IR.sampleRate === ctx.sampleRate) return _REVERB_IR;
   var sr = ctx.sampleRate;
-  var len = Math.floor(sr * 2);
+  var len = Math.floor(sr * 0.72);
   var buf = ctx.createBuffer(2, len, sr);
   for (var ch = 0; ch < 2; ch++) {
     var d = buf.getChannelData(ch);
-    for (var i = 0; i < len; i++) {
-      d[i] = (Math.random() * 2 - 1) * Math.pow(0.002, i / len);
+    var firstReflection = Math.round(sr * (ch ? 0.017 : 0.013));
+    var diffuseStart = Math.round(sr * 0.028);
+    d[firstReflection] = 1;
+    var smoothed = 0;
+    for (var i = diffuseStart; i < len; i++) {
+      smoothed = 0.6 * smoothed + 0.4 * (Math.random() * 2 - 1);
+      d[i] = smoothed * Math.pow(0.001, (i - diffuseStart) / (len - diffuseStart));
     }
   }
   _REVERB_IR = buf;
@@ -1779,7 +1787,7 @@ function _ensurePlaybackGraph(ctx) {
   reverb.normalize = true;
 
   var wet = ctx.createGain();
-  wet.gain.value = 0.12;
+  wet.gain.value = 0.14;
   wet.connect(ctx.destination);
 
   reverb.connect(wet);
@@ -1820,6 +1828,7 @@ function loadBank(ctx,instrument,roots){
   return banks[instrument];
 }
 
+var releaseScale=1.44;
 var scheduleTimer=null;
 async function playTab(data) {
   stopPlayback();
@@ -1894,13 +1903,15 @@ async function playTab(data) {
       release=Math.min(nextStringGap<=n.duration ? 0.055 : 0.11, duration*0.4);
       duration+=release;
     }
-    var end = start + duration;
+    var fadeStart = start + duration - release;
+    release *= releaseScale;
+    var end = fadeStart + release;
     var silentRamp = Math.min(0.008, release*0.15);
-    gain.gain.setValueAtTime(volume, end-release);
+    gain.gain.setValueAtTime(volume, fadeStart);
     gain.gain.exponentialRampToValueAtTime(volume*0.012, end-silentRamp);
     gain.gain.linearRampToValueAtTime(0, end);
     src.connect(gain); gain.connect(graph.dry); gain.connect(graph.reverb);
-    src.start(start,samples ? guitarLeadIn[index] : 0); src.stop(start+duration);
+    src.start(start,samples ? guitarLeadIn[index] : 0); src.stop(end);
     src.onended=function(){src.disconnect();gain.disconnect();};
     }});
   });
@@ -1908,6 +1919,7 @@ async function playTab(data) {
   if(data.intro){
     pianoBus=ctx.createGain(); pianoBus.gain.value=vocalTrack.checked?0.32:0;
     pianoBus.connect(ctx.destination);
+    pianoBus.connect(graph.reverb);
     var melody=[];
     houraiOrder.forEach(function(number,i){
       pianoEvents(number).forEach(function(n){melody.push({pitch:n.pitch,beat:i*4+n.beat,duration:n.duration});});
@@ -1922,6 +1934,7 @@ async function playTab(data) {
       var start=now+Math.max(n.beat,offset)*spb, length=(n.beat+n.duration-Math.max(n.beat,offset))*spb;
       var next=melody[i+1], repeated=next && next.pitch===n.pitch;
       var release=repeated?Math.min(.065,length*.25):next && next.pitch?Math.min(.18,spb*.24):Math.min(.30,spb*.40);
+      release *= releaseScale;
       var lift=start+length-(repeated?Math.min(.04,length*.15):0);
       env.gain.setValueAtTime(0,start);
       env.gain.linearRampToValueAtTime(1,start+Math.min(.006,length*.2));
@@ -2003,7 +2016,7 @@ async function playTab(data) {
       }
     }
 
-    if (ctx.currentTime < endTime + (data.intro ? 0.32 : 2)) {
+    if (ctx.currentTime < endTime + (data.intro ? 0.32 * releaseScale + graph.reverb.buffer.duration : 2)) {
       _pbTimer = requestAnimationFrame(updateHighlight);
     } else {
       stopPlayback();
@@ -2090,12 +2103,22 @@ var rhythms=[
   ['4/4 · 同拨与交替低音','1 & 2 & 3 & 4 &','合2交1低2交1',4],
   ['4/4 · 慢速十六分指弹','1 e & a 2 e & a 3 e & a 4 e & a','低3212321交3212321',4],
   ['12/8 · 四组三连音','1 & a 2 & a 3 & a 4 & a','低32交32低32交32',4],
-  ['4/4 · 下－下下上下上下下下上','1 e & a 2 e & a 3 e & a 4 e & a','↓···↓·↓↑↓↑↓·↓·↓↑',4]
+  ['4/4 · 下－下下上下上下下下上','1 e & a 2 e & a 3 e & a 4 e & a','↓···↓·↓↑↓↑↓·↓·↓↑',4],
+  ['4/4 · 下－下下上','1 & 2 & 3 & 4 &','↓···↓·↓↑',4],
+  ['4/4 · 下--下-下下上','1 & 2 & 3 & 4 &','↓··↓·↓↓↑',4]
 ];
 var rhythmSelect=document.getElementById('rhythmSelect'), rhythmGrid=document.getElementById('rhythmGrid');
 var rhythmPlay=document.getElementById('rhythmPlay'), rhythmStatus=document.getElementById('rhythmStatus');
 var rhythmActive=false, lastRhythmCell=-1;
 rhythms.forEach(function(r,i){rhythmSelect.add(new Option(r[0],i));});
+var songPattern=document.getElementById('songPattern');
+rhythms.forEach(function(pattern,index){
+  if(pattern[3]===4 && pattern[0].startsWith('4/4')) songPattern.add(new Option(pattern[0],index));
+});
+songPattern.onchange=function(){
+  setMeta('tianshi',{patternIndex:Number(songPattern.value)});
+  if(introActive && currentSongId==='tianshi') playAngel(scorePosition);
+};
 function drawRhythm(){
   var r=rhythms[rhythmSelect.selectedIndex];
   rhythmGrid.replaceChildren();
