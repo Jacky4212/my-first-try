@@ -115,6 +115,7 @@
   padding:7px 16px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;
   background:#2ecc71;color:#fff;white-space:nowrap
 }
+#introPlay{white-space:nowrap;flex:none}
 .btr:hover{background:#27ae60}
 .btr.on{background:#e74c3c}
 .btr.on:hover{background:#c0392b}
@@ -432,6 +433,12 @@
   .ct-eprev{min-height:150px}
 }
 
+#rhythmPanel{background:#17151f;color:#e4deec;padding:6px 14px;max-height:34vh;overflow:auto;flex:none}
+#rhythmPanel summary{cursor:pointer;font-weight:600}
+.rhythm-controls,#rhythmGrid{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#rhythmGrid span{display:grid;text-align:center;min-width:25px;background:#322d3b;border-radius:4px}
+#rhythmGrid .current{background:#316d58;color:white}
+#rhythmPanel select,#rhythmPanel input,#rhythmPanel button{font:inherit}
 </style>
 </head>
 <body>
@@ -478,9 +485,23 @@
   </div>
   <div class="body" id="vBody">
     <div class="ld" id="vLd">加载中...</div>
+    <div id="introMark" hidden style="position:fixed;pointer-events:none;background:#54bfff32;border-left:3px solid #008dc9;z-index:1"></div>
     <img id="vImg" alt="吉他谱">
   </div>
+  <details id="rhythmPanel">
+    <summary>扫弦与指弹节奏</summary>
+    <div class="rhythm-controls">
+      <label>节奏 <select id="rhythmSelect"></select></label>
+      <label>每小节一个和弦 <input id="rhythmChords" value="C G Am F" size="14"></label>
+      <button id="rhythmPlay">▶ 试听示例</button>
+      <output id="rhythmStatus"></output>
+    </div>
+    <div id="rhythmGrid"></div>
+    <small>↓ 下扫　↑ 上扫　· 空挥　低 拨低音　合 高低音同拨　交 交替低音　1/2/3 从最高发声弦往下数　× 短促止音。速度跟随下方 BPM。</small>
+  </details>
   <div class="bot">
+    <button class="btr" id="introPlay" hidden>▶ 播放《后来》</button>
+    <span id="scoreOptions" hidden><label><input type="checkbox" id="seekScore" checked>点谱跳转</label> <label><input type="checkbox" id="vocalTrack" checked>钢琴主唱</label> <output id="scorePosition"></output></span>
     <button class="btr" id="vRoll">▶ 自动滚动</button>
 
     <div class="sep"></div>
@@ -631,9 +652,17 @@
         <div class="ct-fld"><label>标题</label><input type="text" id="ctETitle" placeholder="歌曲名" maxlength="100"></div>
         <div class="ct-fld"><label>艺人</label><input type="text" id="ctEArtist" placeholder="原唱/艺人" maxlength="60"></div>
         <div class="ct-fld"><label>原调</label><select id="ctEKey"><option value="">未指定</option><option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option><option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option></select></div>
-        <div class="ct-fld"><label>变调夹</label><select id="ctECapo"><option value="0">无 (0)</option><option value="1">1品</option><option value="2">2品</option><option value="3">3品</option><option value="4">4品</option><option value="5">5品</option><option value="6">6品</option><option value="7">7品</option></select></div>
+        <div class="ct-fld"><label>变调夹</label><select id="ctECapo"><option value="0">无 (0)</option><option value="1">1品</option><option value="2">2品</option><option value="3">3品</option><option value="4">4品</option><option value="5">5品</option><option value="6">6品</option><option value="7">7品</option><option value="8">8品</option><option value="9">9品</option><option value="10">10品</option><option value="11">11品</option><option value="12">12品</option></select></div>
         <div class="ct-fld"><label>速度 BPM</label><input type="number" id="ctETempo" placeholder="如 120" min="20" max="300" step="1"></div>
         <div class="ct-sttl">🎸 常用和弦</div>
+        <label>伴奏节奏 <select id="ctPattern"></select></label>
+        <label>和弦名 <input id="ctChordName" value="C" placeholder="例如 Bbmaj7、G/B" size="10"></label>
+        <button id="ctInsertChord">插入和弦</button>
+        <label>单音 <select id="ctPitch"></select></label>
+        <label>拍数 <select id="ctLength"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option></select></label>
+        <button id="ctInsertNote">插入单音或休止</button>
+        <button id="ctAudition">▶ 试听草稿</button><output id="ctAudioStatus"></output>
+        <small>和弦按一小节演奏，单音和休止按所选拍数演奏。音名按未夹变调夹的音高填写。</small>
         <div class="ct-cgrid" id="ctCGrid"></div>
       </div>
       <div class="ct-emid">
@@ -692,6 +721,8 @@
   </div>
 </div>
 
+<script src="guitar-parts.js"></script>
+<script src="hourai-score.js"></script>
 <script>
 (function(){
 'use strict';
@@ -714,11 +745,11 @@ function saveMeta(m){
 }
 function getMeta(id){
   var m = loadMeta();
-  return m[id] || {fav:false, capo:0};
+  return m[id] || {fav:false, capo:id==='hourai'?3:0};
 }
 function setMeta(id, u){
   var m = loadMeta();
-  m[id] = m[id] || {fav:false, capo:0};
+  m[id] = m[id] || {fav:false, capo:id==='hourai'?3:0};
   for(var k in u) m[id][k] = u[k];
   saveMeta(m);
 }
@@ -780,7 +811,7 @@ function renderList(filter){
   }
 
   listEl.innerHTML = sorted.map(function(s){
-    var sm = meta[s.id] || {fav:false, capo:0};
+    var sm = meta[s.id] || {fav:false, capo:s.id==='hourai'?3:0};
     var info = s.size;
     if(s.artist) info = s.artist + ' · ' + info;
     var starCls = sm.fav ? 'star on' : 'star';
@@ -841,7 +872,7 @@ listEl.addEventListener('click', function(e){
     e.stopPropagation();
     var id = e.target.dataset.id;
     var sm = getMeta(id);
-    setMeta(id, {capo: sm.capo >= 7 ? 0 : sm.capo + 1});
+    setMeta(id, {capo: sm.capo >= 12 ? 0 : sm.capo + 1});
     renderList(filterText);
     return;
   }
@@ -851,6 +882,125 @@ listEl.addEventListener('click', function(e){
   var song = SONGS.find(function(s){ return s.id === card.dataset.id; });
   if(song) openViewer(song);
 });
+
+var introPlay = document.getElementById('introPlay'), introMark = document.getElementById('introMark');
+var introActive = false;
+// Columns are eighth-note positions on the first staff, with [string, relative fret] pairs.
+var introColumns = [
+  [[5,3],[2,1],[1,0]], [[3,0]], [[1,0]], [[1,1]],
+  [[5,2],[2,0],[1,0]], [[3,0]], [[1,0]], [[1,1]],
+  [[5,0],[2,1],[1,0]], [[3,2]], [[1,0]], [[1,1]],
+  [[6,3],[1,3]], [[4,2]], [[2,1]], []
+];
+// Each event carries its beat and horizontal position in the original 1080px score.
+var openingX = [101,160,219,279,338,398,458,518,628,690,752,814,877,939,1001];
+function accompaniment(xs,bass,upper,inner,alternateBass){
+  return xs.map(function(x,i){
+    var notes = i%2 ? [inner] : upper.slice();
+    if(i===0) notes.push(bass);
+    if(i===4 && alternateBass) notes=[alternateBass];
+    return [i/2,x,notes];
+  });
+}
+var scoreBars = [
+  introColumns.slice(0,8).map(function(notes,i){return [i/2,openingX[i],notes];}),
+  introColumns.slice(8,15).map(function(notes,i){return [i/2,openingX[8+i],notes];}),
+  [[0,59,[[4,3],[1,5]]],[0.5,115,[[3,5]]],[1,171,[[2,6]]],[1.5,228,[[3,5]]],
+   [2,284,[[6,0],[1,3]]],[3,351,[[1,5]]],[3.25,396,[[1,3]]],[3.5,441,[[1,1]]],[3.75,487,[[1,0]]]],
+  [[0,583,[[4,0],[2,3],[1,1]]],[0.5,639,[[3,2]]],[1,694,[[2,1]]],
+   [1.5,750,[[1,0]]],[1.5+1/6,788,[[1,1]]],[1.5+2/6,826,[[1,0]]],[2,864,[[6,3],[3,0],[2,3]]]],
+  accompaniment([77,127,177,228,279,329,380,431],[5,3],[[2,1],[3,0]],[4,2]),
+  accompaniment([541,600,657,715,773,831,924,982],[6,0],[[2,0],[3,0]],[4,2]),
+  accompaniment([77,127,178,261,342,394,444,495],[5,0],[[2,1],[3,2]],[4,2]),
+  accompaniment([606,657,739,790,841,892,943,993],[6,0],[[2,0],[3,0]],[4,2],[5,2])
+];
+
+var highlightedRow=-1;
+for(var written=9;written<=scoreLayout.length;written++) scoreBars.push(interludeColumns[written]?interludeBar(written):arrangedBar(written));
+var scorePosition=0, pianoBus=null;
+var scoreOptions=document.getElementById('scoreOptions'), vocalTrack=document.getElementById('vocalTrack');
+vocalTrack.onchange=function(){
+  if(pianoBus && _pbCtx) pianoBus.gain.setTargetAtTime(vocalTrack.checked?0.32:0,_pbCtx.currentTime,0.012);
+};
+vImg.addEventListener('click',function(e){
+  if(currentSongId!=='hourai'||!document.getElementById('seekScore').checked||!vImg.naturalWidth)return;
+  var rect=vImg.getBoundingClientRect(), scale=rect.width/1080;
+  var x=(e.clientX-rect.left)/scale,y=(e.clientY-rect.top)/scale;
+  var idx=scoreLayout.findIndex(function(box){return x>=box[1]&&x<box[2]&&y>=box[0]-225&&y<=box[0]+415;});
+  if(idx<0)return;
+  var box=scoreLayout[idx], events=scoreBars[idx], targets=events;
+  if(y>box[0]+210){
+    targets=pianoEvents(idx+1).map(function(n){return [n.beat,scoreBeatX(events,box,n.beat)];});
+  }else if(y<box[0]-30){
+    targets=events.filter(function(ev){return ev[0]===0 || ev[0]===2;});
+  }
+  var hit=targets.reduce(function(best,n){return Math.abs(x-n[1])<Math.abs(x-best[1])?n:best;});
+  var current=Math.floor(scorePosition/4);
+  var occurrence=houraiOrder.reduce(function(best,number,i){
+    if(number!==idx+1)return best;
+    return best<0 || Math.abs(i-current)<Math.abs(best-current) ? i : best;
+  },-1);
+  playIntro(occurrence*4+hit[0]);
+});
+function scoreBeatX(events,box,beat){
+  var i=0;
+  while(i+1<events.length && events[i+1][0]<=beat)i++;
+  var a=events[i],b=events[i+1]||[4,box[2]];
+  return a[1]+(b[1]-a[1])*(beat-a[0])/(b[0]-a[0]);
+}
+function playIntro(fromBeat){
+  stopRoll(); stopMetro(); highlightedRow=-1;
+  var tuning=[64,59,55,50,45,40], capo=getMeta('hourai').capo;
+  var bars=scoreBars.map(function(events,bar){
+    var notes=[];
+    events.forEach(function(event,i){
+      var beat=event[0], next=i+1<events.length?events[i+1][0]:4;
+      var chordEnd=bar<4 && beat<2 ? 2 : 4;
+      event[2].forEach(function(pair,stringIndex){
+        var solo=event[2].length===1;
+        var tail=(solo ? 0.12 : 0.08)*mBpmV_/60;
+        var duration=Math.min(next-beat+(pair[0]>=4?0.75:0.375)+tail,
+          chordEnd-beat+(bar===scoreBars.length-1 && next===4?tail:0));
+        var strum=bar>=50, upstroke=Math.round(beat*4)%2===1;
+        var stroke=strum ? stringIndex*(upstroke?0.006:0.009)*mBpmV_/60 : 0;
+        var velocity=pair[0]>=4?96:84;
+        if(strum){
+          var changesMidBar=laterChords[bar-8].includes('/');
+          var liftBeat=changesMidBar && beat<2 ? 2 : 4;
+          duration=liftBeat-beat-stroke;
+          velocity=(upstroke?61:beat%1===0?91:78)-stringIndex*2;
+        }
+        notes.push({string:pair[0],fret:pair[1],beat:beat+stroke,pitch:tuning[pair[0]-1]+pair[1]+capo,
+          duration:duration,solo:solo,strum:strum,velocity:velocity});
+      });
+    });
+    return {notes:notes};
+  });
+  scorePosition=fromBeat===undefined?(introActive?scorePosition:0):fromBeat;
+  playTab({intro:true,tempo:mBpmV_,fromBeat:scorePosition,capo:capo,bars:houraiOrder.map(function(n){return bars[n-1];})});
+}
+introPlay.onclick=function(){ if(introActive) stopPlayback(); else playIntro(); };
+function highlightIntro(beat){
+  var sequence=Math.min(houraiOrder.length-1,Math.floor(beat/4)), bar=houraiOrder[sequence]-1;
+  var row=scoreLayout[bar][0];
+  scorePosition=beat;
+  var position=document.getElementById('scorePosition'), label='第 '+(bar+1)+' 小节';
+  if(position.value!==label) position.value=label;
+  var events=scoreBars[bar], event=events[0];
+  for(var i=1;i<events.length && events[i][0]<=beat-sequence*4;i++) event=events[i];
+  var body=vBody.getBoundingClientRect(), img=vImg.getBoundingClientRect(), scale=img.width/1080;
+  var y=img.top+row*scale;
+  if(row!==highlightedRow){
+    highlightedRow=row;
+    if(y<body.top || y+205*scale>body.bottom){
+      vBody.scrollTop+=y-body.top-20;
+      img=vImg.getBoundingClientRect(); y=img.top+row*scale;
+    }
+  }
+  var x=img.left+event[1]*scale, top=Math.max(y,body.top), bottom=Math.min(y+205*scale,body.bottom);
+  introMark.hidden=bottom<=top || x<body.left || x+16*scale>body.right;
+  Object.assign(introMark.style,{left:(x-5*scale)+'px',top:top+'px',width:16*scale+'px',height:Math.max(0,bottom-top)+'px'});
+}
 
 // ===== Viewer =====
 function openViewer(song){
@@ -863,6 +1013,11 @@ function openViewer(song){
   vBody.scrollTop=0;
   vwr.classList.add('on');
   currentSongId = song.id;
+  scoreOptions.hidden=introPlay.hidden=song.id!=='hourai';
+  scorePosition=0; document.getElementById('scorePosition').value='';
+  if(!introPlay.hidden){
+    mBpm.value = 75; mBpm.dispatchEvent(new Event('input'));
+  }
 
   var sm = getMeta(song.id);
   cVal.textContent = sm.capo;
@@ -873,6 +1028,7 @@ function openViewer(song){
   vImg.src = song.file;
 }
 function closeViewer(){
+  if(introActive || rhythmActive) stopPlayback();
   vwr.classList.remove('on');
   stopRoll();
   stopMetro();
@@ -884,6 +1040,7 @@ vClose.addEventListener('click', closeViewer);
 document.addEventListener('keydown', function(e){
   if(!vwr.classList.contains('on')) return;
   if(e.key === 'Escape') closeViewer();
+  if(e.target.closest('input,select,textarea,button,summary')) return;
   if(e.key === ' ') { e.preventDefault(); vRoll.click(); }
   if(e.key === 'm' || e.key === 'M') { e.preventDefault(); mBtn.click(); }
 });
@@ -959,9 +1116,11 @@ zmOut.addEventListener('click',function(){
 function updateCapo(delta){
   if(!currentSongId) return;
   var sm = getMeta(currentSongId);
-  var n = Math.max(0, Math.min(7, sm.capo + delta));
+  var n = Math.max(0, Math.min(12, sm.capo + delta));
   setMeta(currentSongId, {capo: n});
   cVal.textContent = n;
+  if(introActive) playIntro();
+  else if(rhythmActive)previewRhythm();
   renderList(filterText);
 }
 cUp.addEventListener('click', function(){ updateCapo(1); });
@@ -1021,6 +1180,8 @@ mBtn.addEventListener('click', function(){ mPlay ? stopMetro() : startMetro(); }
 mBpm.addEventListener('input', function(){
   mBpmV_ = parseInt(mBpm.value);
   mBpmV.textContent = mBpmV_;
+  if(introActive) playIntro();
+  else if(rhythmActive)previewRhythm();
 });
 mTime.addEventListener('change', function(){
   mBeats = parseInt(mTime.value);
@@ -1404,7 +1565,7 @@ document.getElementById('tscCapoDown').addEventListener('click', function(){
   }
 });
 document.getElementById('tscCapoUp').addEventListener('click', function(){
-  if(window._tscCapo < 11){
+  if(window._tscCapo < 12){
     window._tscCapo++;
     document.getElementById('tscCapoVal').textContent = window._tscCapo;
     renderTab(window._tscTabData, window._tscTabData.demo ? 0 : window._tscCapo);
@@ -1438,7 +1599,7 @@ document.getElementById('tscNew').addEventListener('click', function(){
 
 // ===== Playback engine (Karplus-Strong guitar synthesis + reverb) =====
 var _pbCtx = null;
-var _pbNodes = [];
+
 var _pbTimer = null;
 var _pbPlaying = false;
 var _pbBarIdx = -1;
@@ -1448,12 +1609,12 @@ function _getReverb(ctx) {
   // Generate a simple reverb impulse response (algorithmic)
   if (_REVERB_IR && _REVERB_IR.sampleRate === ctx.sampleRate) return _REVERB_IR;
   var sr = ctx.sampleRate;
-  var len = Math.floor(sr * 1.2); // 1.2s reverb tail
+  var len = Math.floor(sr * 2);
   var buf = ctx.createBuffer(2, len, sr);
   for (var ch = 0; ch < 2; ch++) {
     var d = buf.getChannelData(ch);
     for (var i = 0; i < len; i++) {
-      d[i] = (Math.random() * 2 - 1) * Math.pow(0.001, i / len);
+      d[i] = (Math.random() * 2 - 1) * Math.pow(0.002, i / len);
     }
   }
   _REVERB_IR = buf;
@@ -1532,18 +1693,8 @@ function _ensurePlaybackGraph(ctx) {
   dry.gain.value = 0.45;
   dry.connect(ctx.destination);
 
-  // Longer, more natural reverb tail
-  var sr = ctx.sampleRate;
-  var revLen = Math.floor(sr * 2.0);
-  var revBuf = ctx.createBuffer(2, revLen, sr);
-  for (var ch = 0; ch < 2; ch++) {
-    var d = revBuf.getChannelData(ch);
-    for (var i = 0; i < revLen; i++) {
-      d[i] = (Math.random() * 2 - 1) * Math.pow(0.002, i / revLen);
-    }
-  }
   var reverb = ctx.createConvolver();
-  reverb.buffer = revBuf;
+  reverb.buffer = _getReverb(ctx);
   reverb.normalize = true;
 
   var wet = ctx.createGain();
@@ -1556,27 +1707,57 @@ function _ensurePlaybackGraph(ctx) {
 }
 
 var sampleRoots = [[40,'E2'],[45,'A2'],[50,'D3'],[55,'G3'],[59,'B3'],[64,'E4'],[69,'A4'],[74,'D5']];
-var sampleBank;
-function loadGuitarSamples(ctx){
-  if(!sampleBank) sampleBank = Promise.all(sampleRoots.map(async function(root){
-    var response = await fetch('guitar-samples/' + root[1] + '.mp3');
-    if(!response.ok) throw Error('采样无法加载');
-    return ctx.decodeAudioData(await response.arrayBuffer());
-  })).catch(function(error){ sampleBank = null; throw error; });
-  return sampleBank;
+// Lead-in measured from the MP3 attack. Keep a few milliseconds of the pick transient.
+var guitarLeadIn=[.048,.046,.041,.044,.041,.048,.047,.050];
+var pianoRoots=[[51,'Ds3'],[54,'Fs3'],[57,'A3'],[60,'C4'],[63,'Ds4'],[66,'Fs4'],[69,'A4'],[72,'C5']];
+var banks={};
+function offlineBank(instrument){
+  var key=instrument+'OfflineSamples';
+  if(window[key]) return Promise.resolve(window[key]);
+  return new Promise(function(resolve,reject){
+    var script=document.createElement('script');
+    script.src=instrument+'-samples/offline-bank.js';
+    script.onload=function(){script.remove();resolve(window[key]);};
+    script.onerror=function(){script.remove();reject(Error('本地采样无法读取'));};
+    document.head.appendChild(script);
+  });
+}
+function loadBank(ctx,instrument,roots){
+  if(!banks[instrument]) banks[instrument]=(async function(){
+    var local=location.protocol==='file:' ? await offlineBank(instrument) : null;
+    return Promise.all(roots.map(async function(root){
+      var bytes;
+      if(local) bytes=Uint8Array.from(atob(local[root[1]]),function(c){return c.charCodeAt(0);}).buffer;
+      else {
+        var response=await fetch(instrument+'-samples/'+root[1]+'.mp3');
+        if(!response.ok) throw Error('采样无法加载');
+        bytes=await response.arrayBuffer();
+      }
+      return ctx.decodeAudioData(bytes);
+    }));
+  })().catch(function(error){delete banks[instrument];throw error;});
+  return banks[instrument];
 }
 
+var scheduleTimer=null;
 async function playTab(data) {
   stopPlayback();
+  if(data.draft){draftActive=true;ctAudition.textContent="■ 停止试听";}
+  if(data.rhythm){rhythmActive=true;rhythmPlay.textContent='■ 停止示例';rhythmStatus.textContent='加载中…';}
+  if(data.intro){
+    introActive=true; introPlay.textContent='■ 停止播放';
+
+  }
 
   var ctx = new (window.AudioContext || window.webkitAudioContext)();
   _pbCtx = ctx;
   _pbPlaying = true;
 
-  var samples;
+  var samples, piano;
   try {
     await ctx.resume();
-    if(document.getElementById('tscTone').value === 'sample') samples = await loadGuitarSamples(ctx);
+    if(data.intro) [samples,piano]=await Promise.all([loadBank(ctx,'guitar',sampleRoots),loadBank(ctx,'piano',pianoRoots)]);
+    else if(data.draft || data.rhythm || document.getElementById('tscTone').value==='sample') samples=await loadBank(ctx,'guitar',sampleRoots);
   } catch(error){
     if(ctx === _pbCtx){ stopPlayback(); alert('音频加载失败，可重试或选择原合成音色。'); }
     return;
@@ -1586,22 +1767,28 @@ async function playTab(data) {
 
   var tempo = data.tempo || 120;
   var spb = 60 / tempo;
-  var now = ctx.currentTime + 0.1;
+  var offset=data.fromBeat||0;
+  var now = ctx.currentTime + 0.1-offset*spb;
 
   var bars = data.bars || [];
   if (!bars.length) { stopPlayback(); return; }
 
+  var meter=data.meter||4;
   var events = [];
   bars.forEach(function(bar,i){
-    bar.notes.forEach(function(note){ events.push({note:note, beat:i*4+note.beat}); });
+    bar.notes.forEach(function(note){ events.push({note:note, beat:i*meter+note.beat}); });
   });
   events.sort(function(a,b){ return a.beat-b.beat; });
   var nextBeat = {};
+  var queue=[];
   events.reverse().forEach(function(event){
+    if(event.beat<offset)return;
     var n = event.note;
-    var length = Math.min(n.duration, (nextBeat[n.string] ?? Infinity) - event.beat);
+    var nextStringGap = (nextBeat[n.string] ?? Infinity) - event.beat;
+    var length = Math.min(n.duration, nextStringGap);
     nextBeat[n.string] = event.beat;
     if(length <= 0) return;
+    queue.push({beat:event.beat,startVoice:function(){
     var start = now + event.beat*spb, duration = Math.max(0.01,length*spb);
     var src = ctx.createBufferSource();
     var pitch = n.pitch + (data.demo ? window._tscCapo : 0);
@@ -1617,16 +1804,74 @@ async function playTab(data) {
     }
     var gain = ctx.createGain(), volume = samples ? (n.velocity || 90)/180 : 1;
     gain.gain.setValueAtTime(volume,start);
-    gain.gain.setValueAtTime(volume,start+Math.max(0,duration-0.035));
-    gain.gain.linearRampToValueAtTime(0,start+duration);
+    // Keep the attack clear on fast runs; allow bass strings a longer release.
+    var bass = n.string >= 4;
+    var release = Math.min(duration * (bass ? 0.52 : 0.46), bass ? 0.46 : 0.32);
+    if(nextStringGap <= n.duration) release = Math.min(release, duration*0.32, 0.14);
+    if(n.strum){
+      // Damp the previous vibration as the pick strikes, keeping the recorded decay until then.
+      release=Math.min(nextStringGap<=n.duration ? 0.055 : 0.11, duration*0.4);
+      duration+=release;
+    }
+    var end = start + duration;
+    var silentRamp = Math.min(0.008, release*0.15);
+    gain.gain.setValueAtTime(volume, end-release);
+    gain.gain.exponentialRampToValueAtTime(volume*0.012, end-silentRamp);
+    gain.gain.linearRampToValueAtTime(0, end);
     src.connect(gain); gain.connect(graph.dry); gain.connect(graph.reverb);
-    src.start(start); src.stop(start+duration);
-    _pbNodes.push(src,gain);
+    src.start(start,samples ? guitarLeadIn[index] : 0); src.stop(start+duration);
+    src.onended=function(){src.disconnect();gain.disconnect();};
+    }});
   });
 
+  if(data.intro){
+    pianoBus=ctx.createGain(); pianoBus.gain.value=vocalTrack.checked?0.32:0;
+    pianoBus.connect(ctx.destination);
+    var melody=[];
+    houraiOrder.forEach(function(number,i){
+      pianoEvents(number).forEach(function(n){melody.push({pitch:n.pitch,beat:i*4+n.beat,duration:n.duration});});
+    });
+    melody.forEach(function(n,i){
+      if(!n.pitch || n.beat+n.duration<=offset) return;
+      queue.push({beat:Math.max(offset,n.beat),startVoice:function(){
+      var pitch=n.pitch+data.capo, root=0;
+      pianoRoots.forEach(function(r,j){if(Math.abs(r[0]-pitch)<Math.abs(pianoRoots[root][0]-pitch))root=j;});
+      var src=ctx.createBufferSource(), env=ctx.createGain();
+      src.buffer=piano[root]; src.playbackRate.value=Math.pow(2,(pitch-pianoRoots[root][0])/12);
+      var start=now+Math.max(n.beat,offset)*spb, length=(n.beat+n.duration-Math.max(n.beat,offset))*spb;
+      var next=melody[i+1], repeated=next && next.pitch===n.pitch;
+      var release=repeated?Math.min(.065,length*.25):next && next.pitch?Math.min(.18,spb*.24):Math.min(.30,spb*.40);
+      var lift=start+length-(repeated?Math.min(.04,length*.15):0);
+      env.gain.setValueAtTime(0,start);
+      env.gain.linearRampToValueAtTime(1,start+Math.min(.006,length*.2));
+      env.gain.setValueAtTime(1,lift);
+      env.gain.exponentialRampToValueAtTime(.001,lift+release);
+      src.connect(env); env.connect(pianoBus);
+      var skip=Math.max(0,offset-n.beat)*spb*src.playbackRate.value;
+      if(skip>=src.buffer.duration)return;
+      src.start(start,skip); src.stop(lift+release);
+      src.onended=function(){src.disconnect();env.disconnect();};
+      }});
+    });
+  }
+
+  queue.sort(function(a,b){return a.beat-b.beat;});
+  var cursor=0;
+  now=ctx.currentTime+.10-offset*spb;
+  function schedule(){
+    var until=(ctx.currentTime+1.5-now)/spb;
+    while(cursor<queue.length && queue[cursor].beat<=until){
+      var voice=queue[cursor++];
+      // Background tabs can suspend timers. Skip expired attacks on return.
+      if(now+voice.beat*spb>=ctx.currentTime-.035) voice.startVoice();
+    }
+    if(cursor===queue.length){clearInterval(scheduleTimer);scheduleTimer=null;}
+  }
+  scheduleTimer=setInterval(schedule,100);
+  schedule();
   // Highlight
   var totalBars = bars.length;
-  var totalBeats = totalBars * 4;
+  var totalBeats = data.totalBeats ?? totalBars * meter;
   var endTime = now + totalBeats * spb;
 
   function updateHighlight() {
@@ -1634,9 +1879,18 @@ async function playTab(data) {
     var elapsed = ctx.currentTime - now;
     if (elapsed < 0) { _pbTimer = requestAnimationFrame(updateHighlight); return; }
     var beat = elapsed / spb;
-    var barIdx = Math.floor(beat / 4);
+    var barIdx = Math.floor(beat / meter);
+    if(data.rhythm && barIdx<totalBars){
+      var slot=Math.min(data.slots-1,Math.floor((beat%meter)*data.slots/meter));
+      if(lastRhythmCell!==barIdx*data.slots+slot){
+        lastRhythmCell=barIdx*data.slots+slot;
+        Array.from(rhythmGrid.children).forEach(function(cell,i){cell.classList.toggle('current',i===slot);});
+        rhythmStatus.textContent=data.names[barIdx]+' · 第 '+(barIdx+1)+' 小节';
+      }
+    }
+    if(data.intro && beat>=offset) highlightIntro(beat);
 
-    if (barIdx !== _pbBarIdx && barIdx < totalBars) {
+    if (!data.intro && !data.rhythm && !data.draft && barIdx !== _pbBarIdx && barIdx < totalBars) {
       var prev = document.querySelector('.tsc-bar-playing');
       if (prev) prev.classList.remove('tsc-bar-playing');
       var cur = document.querySelector('[data-bar-idx="' + barIdx + '"]');
@@ -1654,10 +1908,10 @@ async function playTab(data) {
       }
     }
 
-    if (ctx.currentTime < endTime + 2) {
+    if (ctx.currentTime < endTime + (data.intro ? 0.32 : 2)) {
       _pbTimer = requestAnimationFrame(updateHighlight);
     } else {
-      setTimeout(function() { stopPlayback(); }, 200);
+      stopPlayback();
     }
   }
   _pbTimer = requestAnimationFrame(updateHighlight);
@@ -1667,14 +1921,16 @@ async function playTab(data) {
 }
 
 function stopPlayback() {
+  if(draftActive){draftActive=false;ctAudition.textContent="▶ 试听草稿";}
+  clearInterval(scheduleTimer);scheduleTimer=null;
+  if(rhythmActive){
+    rhythmActive=false;lastRhythmCell=-1;rhythmPlay.textContent='▶ 试听示例';rhythmStatus.textContent='';
+    Array.from(rhythmGrid.children).forEach(function(cell){cell.classList.remove('current');});
+  }
+  pianoBus=null;
+  introActive=false; introMark.hidden=true; introPlay.textContent='▶ 播放《后来》';
   _pbPlaying = false;
   if (_pbTimer) { cancelAnimationFrame(_pbTimer); _pbTimer = null; }
-  _REVERB_IR = null;
-
-  for (var i = 0; i < _pbNodes.length; i++) {
-    try { _pbNodes[i].stop(); _pbNodes[i].disconnect(); } catch(e) {}
-  }
-  _pbNodes = [];
 
   if (_pbCtx && _pbCtx.state !== 'closed') {
     try { _pbCtx.close(); } catch(e) {}
@@ -1720,6 +1976,54 @@ var CHORD_DEFS = {
 };
 var CHORD_LIST = Object.keys(CHORD_DEFS);
 
+// Each symbol is one grid subdivision. A dot keeps the hand moving without striking.
+var rhythms=[
+  ['4/4 · 四拍下扫','1 & 2 & 3 & 4 &','↓·↓·↓·↓·',4],
+  ['4/4 · 八分交替','1 & 2 & 3 & 4 &','↓↑↓↑↓↑↓↑',4],
+  ['4/4 · 民谣切分','1 & 2 & 3 & 4 &','↓·↓↑·↑↓↑',4],
+  ['4/4 · 低音和弦交替','1 & 2 & 3 & 4 &','低·↓↑低·↓↑',4],
+  ['3/4 · 圆舞曲','1 & 2 & 3 &','低·↓·↓·',3],
+  ['6/8 · 两大拍','1 2 3 4 5 6','↓·↑↓·↑',2],
+  ['2/4 · 进行曲','1 & 2 &','低↓交↓',2],
+  ['4/4 · 十六分切分','1 e & a 2 e & a 3 e & a 4 e & a','↓··↑↓·↓↑·↑↓·↓↑↓↑',4],
+  ['4/4 · 反拍止音','1 & 2 & 3 & 4 &','·↑×↑·↑×↑',4],
+  ['4/4 · 摇摆八分','1 & 2 & 3 & 4 &','低↑↓↑交↑↓↑',4,'swing'],
+  ['4/4 · 指弹分解','1 & 2 & 3 & 4 &','低3212321',4],
+  ['4/4 · 指弹交替低音','1 & 2 & 3 & 4 &','低2交1低3交2',4],
+  ['3/4 · 指弹圆舞曲','1 & 2 & 3 &','低32123',3],
+  ['6/8 · 指弹分解','1 2 3 4 5 6','低32123',2],
+  ['4/4 · 同拨与交替低音','1 & 2 & 3 & 4 &','合2交1低2交1',4],
+  ['4/4 · 慢速十六分指弹','1 e & a 2 e & a 3 e & a 4 e & a','低3212321交3212321',4],
+  ['12/8 · 四组三连音','1 & a 2 & a 3 & a 4 & a','低32交32低32交32',4]
+];
+var rhythmSelect=document.getElementById('rhythmSelect'), rhythmGrid=document.getElementById('rhythmGrid');
+var rhythmPlay=document.getElementById('rhythmPlay'), rhythmStatus=document.getElementById('rhythmStatus');
+var rhythmActive=false, lastRhythmCell=-1;
+rhythms.forEach(function(r,i){rhythmSelect.add(new Option(r[0],i));});
+function drawRhythm(){
+  var r=rhythms[rhythmSelect.selectedIndex];
+  rhythmGrid.replaceChildren();
+  r[1].split(' ').forEach(function(count,i){
+    var cell=document.createElement('span');
+    cell.append(count,document.createElement('br'),r[2][i]); rhythmGrid.append(cell);
+  });
+}
+function previewRhythm(){
+  var names=document.getElementById('rhythmChords').value.trim().split(/[ ,，|]+/);
+  var missing=names.find(function(name){return !GuitarParts.chord(name,CHORD_DEFS);});
+  if(!names[0] || missing){rhythmStatus.textContent=missing?'暂不支持和弦 '+missing:'请输入和弦，例如 C G Am F';return;}
+  var r=rhythms[rhythmSelect.selectedIndex], meter=r[3], capo=getMeta(currentSongId).capo;
+  var bars=names.map(function(name){
+    return {notes:GuitarParts.patternNotes(r,GuitarParts.chord(name,CHORD_DEFS).strings,capo,mBpmV_)};
+  });
+  playTab({rhythm:true,tempo:mBpmV_,meter:meter,bars:bars,names:names,slots:r[2].length});
+}
+drawRhythm();
+rhythmSelect.onchange=function(){var playing=rhythmActive;if(playing)stopPlayback();drawRhythm();if(playing)previewRhythm();};
+rhythmPlay.onclick=function(){if(rhythmActive)stopPlayback();else previewRhythm();};
+document.getElementById('rhythmChords').onchange=function(){if(rhythmActive){stopPlayback();previewRhythm();}};
+document.getElementById('rhythmPanel').ontoggle=function(){if(!this.open && rhythmActive)stopPlayback();};
+
 function drawChordDiagram(canvas, chordDef){
   var ctx = canvas.getContext('2d');
   var dpr = window.devicePixelRatio || 1;
@@ -1755,7 +2059,7 @@ function drawChordDiagram(canvas, chordDef){
     if(fret === 0){ ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '10px monospace'; ctx.textAlign = 'center'; ctx.fillText('o', sx, top - 8); }
     else if(fret === -1){ ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.font = '10px monospace'; ctx.textAlign = 'center'; ctx.fillText('x', sx, top - 8); }
     else {
-      var fy = top + (fret - 1) * fs + fs / 2, r = Math.min(ss / 2 - 2, 7);
+      var fy = top + (fret - chordDef.baseFret) * fs + fs / 2, r = Math.min(ss / 2 - 2, 7);
       ctx.beginPath(); ctx.arc(sx, fy, r, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(244,143,177,0.85)'; ctx.fill();
       ctx.beginPath(); ctx.arc(sx, fy, r, 0, Math.PI * 2);
@@ -1870,12 +2174,19 @@ function transposeNote(name, semitones){
   if(!match) return n;
   var root = match[1], suffix = match[2], idx = noteIndex(root);
   if(idx < 0) return n;
-  idx = (idx + semitones + 12) % 12;
+  idx = ((idx + semitones) % 12 + 12) % 12;
   return NOTES_SHARP[idx] + suffix;
 }
 function transposeChordPro(text, semitones){
   if(semitones === 0) return text;
   return text.replace(/\[([^\]]+)\]/g, function(match, chord){
+    var single=GuitarParts.eventToken(chord);
+    if(single){
+      if(single.rest)return match;
+      var pitch=single.pitch+semitones;
+      if(pitch<40||pitch>88)return match;
+      return '[@'+NOTES_SHARP[pitch%12]+(Math.floor(pitch/12)-1)+':'+single.duration+']';
+    }
     var parts = chord.split('/'); parts[0] = transposeNote(parts[0], semitones);
     if(parts.length > 1) parts[1] = transposeNote(parts[1], semitones);
     return '[' + parts.join('/') + ']';
@@ -1889,7 +2200,7 @@ function ctGetTab(id){ var a = ctLoadAll(); return a[id] || null; }
 function ctSaveTab(tab){
   var a = ctLoadAll(), id = tab.id || ('tab_' + Date.now());
   tab.id = id; tab.updatedAt = Date.now();
-  if(!tab.createdAt) tab.createdAt = Date.now();
+  tab.createdAt = (a[id] && a[id].createdAt) || tab.createdAt || tab.updatedAt;
   a[id] = tab; return ctSaveAll(a) ? id : null;
 }
 function ctDeleteTab(id){ var a = ctLoadAll(); delete a[id]; return ctSaveAll(a); }
@@ -1929,7 +2240,7 @@ function ctDoSave(showFb){
   var tab = {
     id: ctEditingId, title: ctETitle.value.trim() || '未命名曲谱',
     artist: ctEArtist.value.trim(), key: ctEKey.value, capo: ctECapo.value,
-    tempo: ctETempo.value, content: ctEText.value
+    pattern:ctPattern.selectedIndex, tempo: ctETempo.value, content: ctEText.value
   };
   clearTimeout(ctAutoTimer);
   var sid = ctSaveTab(tab);
@@ -1940,7 +2251,7 @@ function ctDoSave(showFb){
     return false;
   }
   ctUpdateAutoInd('已保存到本机');
-  ctEditingId = sid; ctOrigContent = ctEText.value; ctTpOffset = 0; ctTpVal.textContent = '0';
+  ctEditingId = sid;
   if(showFb !== false){
     ctSave.textContent = '✓ 已保存'; ctSave.classList.add('sv-ok'); ctUpdateAutoInd('已保存到本机');
     setTimeout(function(){ ctSave.textContent = '💾 保存'; ctSave.classList.remove('sv-ok'); }, 1500);
@@ -1983,10 +2294,12 @@ function ctShowList(){
 function ctOpenEditor(tabId){
   document.getElementById('ctBackup').hidden = true;
   ctSave.textContent = '💾 保存';
+  ctPattern.selectedIndex=0; ctAudioStatus.textContent="";
   ctEditingId = tabId || null; ctTpOffset = 0; ctTpVal.textContent = '0';
   if(tabId){
     var tab = ctGetTab(tabId);
     if(tab){
+      ctPattern.selectedIndex=rhythms[tab.pattern]?Number(tab.pattern):0;
       ctETitle.value = tab.title || ''; ctEArtist.value = tab.artist || '';
       ctEKey.value = tab.key || ''; ctECapo.value = tab.capo || '0';
       ctETempo.value = tab.tempo || ''; ctOrigContent = tab.content || ''; ctEText.value = ctOrigContent;
@@ -2003,6 +2316,7 @@ function ctOpenEditor(tabId){
 }
 
 function ctCloseEditor(deleted){
+  if(draftActive)stopPlayback();
   clearTimeout(ctAutoTimer);
   if(!deleted && !ctDoSave(false)) return false;
   ctLView.style.display = ''; ctEView.classList.remove('on');
@@ -2027,7 +2341,7 @@ function ctInsertAtCursor(ta, text){
 }
 
 function showCtChordTip(e, name){
-  var def = CHORD_DEFS[name]; if(!def) return;
+  var def = GuitarParts.chord(name,CHORD_DEFS); if(!def) return;
   ctChName.textContent = name; drawChordDiagram(ctChCanvas, def);
   ctChTip.classList.add('on');
   var x = e.clientX + 16, y = e.clientY - 130;
@@ -2051,7 +2365,7 @@ function ctExportTxt(){
   ctDownload(b, (ctETitle.value.trim()||'guitar_tab')+'.txt');
 }
 function ctExportJson(){
-  var tab = { title: ctETitle.value.trim(), artist: ctEArtist.value.trim(), key: ctEKey.value, capo: ctECapo.value, tempo: ctETempo.value, content: ctEText.value, exportedAt: new Date().toISOString() };
+  var tab = { title: ctETitle.value.trim(), artist: ctEArtist.value.trim(), key: ctEKey.value, capo: ctECapo.value, pattern:ctPattern.selectedIndex, tempo: ctETempo.value, content: ctEText.value, exportedAt: new Date().toISOString() };
   var b = new Blob([JSON.stringify(tab, null, 2)], {type:'application/json;charset=utf-8'});
   ctDownload(b, (ctETitle.value.trim()||'guitar_tab')+'.json');
 }
@@ -2174,7 +2488,10 @@ document.getElementById('ctLImport').addEventListener('change', function(){
 });
 
 // Editor autosave
-ctEText.addEventListener('input', function(){ ctUpdatePreview(); ctAutoSave(); });
+ctEText.addEventListener('input', function(){
+  ctOrigContent=ctEText.value; ctTpOffset=0; ctTpVal.textContent='0';
+  ctUpdatePreview(); ctAutoSave();
+});
 [ctETitle, ctEArtist, ctEKey, ctECapo, ctETempo].forEach(function(el){
   el.addEventListener('input', function(){ ctUpdatePreview(); ctAutoSave(); });
   el.addEventListener('change', function(){ ctUpdatePreview(); ctAutoSave(); });
@@ -2183,11 +2500,11 @@ ctEText.addEventListener('input', function(){ ctUpdatePreview(); ctAutoSave(); }
 // Transpose
 document.getElementById('ctTpUp').addEventListener('click', function(){
   ctTpOffset++; ctTpVal.textContent = ctTpOffset > 0 ? '+' + ctTpOffset : ctTpOffset;
-  ctEText.value = transposeChordPro(ctOrigContent, ctTpOffset); ctUpdatePreview();
+  ctEText.value = transposeChordPro(ctOrigContent, ctTpOffset); ctUpdatePreview(); ctAutoSave();
 });
 document.getElementById('ctTpDown').addEventListener('click', function(){
   ctTpOffset--; ctTpVal.textContent = ctTpOffset > 0 ? '+' + ctTpOffset : ctTpOffset;
-  ctEText.value = transposeChordPro(ctOrigContent, ctTpOffset); ctUpdatePreview();
+  ctEText.value = transposeChordPro(ctOrigContent, ctTpOffset); ctUpdatePreview(); ctAutoSave();
 });
 
 document.getElementById('ctBackup').addEventListener('click', ctExportJson);
@@ -2212,6 +2529,48 @@ document.getElementById('ctDelConfirm').addEventListener('click', function(){
 });
 
 // Chord button grid
+var ctPattern=document.getElementById('ctPattern'),ctPitch=document.getElementById('ctPitch');
+var ctAudition=document.getElementById('ctAudition'),ctAudioStatus=document.getElementById('ctAudioStatus'),draftActive=false;
+rhythms.forEach(function(r,i){ctPattern.add(new Option(r[0],i));});
+ctPitch.add(new Option('休止','R'));
+for(var midi=40;midi<=88;midi++){
+  var label=GuitarParts.names[midi%12]+(Math.floor(midi/12)-1);
+  ctPitch.add(new Option(label,label));
+}
+ctPitch.value='C4';
+document.getElementById('ctInsertChord').onclick=function(){
+  var name=document.getElementById('ctChordName').value.trim();
+  if(!GuitarParts.chord(name,CHORD_DEFS)){ctAudioStatus.textContent='暂无可弹指法：'+name;return;}
+  ctAudioStatus.textContent='';ctInsertAtCursor(ctEText,'['+name+']');
+};
+document.getElementById('ctInsertNote').onclick=function(){
+  ctInsertAtCursor(ctEText,'[@'+ctPitch.value+':'+document.getElementById('ctLength').value+']');
+};
+ctPattern.onchange=function(){ctAutoSave();if(draftActive)previewDraft();};
+ctECapo.addEventListener('change',function(){if(draftActive)previewDraft();});
+ctAudition.onclick=function(){if(draftActive)stopPlayback();else previewDraft();};
+function previewDraft(){
+  var pattern=rhythms[ctPattern.selectedIndex],tempo=Math.max(20,Math.min(300,Number(ctETempo.value)||90));
+  var capo=Number(ctECapo.value)||0, notes=[], elapsed=0, tokens=[];
+  parseChordPro(ctEText.value).sections.forEach(function(section){
+    section.lines.forEach(function(line){(line.segments||[]).forEach(function(seg){if(seg.chord)tokens.push(seg.chord);});});
+  });
+  for(var token of tokens){
+    var single=GuitarParts.eventToken(token);
+    if(single){
+      if(!single.rest)notes.push({pitch:single.pitch+capo,beat:elapsed,duration:single.duration,string:0,velocity:90});
+      elapsed+=single.duration;
+    }else{
+      var def=GuitarParts.chord(token,CHORD_DEFS);
+      if(!def){if(draftActive)stopPlayback();ctAudioStatus.textContent='无法演奏：'+token;return;}
+      GuitarParts.patternNotes(pattern,def.strings,capo,tempo).forEach(function(n){n.beat+=elapsed;notes.push(n);});
+      elapsed+=pattern[3];
+    }
+  }
+  if(!elapsed){ctAudioStatus.textContent='请先插入和弦或单音';return;}
+  ctAudioStatus.textContent='';playTab({draft:true,tempo:tempo,totalBeats:elapsed,bars:[{notes:notes}]});
+}
+document.getElementById('ctChordName').title='大、小、5、6、m6、7、m7、maj7、9、add9、sus2、sus4、dim、dim7、aug、m7b5，以及可弹的斜杠低音';
 var ctCGrid = document.getElementById('ctCGrid');
 CHORD_LIST.forEach(function(name){
   var btn = document.createElement('button'); btn.className = 'ct-cbtn'; btn.textContent = name;

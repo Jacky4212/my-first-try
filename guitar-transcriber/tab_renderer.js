@@ -119,6 +119,24 @@ function detectChords(bars, capo){
   return chords;
 }
 
+// Place simultaneous notes on distinct strings, keeping their concert pitches.
+function capoTabNotes(notes,capo){
+  var tuning=[64,59,55,50,45,40], groups=new Map(), result=[];
+  for(var note of notes){
+    if(!groups.has(note.beat))groups.set(note.beat,[]);
+    groups.get(note.beat).push(note);
+  }
+  for(var group of groups.values()){
+    var used=new Set();
+    for(var n of group.slice().sort((a,b)=>a.pitch-b.pitch)){
+      var options=tuning.map((open,i)=>({string:i+1,fret:n.pitch-open-capo}))
+        .filter(o=>o.fret>=0 && o.fret+capo<=24 && !used.has(o.string))
+        .sort((a,b)=>b.string-a.string);
+      if(options.length){used.add(options[0].string);result.push({...n,...options[0]});}
+    }
+  }
+  return result;
+}
 function renderTab(data, capo){
   var bars = data.bars || [];
   var chords = detectChords(bars, capo || 0);
@@ -130,6 +148,19 @@ function renderTab(data, capo){
     return;
   }
 
+  if(capo){
+    var omitted=0;
+    bars=bars.map(function(bar){
+      var notes=capoTabNotes(bar.notes||[],capo);
+      omitted+=(bar.notes||[]).length-notes.length;
+      return {...bar,notes:notes};
+    });
+    if(omitted){
+      var notice=document.createElement('p');
+      notice.textContent='当前夹位有 '+omitted+' 个音无法按原音高排入六线谱，试听仍保留原音。';
+      wrap.appendChild(notice);
+    }
+  }
   var barWidth = 230;
   var barGap = 12;
   var leftPad = 34;
