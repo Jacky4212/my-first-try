@@ -481,6 +481,28 @@
 #readerSettings label:has(input[type=checkbox]){border-radius:12px;background:#302839;padding:5px 9px}
 input[type=checkbox]{accent-color:#c497d5}
 @media(max-width:650px){#rhythmPanel label{max-width:100%}#rhythmPlay,#rhythmSelect,#ctPitch,#ctLength,#ctPattern{min-height:42px}}
+/* Score reader */
+.vwr{background:#17151a;color-scheme:dark}
+.vwr .top{background:#201d24;border-bottom:1px solid #3c3540;gap:8px;padding:8px 12px}
+.vwr .top .t{margin-right:auto;min-width:0;font-size:15px;letter-spacing:0}
+.vwr .top button{flex:none;min-height:42px}
+.vwr .top #readerToggle,.vwr .top #rhythmToggle{width:auto;padding:0 13px;border-radius:12px;background:#332e39;border:1px solid #554a5c;color:#f4edf4;font:inherit}
+.vwr .top button[aria-expanded=true]{box-shadow:inset 0 -3px #e3b9d5}
+.vwr .body{min-height:0;align-items:safe center}
+#rhythmPanel:not([open]),#rhythmPanel summary{display:none}
+#rhythmPanel[open]{max-height:38vh;padding:12px clamp(12px,4vw,48px);border-top:1px solid #4a404f}
+#rhythmPanel .rhythm-controls{gap:10px;margin:10px 0}
+#rhythmPanel label{display:inline-grid;gap:4px;font-size:13px}
+#rhythmPanel label[hidden]{display:none}
+#rhythmPanel select,#rhythmPanel input{max-width:100%;min-height:40px}
+#readerSettings:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));text-align:left;gap:8px;max-height:36vh}
+#readerSettings .cgrp,#scoreOptions:not([hidden]){background:#27232c;padding:8px;border-radius:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+#readerSettings .agrp,#readerSettings #spdVal{display:none}
+#readerSettings button{min-width:36px;min-height:36px}
+.vwr :focus-visible{outline:2px solid #9edbd1;outline-offset:2px}
+.vwr .bot #introPlay,.vwr .bot #vRoll{min-height:42px;border-radius:12px}
+#introPlay{background:#86dbc1;color:#142e26}
+@media(max-width:500px){.vwr .top{gap:5px;padding:6px 8px}.vwr .top .t{font-size:14px}.vwr .top #readerToggle,.vwr .top #rhythmToggle{padding:0 9px}}
 </style>
 </head>
 <body>
@@ -523,6 +545,8 @@ input[type=checkbox]{accent-color:#c497d5}
 <div class="vwr" id="vwr">
   <div class="top">
     <span class="t" id="vTitle">—</span>
+    <button id="rhythmToggle" aria-controls="rhythmPanel" aria-expanded="false">节奏</button>
+    <button id="readerToggle" class="reader-toggle" aria-controls="readerSettings" aria-expanded="false">设置</button>
     <button id="vClose" aria-label="关闭读谱">✕</button>
   </div>
   <div class="body" id="vBody">
@@ -532,10 +556,10 @@ input[type=checkbox]{accent-color:#c497d5}
   </div>
   <details id="rhythmPanel">
     <summary>扫弦与指弹节奏</summary>
-    <label id="songPatternLabel" hidden>歌曲伴奏节奏（前奏后生效） <select id="songPattern"></select></label>
+    <label id="songPatternLabel" hidden>伴奏节奏（前奏后生效） <select id="songPattern"></select></label>
     <div class="rhythm-controls">
       <label>示例节奏 <select id="rhythmSelect"></select></label>
-      <label>每小节一个和弦 <input id="rhythmChords" value="C G Am F" size="14"></label>
+      <label>示例和弦（每小节一个） <input id="rhythmChords" value="C G Am F" size="14"></label>
       <button id="rhythmPlay">▶ 试听示例</button>
       <output id="rhythmStatus"></output>
     </div>
@@ -548,7 +572,7 @@ input[type=checkbox]{accent-color:#c497d5}
     <button class="btr" id="vRoll">▶ 自动滚动</button>
 
     <output id="scorePosition"></output>
-    <button id="readerToggle" class="reader-toggle" aria-controls="readerSettings" aria-expanded="false">读谱设置 ▾</button>
+
     <div id="readerSettings" hidden>
     <span id="scoreOptions" hidden><label><input type="checkbox" id="seekScore" checked>点谱跳转</label> <label><input type="checkbox" id="vocalTrack" checked>钢琴主唱</label></span>
     <div class="sep"></div>
@@ -577,7 +601,7 @@ input[type=checkbox]{accent-color:#c497d5}
 
     <div class="cgrp metro">
       <button class="metro-btn" id="mBtn" aria-label="开关节拍器" title="快捷键 M">▶</button>
-      <span class="lb">BPM</span>
+      <span class="lb">节拍器 · BPM</span>
       <input type="range" id="mBpm" aria-label="节拍速度 BPM" min="40" max="240" value="120" step="1" style="width:70px">
       <span class="vl" id="mBpmV" style="min-width:28px">120</span>
       <span class="bdots" id="mDots"></span>
@@ -1077,16 +1101,21 @@ function highlightIntro(beat){
 }
 
 var readerToggle=document.getElementById('readerToggle'), readerSettings=document.getElementById('readerSettings');
-readerToggle.onclick=function(){
-  readerSettings.hidden=!readerSettings.hidden;
+var rhythmToggle=document.getElementById('rhythmToggle'), rhythmPanel=document.getElementById('rhythmPanel');
+function setReaderPanel(panel){
+  readerSettings.hidden=panel!=='settings';
+  rhythmPanel.open=panel==='rhythm';
   readerToggle.setAttribute('aria-expanded',String(!readerSettings.hidden));
-  readerToggle.textContent=readerSettings.hidden?'读谱设置 ▾':'收起设置 ▴';
-};
+  rhythmToggle.setAttribute('aria-expanded',String(rhythmPanel.open));
+}
+readerToggle.onclick=function(){setReaderPanel(readerSettings.hidden?'settings':null);};
+rhythmToggle.onclick=function(){setReaderPanel(rhythmPanel.open?null:'rhythm');};
 // ===== Viewer =====
 function openViewer(song){
   stopRoll();
   stopMetro();
-  zoom=25;
+  zoom=window.innerWidth<=650?100:75;
+  setReaderPanel(null);
   applyZoom();
   vLd.style.display='block'; vLd.textContent='加载中...';
   vTitle.textContent=song.title+' — '+(song.artist||'');
@@ -1123,7 +1152,13 @@ vClose.addEventListener('click', closeViewer);
 // keyboard
 document.addEventListener('keydown', function(e){
   if(!vwr.classList.contains('on')) return;
-  if(e.key === 'Escape') closeViewer();
+  if(e.key === 'Escape'){
+    if(rhythmPanel.open || !readerSettings.hidden){
+      var trigger=rhythmPanel.open?rhythmToggle:readerToggle;
+      setReaderPanel(null); trigger.focus();
+    }else closeViewer();
+    return;
+  }
   if(e.target.closest('input,select,textarea,button,summary')) return;
   if(e.key === ' ') { e.preventDefault(); vRoll.click(); }
   if(e.key === 'm' || e.key === 'M') { e.preventDefault(); mBtn.click(); }
