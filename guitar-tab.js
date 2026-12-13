@@ -1,0 +1,268 @@
+'use strict';
+
+// A plain [C] continues to inherit the song/section pattern. Only edited
+// beats are pinned in the text of that chord. Keeping them in the same
+// token lets undo, line moves, copies, lyrics and backups move together.
+// Example: [C|4/4;0:低,6:3,12:拨21,18:·,24:G>↓654,30:↑12,36:×,42:品1.3]
+// Twelve ticks per beat represent straight, triplet and compound grids exactly.
+const GuitarTab = (() => {
+  const TICKS = 12;
+  const ticks = beat => Math.round(beat*TICKS);
+  const isStrum = symbol => '↓↑⇓×'.includes(symbol);
+  const head = (chord,length) => chord + (length ? ':' + length : '');
+  const openShape = [0,0,0,0,0,0];
+  function decode(token) {
+    const split = token.indexOf('|');
+    if (split <= 0 || token.length > 1600) return null;
+    const base = token.slice(0,split);
+    const parts = token.slice(split+1).split(';');
+    if (parts.length !== 2 || !Object.hasOwn(GuitarRhythms.meters,parts[0])) return null;
+    if (!/^[A-G][\w#/♯♭()+-]*(?::(?:0\.25|0\.5|1|1\.5|2|3|4))?$/u.test(base)) return null;
+    const signature = parts[0];
+    const end = ticks(Number(base.split(':')[1]) || GuitarRhythms.meters[signature]);
+    const steps = [];
+    let last = -1;
+    for (const entry of parts[1].split(',')) {
+      const match = /^(\d{1,2}):(?:([A-G][\w#/♯♭()+-]{0,20})>)?([低交双对齐捏合123456·↓↑⇓×拨品])([1-6]{0,6})(?:\.(\d{1,2}))?$/u.exec(entry);
+      if (!match) return null;
+      const [,time,chord,symbol,digits,fret] = match;
+      const tick = Number(time);
+      if (tick <= last || tick >= end || (!steps.length && (tick || chord))) return null;
+      if (new Set(digits).size !== digits.length) return null;
+      if (symbol === '品') {
+        if (digits.length !== 1 || fret === undefined || Number(fret)>24) return null;
+      } else if (fret !== undefined || (symbol==='拨' && !digits) || (digits && !'↓↑×拨'.includes(symbol))) return null;
+      const step = {beat:tick/TICKS,symbol};
+      if (chord) step.chord = chord;
+      if (digits) step.strings = Array.from(digits,Number);
+      if (fret !== undefined) step.fret = Number(fret);
+      steps.push(step);
+      last = tick;
+    }
+    return {base,tab:{signature,steps}};
+  }
+  function encode(base,tab) {
+    if (!tab) return base;
+    const actions = tab.steps.map(s => ticks(s.beat)+':'+(s.chord ? s.chord+'>' : '')+
+      s.symbol+(s.strings?.join('') || '')+(s.fret === undefined ? '' : '.'+s.fret));
+    return base+'|'+tab.signature+';'+actions.join(',');
+  }
+  function transpose(token,delta,shiftChord) {
+    const parsed = decode(token);
+    if (!parsed) return null;
+    for (const step of parsed.tab.steps) {
+      if (step.chord) step.chord = shiftChord(step.chord);
+      if (step.symbol !== '品') continue;
+      const pitch = GuitarParts.tuning[6-step.strings[0]] + step.fret + delta;
+      const position = locate(pitch,step.strings[0]);
+      if (position) Object.assign(step,position);
+    }
+    return encode(shiftChord(parsed.base),parsed.tab);
+  }
+  function locate(pitch,preferred) {
+    const strings = [preferred,1,2,3,4,5,6].filter(Boolean);
+    for (const string of strings) {
+      const fret = pitch-GuitarParts.tuning[6-string];
+      if (fret >= 0 && fret <= 24) return {symbol:'品',strings:[string],fret};
+    }
+    return null;
+  }
+  function actionOf(step) {
+    const {symbol,strings,fret} = step;
+    return {symbol,...(strings ? {strings:strings.slice()} : {}),...(fret === undefined ? {} : {fret})};
+  }
+  function stepsFor(item) {
+    if (item.single) {
+      const steps = [];
+      for (let t=0; t<ticks(item.duration); t+=6) {
+        const action = !t && !item.single.rest ? locate(item.single.pitch) : {symbol:'·'};
+        steps.push({...action,beat:t/TICKS});
+      }
+      return steps;
+    }
+    const steps = item.strokes.slice();
+    if (!steps.length || steps[0].beat>0) steps.unshift({symbol:'·',beat:0});
+    return steps;
+  }
+
+  function playSteps(item,shape,resolve) {
+    if (!item.tab) return item.strokes;
+    let frets = shape;
+    const steps = item.strokes.map(step => {
+      if (step.chord) frets = resolve(step.chord)?.strings;
+      if (!frets) throw new Error('无法识别和弦 '+(step.chord || item.chord));
+      return {...step,shape:frets};
+    });
+    let end = item.duration;
+    for (let i=steps.length-1; i>=0; i--) {
+      const s = steps[i], meter = item.pattern.meter;
+      s.barEnd = Math.min(end,(Math.floor((item.phase+s.beat)/meter)+1)*meter-item.phase);
+      if (s.chord) end = s.beat;
+    }
+    return steps;
+  }
+
+  function tracks(items,resolve) {
+    const bars = [];
+    for (const item of items) {
+      const {pattern,beat,phase,duration} = item;
+      const steps = stepsFor(item);
+      let name = item.single ? 'C' : item.chord;
+      for (let start=beat-phase; start<beat+duration; start+=pattern.meter) {
+        let bar = bars.at(-1);
+        if (!bar || bar.beat !== start) {
+          bar = {beat:start,index:bars.length,section:item.section,pattern,items:[],cells:[],duration:0};
+          bars.push(bar);
+        }
+        bar.items.push(item);
+        const from = ticks(Math.max(0,start-beat)), to = ticks(Math.min(duration,start+pattern.meter-beat));
+        bar.duration = Math.max(bar.duration,beat+to/TICKS-start);
+        const slice = steps.filter(s => ticks(s.beat)>=from && ticks(s.beat)<to);
+        if (!slice.length || ticks(slice[0].beat)>from) slice.unshift({beat:from/TICKS,symbol:'·'});
+        let shape = resolve(name)?.strings;
+        for (const step of slice) {
+          if (step.chord) {
+            name = step.chord;
+            shape = resolve(name)?.strings;
+          }
+          const tick = ticks(beat-start+step.beat);
+          const action = actionOf(step);
+          const strings = GuitarParts.stringsFor(action,shape || (action.symbol==='品' ? openShape : null));
+          const change = !bar.cells.length || bar.cells.at(-1).name !== name || step.beat===0;
+          bar.cells.push({item,tick,name,shape,action,strings,change});
+        }
+      }
+    }
+    return bars;
+  }
+
+  function cellAt(cells,tick) {
+    return cells.findLast(c => c.tick <= tick) || cells[0];
+  }
+  function changeAction(bar,cell,action) {
+    return bar.cells.map(c => c===cell ? {...c,action} : c);
+  }
+  // Keep explicit choices where possible when a pattern moves to a voicing
+  // with fewer sounding strings. Single frets are independent of the chord.
+  function fitShape(action,shape) {
+    if (!action.strings || action.symbol==='品' || !shape) return action;
+    const strings=action.strings.filter(n=>shape[6-n]>=0);
+    return strings.length ? {...action,strings} : {symbol:isStrum(action.symbol)?action.symbol:'低'};
+  }
+  function changeChord(bar,cell,name,whole,resolve) {
+    const shape = resolve(name)?.strings;
+    if (!shape) throw new Error('无法识别和弦 '+name);
+    const boundary = bar.cells.find(c => c.tick>cell.tick && c.change);
+    return bar.cells.map(c => {
+      if (!whole && (c.tick<cell.tick || c.tick>=boundary?.tick)) return c;
+      return {...c,name,action:fitShape(c.action,shape)};
+    });
+  }
+  function retime(bar,steps) {
+    const events = new Map();
+    for (const step of steps) {
+      const tick = ticks(step.beat);
+      if (tick<0 || tick>=ticks(bar.duration)) continue;
+      const owner = cellAt(bar.cells,tick);
+      events.set(tick,{...owner,tick,action:fitShape(actionOf(step),owner.shape)});
+    }
+    // Keep the written chord and lyric changes even if they are off-grid.
+    for (const c of bar.cells) {
+      if (c.change && !events.has(c.tick)) events.set(c.tick,{...c,action:{symbol:'·'}});
+    }
+    return Array.from(events.values()).sort((a,b)=>a.tick-b.tick);
+  }
+  function subdivide(bar,n) {
+    const steps = [];
+    for (let t=0; t<ticks(bar.duration); t+=TICKS/n) {
+      const current = bar.cells.find(c=>c.tick===t);
+      steps.push({beat:t/TICKS,...(current?.action || {symbol:'·'})});
+    }
+    const cells=retime(bar,steps);
+    // Retain exact grid hits first. When switching between straight and
+    // triplet feel, move an off-grid note to the nearest spare slot on the
+    // same beat and chord. Never borrow the start of the following beat.
+    for (const old of bar.cells) {
+      if (old.action.symbol==='·') continue;
+      const exact=cells.find(c=>c.tick===old.tick);
+      if (exact) {
+        exact.action=old.action;
+        continue;
+      }
+      const available=cells.filter(c=>c.action.symbol==='·' && c.name===old.name &&
+        Math.floor(c.tick/TICKS)===Math.floor(old.tick/TICKS));
+      available.sort((a,b)=>Math.abs(a.tick-old.tick)-Math.abs(b.tick-old.tick) || b.tick-a.tick);
+      if (available.length) available[0].action=old.action;
+    }
+    return cells;
+  }
+
+  // Write only the affected chord tokens. Keep imported ChordPro comments,
+  // lyrics, precise durations and other bars (even across bar lines) intact.
+  function patches(bar,cells) {
+    const changes = [];
+    for (const item of bar.items) {
+      const old = bar.cells.filter(c=>c.item===item);
+      const updated = cells.filter(c=>c.item===item);
+      if (updated.length===old.length && updated.every((c,i)=>c===old[i])) continue;
+      // Changing just the chord should not opt a normal measure out of
+      // later global rhythm changes.
+      if (!item.tab && !item.single && old.length===updated.length &&
+          updated.every((c,i)=>c.name===updated[0].name && c.action===old[i].action) &&
+          item.beat>=bar.beat && item.beat+item.duration<=bar.beat+bar.duration) {
+        if (item.chord!==updated[0].name) changes.push({
+          start:item.start,end:item.textAt,text:'['+head(updated[0].name,item.length)+']'
+        });
+        continue;
+      }
+      const offset = ticks(bar.beat-item.beat), limit = offset+ticks(bar.duration);
+      let name = item.single ? 'C' : item.chord;
+      const before = stepsFor(item).map(step => {
+        if (step.chord) name = step.chord;
+        return {tick:ticks(step.beat),name,action:actionOf(step)};
+      });
+      const keep = before.filter(c => c.tick<offset || c.tick>=limit);
+      const all = keep.concat(updated.map(c=>({...c,tick:c.tick+offset}))).sort((a,b)=>a.tick-b.tick);
+      const base = all[0].name;
+      const steps = all.map((c,i) => {
+        const step = {...c.action,beat:c.tick/TICKS};
+        if (i && c.name!==all[i-1].name) step.chord = c.name;
+        return step;
+      });
+      const length = item.single ? item.duration : item.length;
+      const token = encode(head(base,length),{signature:item.pattern.signature,steps});
+      if (!decode(token)) throw new Error('请先检查本小节的和弦或时值');
+      changes.push({start:item.start,end:item.textAt,text:'['+token+']'});
+    }
+    return changes;
+  }
+  function replace(text,changes) {
+    for (const c of changes.slice().sort((a,b)=>b.start-a.start)) {
+      text = text.slice(0,c.start)+c.text+text.slice(c.end);
+    }
+    return text;
+  }
+  function count(bar,cell) {
+    const unit = cell.tick%TICKS, beat = Math.floor(cell.tick/TICKS);
+    if (bar.pattern.signature.endsWith('/8')) return unit%4===0 ? String(1+cell.tick/4) : '&';
+    return unit ? ({3:'e',4:'&',6:'&',8:'a',9:'a'})[unit] || '+' : String(beat+1);
+  }
+  function describe(cell) {
+    const symbol = cell.action.symbol;
+    if (symbol==='·') return '空拍';
+    if (symbol==='品') return cell.strings[0]+' 弦 '+cell.action.fret+' 品';
+    if (!cell.shape) return '和弦待检查';
+    const mode = {'↓':'下扫','↑':'上扫','⇓':'下扫','×':'切音'}[symbol] || '指弹';
+    return mode+' '+cell.strings.join('、')+' 弦';
+  }
+  function fret(cell,string) {
+    return cell.action.symbol==='品' ? cell.action.fret : cell.shape?.[6-string];
+  }
+  function nameOf(item) {
+    if (!item.single) return item.chord;
+    return item.single.rest ? '休止' : item.chord.slice(1).split(':')[0];
+  }
+  function label(cell) { return cell.item.single ? nameOf(cell.item) : cell.name; }
+  return {TICKS,ticks,head,isStrum,decode,encode,transpose,locate,playSteps,tracks,cellAt,
+    changeAction,changeChord,retime,subdivide,patches,replace,count,describe,fret,nameOf,label};
+})();

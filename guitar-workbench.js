@@ -19,6 +19,8 @@ const GuitarWorkbench = (() => {
     const libraryPanel = el('LibraryPanel'), libraryToggle = el('LibraryToggle');
     const libraryStatus = el('LibraryStatus'), libraryFile = el('LibraryFile');
     const undo = [], redo = [];
+    const tab=GuitarTabEditor.preview({toggle:el('TabToggle'),grid,panel:el('Tab'),chord,
+      edit:slot=>grid.querySelector('[data-cell="'+slot+'"]')?.click()});
     let model, origin, sectionIndex, capo, tool, playing, current, nextName, defaultChords;
 
     function nextTitle(items) {
@@ -188,6 +190,7 @@ const GuitarWorkbench = (() => {
       confirm.hidden = true;
       updateSave();
       if (origin === 'home' && defaultChords) chordInput.value = model.source === '25' ? 'Em:2 C:2' : 'C G Am F';
+      tab.set(pattern,chordInput.value);
       if (!playing) info();
     }
     function apply(next) {
@@ -268,6 +271,7 @@ const GuitarWorkbench = (() => {
         },
         onStop() {
           playing = false;
+          tab.stop();
           preview.setAttribute('aria-pressed','false');
           preview.textContent = '▶ 循环试听';
           grid.querySelector('.current')?.classList.remove('current');
@@ -284,6 +288,7 @@ const GuitarWorkbench = (() => {
           const active = bars[bar%bars.length].changes.findLast(c => c.beat <= beat);
           if (current === bar*count + index && active === activeChange) return;
           activeChange = active;
+          tab.show(bar,beat);
           current = bar*count + index;
           grid.querySelector('.current')?.classList.remove('current');
           grid.querySelector('[data-cell="' + index + '"]')?.classList.add('current');
@@ -292,7 +297,10 @@ const GuitarWorkbench = (() => {
       }});
     }
     preview.onclick = () => playing ? stop() : listen();
-    chordInput.oninput = () => {defaultChords = false;};
+    chordInput.oninput = () => {
+      defaultChords = false;
+      tab.set(R.custom(model.signature,'试听',model.symbols),chordInput.value);
+    };
     tempo.onchange = chordInput.onchange = () => { if (playing) {stop(); listen();} };
 
     function ask(text, label, action) {

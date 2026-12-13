@@ -49,11 +49,14 @@ const GuitarArranger = (() => {
       let cursor = 0;
       for (const match of line.matchAll(/\[([^\]]+)\]/g)) {
         if (match.index > cursor) addText(cursor, match.index);
-        const token = match[1].trim();
+        const raw = match[1].trim();
+        const extended = raw.includes('|') ? GuitarTab.decode(raw) : null;
+        const token = extended?.base || raw;
         const duration = token.match(/^([^@].*?):(0\.25|0\.5|1|1\.5|2|3|4)$/);
         cursor = match.index + match[0].length;
         segments.push({
           start:start + match.index, textAt:start + cursor, end:start + cursor,
+          ...(extended ? {tab:extended.tab} : {}),
           chord:duration ? duration[1] : token, length:duration ? Number(duration[2]) : null, text:''
         });
       }
@@ -74,29 +77,36 @@ const GuitarArranger = (() => {
     const items = [];
     let elapsed = 0, bar = 1;
     score.sections.forEach((section, index) => {
-      const pattern = GuitarRhythms.byName(section.style?.value) || defaultPattern;
-      section.pattern = pattern;
+      section.pattern = GuitarRhythms.byName(section.style?.value) || defaultPattern;
       section.items = [];
-      const sectionStart = elapsed;
+      let start = elapsed, previous = section.pattern;
       for (const line of section.lines) {
         for (const segment of line.segments || []) {
           if (!segment.chord) continue;
           const single = GuitarParts.eventToken(segment.chord);
+          const signature = segment.tab?.signature || section.pattern.signature;
+          const pattern = signature === section.pattern.signature ? section.pattern :
+            {signature,meter:GuitarRhythms.meters[signature],name:'自定',title:'自定'};
+          // A hand-edited bar keeps its meter when a new song preset is chosen.
+          if (previous.signature !== signature) {
+            bar += Math.ceil((elapsed-start)/previous.meter);
+            previous = pattern;
+            start = elapsed;
+          }
           const duration = single?.duration ?? segment.length ?? pattern.meter;
           Object.assign(segment, {
             single, duration, pattern, section:index, index:items.length, beat:elapsed,
-            phase:(elapsed - sectionStart) % pattern.meter,
-            bar:bar + Math.floor((elapsed - sectionStart) / pattern.meter)
+            phase:(elapsed-start)%pattern.meter, bar:bar+Math.floor((elapsed-start)/pattern.meter)
           });
-          if (!single) segment.strokes = strokesFor(segment);
+          if (!single) segment.strokes = segment.tab?.steps || strokesFor(segment);
           items.push(segment);
           section.items.push(segment);
           elapsed += duration;
         }
       }
-      bar += Math.ceil((elapsed - sectionStart) / pattern.meter);
+      bar += Math.ceil((elapsed-start)/previous.meter);
     });
-    return {items, beats:elapsed};
+    return {items,beats:elapsed};
   }
 
   // A short chord can start in the middle of a pattern. If every subdivision
@@ -119,27 +129,34 @@ const GuitarArranger = (() => {
     return strokes;
   }
 
-  function notesFor(item, shape, capo, tempo) {
+  function notesFor(item, shape, capo, tempo, resolve) {
     if (item.single) {
       return item.single.rest ? [] : [{
         pitch:item.single.pitch + capo, string:0, beat:0, duration:item.duration, velocity:90
       }];
     }
-    return GuitarParts.strokeNotes(item.strokes, item.duration, shape, capo, tempo);
+    const steps = item.tab ? GuitarTab.playSteps(item,shape,resolve) : item.strokes;
+    return GuitarParts.strokeNotes(steps, item.duration, shape, capo, tempo);
   }
 
   // Use the same chord durations as a draft for both kinds of audition.
   // In particular "Em:2 C:2" changes the bass halfway through a 4/4 bar.
-  function chordBars(text, pattern, chord, capo, tempo) {
+  function previewTrack(text,pattern,chord) {
     const tokens = text.trim().split(/[\s,，|｜]+/).filter(Boolean);
     if (!tokens.length) throw new Error('请填入试听和弦，例如 C G Am F。');
     const invalid = tokens.find(name => /[\[\]{}@]/.test(name));
     if (invalid) throw new Error('无法识别和弦 ' + invalid);
     const track = timeline(parse('[' + tokens.join('][') + ']'), pattern);
+    for (const item of track.items) {
+      if (!chord(item.chord)) throw new Error('无法识别和弦 ' + item.chord);
+    }
+    return track;
+  }
+  function chordBars(text, pattern, chord, capo, tempo) {
+    const track=previewTrack(text,pattern,chord);
     const bars = Array.from({length:Math.ceil(track.beats / pattern.meter)}, () => ({notes:[], changes:[]}));
     for (const item of track.items) {
       const shape = chord(item.chord);
-      if (!shape) throw new Error('无法识别和弦 ' + item.chord);
       const first = Math.floor(item.beat / pattern.meter);
       for (let i = first; i * pattern.meter < item.beat + item.duration; i++) {
         bars[i].changes.push({beat:Math.max(0, item.beat - i * pattern.meter), name:item.chord});
@@ -154,15 +171,15 @@ const GuitarArranger = (() => {
     return bars;
   }
 
-  function mount({chord, drawDiagram, onEdit, onPlay, onStop, onHear, isPlaying, onWorkbench}) {
+  function mount({chord, example, drawDiagram, onEdit, onPlay, onBeatPlay, onCue, onStop, onHear, isPlaying, onWorkbench}) {
     const byId = id => document.getElementById(id);
     const source = byId('ctEText'), sheet = byId('arrSheet'), scroll = byId('arrScroll');
     const selection = byId('arrSelection'), target = byId('arrTarget');
     const style = byId('ctPattern'), status = byId('ctAudioStatus');
     const layout = byId('ctEView'), paste = byId('arrPaste'), options = byId('arrOptions');
     const undo = [], redo = [];
-    let score, track, activeSection, selected, anchor, insertAt, view, tool;
-    let playing = -1, lastSource, textGroup, lastMark, dragging;
+    let score, track, activeSection, selected, anchor, view, tool;
+    let playing = -1, lastSource, lastPattern, textGroup, lastMark;
 
     function el(tag, className, text) {
       const node = document.createElement(tag);
@@ -190,6 +207,7 @@ const GuitarArranger = (() => {
     }
     function read() {
       lastSource = source.value;
+      lastPattern = style.value;
       score = parse(lastSource);
       if (!score.sections.length) {
         const end = lastSource.length;
@@ -197,9 +215,19 @@ const GuitarArranger = (() => {
       }
       activeSection = Math.min(activeSection, score.sections.length - 1);
       track = timeline(score, GuitarRhythms.byId(style.value));
+      track.bars = GuitarTab.tracks(track.items,chord);
+      track.labels = [];
+      for (const bar of track.bars) {
+        for (const cell of bar.cells) {
+          if (cell.change) track.labels.push({beat:bar.beat+cell.tick/12,name:GuitarTab.label(cell)});
+        }
+        const first = bar.items[0];
+        (first.bars ||= []).push(bar);
+      }
     }
     function clearTarget() {
-      selected = anchor = insertAt = null;
+      tabs.clear();
+      selected = anchor = null;
       sheet.classList.remove('moving-chord');
       if (!isPlaying()) status.textContent = '';
     }
@@ -207,9 +235,17 @@ const GuitarArranger = (() => {
       byId('arrUndo').disabled = !undo.length;
       byId('arrRedo').disabled = !redo.length;
     }
+    function historyEntry() {
+      const focus = tabs.target;
+      return {
+        text:lastSource, section:activeSection, pattern:lastPattern,
+        bar:focus ? Number(focus.closest('.tab-bar').dataset.bar) : null,
+        tick:focus ? Number(focus.dataset.tick) : 0
+      };
+    }
     function remember(group) {
       if (!group || group !== textGroup) {
-        undo.push({text:lastSource, section:activeSection});
+        undo.push(historyEntry());
         if (undo.length > 100) undo.shift();
       }
       redo.length = 0;
@@ -219,14 +255,16 @@ const GuitarArranger = (() => {
     function restore(from, to) {
       if (!from.length) return;
       onStop();
-      to.push({text:lastSource, section:activeSection});
+      to.push(historyEntry());
       const state = from.pop();
       source.value = state.text;
+      if (state.pattern!==style.value) GuitarRhythms.fill(style,GuitarRhythms.byId(state.pattern));
       activeSection = state.section;
       clearTarget();
       textGroup = null;
       render();
       onEdit();
+      if (state.bar!==null && view==='blocks') tabs.select(track.bars[state.bar],state.tick,{sound:false});
     }
     byId('arrUndo').onclick = () => restore(undo, redo);
     byId('arrRedo').onclick = () => restore(redo, undo);
@@ -241,7 +279,11 @@ const GuitarArranger = (() => {
       status.textContent = '';
       render();
       onEdit();
-      if (focusEnd) reveal(sheet.querySelector('.arr-section.active .arr-section-actions'));
+      if (focusEnd) {
+        const last = sheet.querySelector('.arr-section.active .arr-section-actions');
+        if (last && scroll.clientHeight<260 && view==='blocks') reveal(last.previousElementSibling?.lastElementChild);
+        else reveal(last);
+      }
     }
     function reveal(node) {
       if (!node || !node.getClientRects().length) return;
@@ -287,12 +329,12 @@ const GuitarArranger = (() => {
     function addTokens(tokens) {
       const item = track.items[selected];
       const sec = score.sections[activeSection];
-      const at = anchor?.position ?? insertAt ?? item?.start ?? sec.end;
+      const at = anchor?.position ?? item?.start ?? sec.end;
       const end = item?.textAt ?? at;
       const single = GuitarParts.eventToken(tokens[0]);
-      if (item?.length && !single) tokens[0] += ':' + item.length;
+      if (item && !single) tokens[0] = GuitarTab.encode(GuitarTab.head(tokens[0],item.length),item.tab);
       const lastLine = sec.lines.find(line => line.end === sec.end && line.segments);
-      const endOfSection = !item && !anchor && insertAt === null;
+      const endOfSection = !item && !anchor;
       const wrap = endOfSection && (!lastLine || lastLine.segments.length >= 4 || tokens.length > 1 || lastLine.segments.at(-1).text);
       const prefix = wrap && at && source.value[at-1] !== '\n' ? '\n' : '';
       const suffix = endOfSection && at < source.value.length && source.value[at] !== '\n' ? '\n' : '';
@@ -328,7 +370,7 @@ const GuitarArranger = (() => {
     }
     paletteToggle.onclick = () => {
       setPalette(layout.classList.contains('tools-folded'));
-      reveal(lastMark || sheet.querySelector('.chosen'));
+      reveal(tabs.target || lastMark || sheet.querySelector('.chosen'));
     };
     function setTool(name) {
       tool = name;
@@ -367,26 +409,12 @@ const GuitarArranger = (() => {
       reveal(sheet.querySelector('.chosen'));
     }
 
-    function move(item, destination) {
-      if (destination === item.index || track.items[destination]?.section !== item.section) return;
-      const first = Math.min(item.index, destination), last = Math.max(item.index, destination);
-      const slots = track.items.slice(first, last + 1);
-      const raw = source.value;
-      const pieces = slots.map(slot => raw.slice(slot.start, slot.end));
-      pieces.splice(destination - first, 0, pieces.splice(item.index - first, 1)[0]);
-      const replacement = slots.map((slot, i) => {
-        const spacer = i ? raw.slice(slots[i-1].end, slot.start) : '';
-        return spacer + pieces[i];
-      }).join('');
-      edit(slots[0].start, slots.at(-1).end, replacement, {select:destination, section:item.section});
-      reveal(sheet.querySelector('.chosen'));
-    }
     function refreshTarget() {
       const item = track.items[selected];
       for (const block of sheet.querySelectorAll('[data-item]')) {
         const active = Number(block.dataset.item) === selected;
         block.classList.toggle('chosen', active);
-        (block.querySelector('.arr-hit') || block).setAttribute('aria-pressed', String(active));
+        block.setAttribute('aria-pressed', String(active));
       }
       for (const pad of byId('arrPads').children) {
         pad.classList.toggle('current', pad.getAttribute('aria-label') === item?.chord);
@@ -398,102 +426,40 @@ const GuitarArranger = (() => {
         section.classList.toggle('active', Number(section.dataset.section) === activeSection);
       }
       const tip = byId('arrTip');
-      tip.hidden = !track.items.length || view !== 'blocks' || item || insertAt !== null;
-      tip.textContent = window.innerWidth > 1080 ? '点选修改，拖动排序，播放时点选跳转' : '点和弦块可修改';
+      tip.hidden = !track.items.length || view !== 'blocks' || item;
+      tip.textContent = '点拍格编辑，播放时点谱跳转';
       const name = score.sections[activeSection].label || '主歌';
       target.replaceChildren();
       syncCustom();
       const hint = item ? '替换 ' + displayName(item) : anchor ? '给「' + anchor.word + '」配和弦' :
-        insertAt !== null ? '在选中位置插入' : '添加到' + name;
+        '添加到' + name;
       target.append(el('strong', '', hint));
-      if (item || anchor || insertAt !== null) {
+      if (item || anchor) {
         target.append(button('取消', () => {clearTarget(); refreshTarget();}, 'arr-cancel'));
       }
       selection.hidden = !item;
       selection.replaceChildren();
       if (!item) return;
       const playable = button('从这里播', () => onPlay(item.index), 'arr-from');
-      const after = button('插入', () => {
-        clearTarget(); setPalette(true); insertAt = item.end; refreshTarget();
-      }, '', '在此后插入');
-      const copy = button('复制', () => {
-        edit(item.end, item.end, source.value.slice(item.start, item.end), {select:item.index + 1});
-        reveal(sheet.querySelector('.chosen'));
-      });
       const remove = button('删除', () => edit(item.start, item.textAt, ''), 'arr-remove','删除音符，保留歌词');
-      const prev = button('←', () => move(item, item.index - 1), '', '前移');
-      const next = button('→', () => move(item, item.index + 1), '', '后移');
-      prev.disabled = track.items[item.index - 1]?.section !== item.section;
-      next.disabled = track.items[item.index + 1]?.section !== item.section;
       const lengths = durations.map(d => [d, d + ' 拍']);
       if (!item.single) lengths.unshift(['', '整小节']);
       const duration = choice('时值', lengths, item.single ? item.duration : item.length ?? '', value => {
         const token = item.single ? item.chord.split(':')[0] : item.chord;
-        edit(item.start, item.textAt, '[' + token + (value ? ':' + value : '') + ']', {select:item.index});
+        const tab = item.tab && {...item.tab,steps:item.strokes.filter(step=>step.beat<Number(value || item.pattern.meter))};
+        edit(item.start,item.textAt,'['+GuitarTab.encode(GuitarTab.head(token,value),tab)+']',{select:item.index});
       });
-      if (view === 'lyrics') {
-        const changeWord = button('移到别字', () => {
-          target.querySelector('strong').textContent = '点新的歌词位置';
-          sheet.classList.add('moving-chord');
-        });
-        selection.append(playable, duration, changeWord, remove);
-      } else {
-        selection.append(playable, duration, prev, next, copy, after, remove);
-      }
+      const changeWord = button('移到别字', () => {
+        target.querySelector('strong').textContent = '点新的歌词位置';
+        sheet.classList.add('moving-chord');
+      });
+      selection.append(playable, duration, changeWord, remove);
     }
 
     function displayName(item) {
-      if (item.single) return item.single.rest ? '休止' : item.chord.slice(1).split(':')[0];
-      return item.chord;
+      return GuitarTab.nameOf(item);
     }
-    function renderBlock(item) {
-      const card = el('div', 'arr-block');
-      card.dataset.item = item.index;
-      if (item.single) card.classList.add(item.single.rest ? 'rest' : 'note');
-      const label = displayName(item);
-      const index = '第 ' + item.bar + ' 小节';
-      const duration = item.duration + (item.pattern.signature.endsWith('/8') ? ' 大拍' : ' 拍');
-      const trigger = button('', () => choose(track.items[item.index]), 'arr-hit', index + ' · ' + label + ' · ' + duration);
-      trigger.draggable = true;
-      trigger.ondragstart = event => {
-        dragging = track.items[item.index];
-        event.dataTransfer.setData('text/plain', label);
-        event.dataTransfer.effectAllowed = 'move';
-      };
-      trigger.ondragend = () => { dragging = null; };
-      card.ondragover = event => {
-        if (dragging?.section !== item.section || dragging.index === item.index) return;
-        event.preventDefault();
-        card.classList.add('drop-here');
-      };
-      card.ondragleave = event => {
-        if (!card.contains(event.relatedTarget)) card.classList.remove('drop-here');
-      };
-      card.ondrop = event => {
-        if (!dragging) return;
-        event.preventDefault();
-        card.classList.remove('drop-here');
-        move(dragging, item.index);
-        dragging = null;
-      };
-      const head = el('span', 'arr-count');
-      head.append(el('span','',index), el('span','',duration));
-      trigger.append(head, el('strong', '', label));
-      const grid = el('span', 'arr-strikes');
-      if (!item.single) {
-        grid.title = GuitarRhythms.describe(item.pattern);
-        if (item.strokes.length > 8) {
-          grid.classList.add('dense');
-          const sub = item.pattern.divisions;
-          grid.style.setProperty('--columns',item.strokes.length === 9 ? 3 : sub * Math.floor(8/sub));
-        }
-        for (const {symbol} of item.strokes) {
-          grid.append(el('span', symbol === '·' ? 'silent' : '', symbol));
-        }
-      } else {
-        grid.textContent = item.single.rest ? '休止' : '单音';
-      }
-      trigger.append(grid);
+    function renderLyric(item) {
       const lyric = el('input', 'arr-lyric');
       lyric.value = item.text;
       lyric.placeholder = '填歌词';
@@ -520,13 +486,12 @@ const GuitarArranger = (() => {
       };
       lyric.onkeydown = event => {
         if (event.key === 'Enter' && !event.isComposing) {
-          const next = sheet.querySelector('[data-item="' + (item.index+1) + '"] input');
+          const next = sheet.querySelector('[data-lyric="' + (item.index+1) + '"]');
           if (next) next.focus();
           else lyric.blur();
         }
       };
-      card.append(trigger, lyric);
-      return card;
+      return lyric;
     }
 
     function renderWords(line, index) {
@@ -627,19 +592,46 @@ const GuitarArranger = (() => {
         reveal(sheet.querySelector('.arr-section.active .arr-word-row:last-of-type'));
       }
     };
-    function quickStart(index) {
-      const box = el('div', 'arr-start');
-      box.append(el('h2','','从一组和弦开始'), el('p','','点选一组加入四小节，也可以直接点和弦逐个添加。'));
+    function quickStart(index,initial=false) {
+      const box = el('div','arr-start');
+      if (initial) {
+        const pattern=score.sections[index].pattern;
+        const heading=el('div','tab-start-heading');
+        const title=el('h2','','从节奏开始');
+        const preset=button(pattern.name,()=>tabs.choosePattern(),'tab-choose','选择节奏型');
+        heading.append(title,preset);
+        const begin=() => {
+          clearTarget(); activeSection=index;
+          addTokens(['C']);
+          const bar=track.bars.find(b=>b.section===index);
+          if (bar) tabs.select(bar,0,{sound:false});
+        };
+        const choices=el('div','tab-start-buttons');
+        choices.append(button('＋ 添加 C 小节',begin,'tab-begin'));
+        if (!source.value.trim()) choices.append(button('混合弹法示例',()=>{
+          clearTarget();
+          activeSection=index;
+          appendLines(example);
+          scroll.scrollTop=0;
+        },'tab-demo','加入四小节指弹与扫弦示例'));
+        box.append(heading,tabs.example(pattern,begin),choices);
+        box.append(el('p','','或选一组和弦，一次加入四小节'));
+      } else box.append(el('h2','','加入和弦组'));
+      const rows = el('div','tab-progressions');
       for (const names of [['C','G','Am','F'], ['G','D','Em','C'], ['Am','F','C','G']]) {
         const row = button('', () => {
           clearTarget(); activeSection = index;
           addTokens(names.slice());
+          if (initial) {
+            const header = sheet.querySelector('.arr-section.active .arr-section-head');
+            scroll.scrollTop += header.getBoundingClientRect().top-scroll.getBoundingClientRect().top-4;
+          }
         }, 'arr-progression', '加入 ' + names.join(' '));
         names.forEach(name => row.append(el('b','',name)));
         row.append(el('span','', '＋'));
-        box.append(row);
+        rows.append(row);
       }
-      box.append(button('粘贴歌词或和弦进行', () => pasteLyrics(index), 'arr-link'));
+      box.append(rows,button('粘贴歌词或和弦进行', () => pasteLyrics(index), 'arr-link'));
       return box;
     }
     function fillSectionMenu(select, selected) {
@@ -674,7 +666,7 @@ const GuitarArranger = (() => {
       }
       node.append(top);
       if (!sec.lines.some(line => line.segments || line.type === 'comment')) {
-        if (view === 'blocks') node.append(quickStart(index));
+        if (view === 'blocks') node.append(quickStart(index,true));
         else node.append(button('＋ 输入或粘贴歌词', () => pasteLyrics(index), 'arr-empty-lyrics'));
       } else if (view === 'lyrics') {
         for (const line of sec.lines) {
@@ -696,16 +688,23 @@ const GuitarArranger = (() => {
           for (const item of line.segments || []) {
             if (!item.chord) continue;
             if (!grid) {
-              grid = el('div', 'arr-grid');
+              grid = el('div', 'tab-grid');
               node.append(grid);
             }
-            grid.append(renderBlock(item));
+            for (const bar of item.bars || []) grid.append(tabs.renderBar(bar));
           }
         }
       }
       if (sec.lines.some(line => line.segments) || score.sections.length > 1) {
         const actions = el('div','arr-section-actions');
-        if (sec.lines.some(line => line.segments)) actions.append(button('＋ 和弦组', () => {
+        if (view==='blocks' && sec.items.length) actions.append(button('＋ 小节', () => {
+          clearTarget(); activeSection=index;
+          const last=track.bars.findLast(b=>b.section===index);
+          addTokens([last.cells.at(-1).name]);
+          const added=track.bars.findLast(b=>b.section===index);
+          tabs.select(added,0,{sound:false});
+        },'arr-add-bar','追加一小节'));
+        if (sec.lines.some(line => line.segments)) actions.append(button('和弦组', () => {
           clearTarget(); activeSection = index; refreshTarget();
           const open = node.querySelector('.arr-start');
           if (open) {open.remove();return;}
@@ -807,34 +806,125 @@ const GuitarArranger = (() => {
       onStop(); remember(source); read(); onEdit();
     });
     source.addEventListener('blur', () => {textGroup = null;});
-    let lastStroke;
-    function mark(index, localBeat = 0) {
-      if (index !== playing || (!lastMark && index >= 0 && view !== 'source')) {
-        if (lastMark) {
-          lastMark.classList.remove('sounding');
-          lastMark.removeAttribute('aria-current');
-        }
-        playing = index;
-        lastMark = index < 0 ? null : sheet.querySelector('[data-item="' + index + '"]');
-        if (lastMark) {
-          lastMark.classList.add('sounding');
-          lastMark.setAttribute('aria-current', 'true');
-          reveal(lastMark);
-        }
+    function applyTab(bar,changes) {
+      const updated = GuitarTab.replace(source.value,changes);
+      if (updated===source.value) return;
+      const card = byId('tab-bar-'+bar.index);
+      const standalone = bar.items.every(item => item.beat>=bar.beat && item.beat+item.duration<=bar.beat+bar.duration);
+      // Point edits on long scores replace only this measure. Header, scroll
+      // position and all unrelated lyric inputs stay where the performer left them.
+      if (!card || !standalone || changes.some(c=>!bar.items.some(i=>i.start===c.start && i.textAt===c.end))) {
+        edit(0,source.value.length,updated,{section:bar.section});
+        return;
       }
-      const steps = track?.items[index]?.strokes;
-      const slot = steps?.findLastIndex(step => step.beat <= localBeat);
-      const current = steps && view === 'blocks' && lastMark
-        ? lastMark.querySelector('.arr-strikes')?.children[slot] : null;
-      if (current !== lastStroke) {
-        lastStroke?.classList.remove('current');
-        current?.classList.add('current');
-        lastStroke = current;
+      const old = track;
+      onStop();
+      remember();
+      source.value=updated;
+      clearTarget();
+      activeSection=bar.section;
+      read();
+      const next = track.bars[bar.index];
+      if (next && track.bars.length===old.bars.length && next.beat===bar.beat && next.duration===bar.duration &&
+          next.pattern.signature===bar.pattern.signature) {
+        const left=card.querySelector('.tab-scroll').scrollLeft;
+        const replacement=tabs.renderBar(next);
+        card.replaceWith(replacement);
+        replacement.querySelector('.tab-scroll').scrollLeft=left;
+        refreshTarget();
+      } else render();
+      onEdit();
+    }
+    function rhythmReset(bar) {
+      const items = bar.items.filter(i=>i.tab);
+      const pattern = score.sections[bar.section].pattern;
+      // Removing an extended token would erase an inline chord or change
+      // an adjacent bar. In these cases only copy a compatible pattern once.
+      const keepTiming = items.some(i=>i.tab.steps.some(s=>s.chord) ||
+        i.beat<bar.beat || i.beat+i.duration>bar.beat+bar.duration);
+      if (keepTiming && pattern.signature!==bar.pattern.signature) {
+        return {label:'本段为 '+pattern.signature+'，保留原拍号'};
+      }
+      return {
+        label:keepTiming?'套用本段节奏':'恢复跟随',
+        run() {
+          const changes = keepTiming ? GuitarTab.patches(bar,GuitarTab.retime(bar,pattern.steps)) :
+            items.map(i=>({start:i.start,end:i.textAt,text:'['+GuitarTab.head(i.chord,i.length)+']'}));
+          applyTab(bar,changes);
+          reveal(byId('tab-bar-'+bar.index));
+        }
+      };
+    }
+    function barAction(bar,action) {
+      const start = b => b.items[0].start;
+      const end = b => b.items.at(-1).end;
+      const text = b => source.value.slice(start(b),end(b));
+      const opts = {section:bar.section};
+      let focus = bar.index;
+      if (typeof action==='number') {
+        const target = bar.index+action;
+        const bars = track.bars.slice(Math.min(target,bar.index),Math.max(target,bar.index)+1);
+        if (bars.some(b=>b.section!==bar.section || b.items.some(i=>i.beat<b.beat || i.beat+i.duration>b.beat+b.duration))) {
+          status.textContent='请先在歌词谱里调整跨小节音符的时值';
+          return;
+        }
+        const parts = bars.map(text);
+        parts.splice(action<0?0:parts.length-1,0,parts.splice(action<0?parts.length-1:0,1)[0]);
+        applyTab(bar,bars.map((b,i)=>({start:start(b),end:end(b),text:parts[i]})));
+        focus=target;
+      } else if (action==='remove') {
+        edit(start(bar),end(bar),'',opts);
+        focus=Math.min(focus,track.bars.length-1);
+      } else {
+        const copy = action==='copy';
+        const next = copy ? text(bar) : '['+bar.cells.at(-1).name+']';
+        edit(end(bar),end(bar),next,opts);
+        focus++;
+      }
+      reveal(byId('tab-bar-'+focus));
+    }
+
+    const tabs = GuitarTabEditor.mount({
+      chord, drawDiagram, hear:onHear, play:onBeatPlay, isPlaying, renderLyric, setPalette, reveal,
+      track:()=>track, apply:applyTab, rhythmReset, barAction,
+      onSelect(index,beat) {
+        clearTarget();
+        activeSection=index;
+        refreshTarget();
+        if (!isPlaying()) {mark(-1);onCue(beat);}
+      }
+    });
+    byId('ctECapo').addEventListener('change',()=>tabs.refreshPitch());
+    function mark(index, localBeat = 0) {
+      playing=index;
+      const item = track?.items[index];
+      if (view==='blocks') {
+        tabs.mark(item ? item.beat+localBeat : null);
+        return;
+      }
+      tabs.mark(null);
+      if (lastMark?.dataset.item===String(index)) return;
+      if (lastMark) {
+        lastMark.classList.remove('sounding');
+        lastMark.removeAttribute('aria-current');
+      }
+      lastMark=item ? sheet.querySelector('[data-item="'+index+'"]') : null;
+      if (lastMark) {
+        lastMark.classList.add('sounding');
+        lastMark.setAttribute('aria-current','true');
+        reveal(lastMark);
       }
     }
     function keyboard(event) {
-      if (options.open || paste.open || event.isComposing) return;
-      if (event.key === 'Escape' && (selected !== null || anchor || insertAt !== null)) {
+      if (options.open || paste.open || event.isComposing || event.defaultPrevented) return;
+      if (event.key==='Escape' && tabs.editing) {
+        const last=tabs.target;
+        tabs.clear();
+        last?.focus({preventScroll:true});
+        event.preventDefault();
+        return;
+      }
+      if (event.key === 'Escape' && (selected !== null || anchor)) {
         clearTarget();
         refreshTarget();
         event.preventDefault();
@@ -860,13 +950,14 @@ const GuitarArranger = (() => {
         setPalette(true); setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
       },
       refresh() {
+        if (style.value!==lastPattern) remember();
         clearTarget(); render();
       },
       transpose(text) {
         onStop(); remember(); source.value = text;
         clearTarget(); render();
       },
-      track:() => track, mark, keyboard, displayName,
+      track:() => track, sections:() => score.sections, mark, keyboard, displayName,
       setSectionPattern(index, pattern) { changeStyle(index,pattern.id); },
       refreshRhythms() {
         for (const select of sheet.querySelectorAll('.arr-section-rhythm')) {
@@ -877,5 +968,5 @@ const GuitarArranger = (() => {
     };
   }
 
-  return {parse, timeline, notesFor, chordBars, mount};
+  return {parse, timeline, notesFor, chordBars, previewTrack, mount};
 })();

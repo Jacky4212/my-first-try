@@ -52,36 +52,58 @@ const GuitarParts = (() => {
     if(pitch<40||pitch>88)return null;
     return {pitch,duration};
   }
-  // A full bar and a slice between two chord changes use the very same
-  // strokes that the reader and the arranger draw on screen.
-  function strokeNotes(steps,duration,shape,capo,tempo){
-    const notes=[];
+  // The interface labels the thin E as string 1. Chord shapes store the low
+  // E first, so keep this conversion in one place for the fretboard and sound.
+  function stringsFor(step,shape) {
+    const action=step.symbol;
+    if(action==='·' || !shape)return [];
+    if(action==='品')return step.strings.slice(0,1);
     const sounding=tuning.map((_,i)=>i).filter(i=>shape[i]>=0);
-    if(!sounding.length)return notes;
+    if(!sounding.length)return [];
     const high=n=>sounding[Math.max(0,sounding.length-n)];
     const bass=sounding[0];
-    const lastAttack=steps.findLastIndex(s=>s.symbol!=='·');
-    steps.forEach(({symbol:action,beat:onset,barEnd},i)=>{
-      if(action==='·')return;
-      let strings=sounding;
-      if(action==='↑')strings=sounding.slice(-3).reverse();
-      else if(action==='⇓')strings=sounding.slice(0,3);
-      else if(action==='低')strings=[bass];
-      else if(action==='交')strings=[sounding.find(j=>j>bass && (tuning[j]+shape[j]-tuning[bass]-shape[bass]+12)%12===7)??sounding[1]??bass];
-      else if(action==='双')strings=[high(2),high(1)];
-      else if(action==='对')strings=[high(3),high(2)];
-      else if(action==='齐')strings=[...new Set([bass,high(3),high(2)])];
-      else if(action==='捏')strings=[...new Set([bass,high(2),high(1)])];
-      else if(/[1-6]/.test(action))strings=[high(Number(action))];
+    let strings=sounding;
+    if(step.strings){
+      strings=sounding.filter(i=>step.strings.includes(6-i));
+      if(action==='↑')strings.reverse();
+    }else if(action==='↑')strings=sounding.slice(-3).reverse();
+    else if(action==='⇓')strings=sounding.slice(0,3);
+    else if(action==='低')strings=[bass];
+    else if(action==='交')strings=[sounding.find(j=>j>bass && (tuning[j]+shape[j]-tuning[bass]-shape[bass]+12)%12===7)??sounding[1]??bass];
+    else if(action==='双')strings=[high(2),high(1)];
+    else if(action==='对')strings=[high(3),high(2)];
+    else if(action==='齐')strings=[...new Set([bass,high(3),high(2)])];
+    else if(action==='捏')strings=[...new Set([bass,high(2),high(1)])];
+    else if(/[1-6]/.test(action))strings=[high(Number(action))];
+    return strings.map(index=>6-index);
+  }
+
+  // A full bar, a beat preview and an edited accompaniment share timing,
+  // stroke order and capo. A blank slot lets the previous note ring.
+  function strokeNotes(steps,duration,shape,capo,tempo){
+    const notes=[];
+    const attacks=steps.filter(step=>step.symbol!=='·');
+    attacks.forEach((step,i)=>{
+      const {symbol:action,beat:onset,barEnd}=step;
+      const frets=step.shape || shape;
+      const strings=stringsFor(step,frets);
+      if(!strings.length)return;
       const strum='↓↑⇓'.includes(action);
       const end=barEnd ?? duration;
+      // Follow sounding attacks, not the number of empty cells in the editor.
+      // Give a fast final stroke its local pulse, capped at half a beat.
+      const previous=attacks[i-1];
+      const pulse=previous && (previous.barEnd ?? duration)===end ? Math.min(.5,onset-previous.beat) : .5;
+      const trailingBeats=action!=='×' && (attacks[i+1]?.beat ?? duration)>=end ?
+        Math.max(0,end-onset-pulse) : 0;
       const spread=strum || action==='×' ? Math.min(.008*tempo/60,(end-onset)/strings.length) : 0;
-      strings.forEach((j,k)=>{
+      strings.forEach((string,k)=>{
+        const j=6-string, fret=action==='品'?step.fret:frets[j];
         const beat=onset+k*spread;
         notes.push({beat,duration:action==='×'?Math.min(.085*tempo/60,end-beat):end-beat,
-          trailingBeats:i===lastAttack && action!=='×' && steps[i+1]?Math.max(0,end-steps[i+1].beat):0,
-          pitch:tuning[j]+shape[j]+Number(capo),string:6-j,strum,muted:action==='×',
-          velocity:action==='×'?48:action==='↑'?63:i===0?96:Number.isInteger(onset)?84:74});
+          trailingBeats,
+          pitch:tuning[j]+fret+Number(capo),string,strum,muted:action==='×',
+          velocity:action==='×'?48:action==='↑'?63:onset===0?96:Number.isInteger(onset)?84:74});
       });
     });
     return notes;
@@ -89,5 +111,5 @@ const GuitarParts = (() => {
   function patternNotes(pattern,shape,capo,tempo){
     return strokeNotes(pattern.steps,pattern.meter,shape,capo,tempo);
   }
-  return {chord,eventToken,patternNotes,strokeNotes,names};
+  return {chord,eventToken,patternNotes,strokeNotes,stringsFor,tuning,names};
 })();
