@@ -54,11 +54,14 @@ const GuitarParts = (() => {
   }
   // The interface labels the thin E as string 1. Chord shapes store the low
   // E first, so keep this conversion in one place for the fretboard and sound.
+  function fretFor(step,string,shape) {
+    return step.symbol==='品' ? step.fret : step.frets?.[string] ?? shape?.[6-string];
+  }
   function stringsFor(step,shape) {
     const action=step.symbol;
     if(action==='·' || !shape)return [];
     if(action==='品')return step.strings.slice(0,1);
-    const sounding=tuning.map((_,i)=>i).filter(i=>shape[i]>=0);
+    const sounding=tuning.map((_,i)=>i).filter(i=>fretFor(step,6-i,shape)>=0);
     if(!sounding.length)return [];
     const high=n=>sounding[Math.max(0,sounding.length-n)];
     const bass=sounding[0];
@@ -109,7 +112,7 @@ const GuitarParts = (() => {
       // sixteenth-note and compound-meter returns.
       const span=Math.min(end,attacks[i+1]?.beat ?? end)-onset;
       strings.forEach((string,k)=>{
-        const j=6-string, fret=action==='品'?step.fret:frets[j];
+        const j=6-string, fret=fretFor(step,string,frets);
         const delay=strum ? strumDelay(k,up,tempo,onset) : action==='×' ? k*.004*tempo/60 : 0;
         const beat=onset+Math.min(delay,span*k/strings.length);
         notes.push({beat,duration:action==='×'?Math.min(.085*tempo/60,end-beat):end-beat,
@@ -123,5 +126,5 @@ const GuitarParts = (() => {
   function patternNotes(pattern,shape,capo,tempo){
     return strokeNotes(pattern.steps,pattern.meter,shape,capo,tempo);
   }
-  return {chord,eventToken,patternNotes,strokeNotes,stringsFor,strumDelay,tuning,names};
+  return {chord,eventToken,patternNotes,strokeNotes,stringsFor,fretFor,strumDelay,tuning,names};
 })();

@@ -100,7 +100,7 @@ const GuitarTabPrint = (() => {
           const noteY=top+lane*(string-1);
           const fret=cell.action.symbol==='×'?'×':T.fret(cell,string);
           ctx.fillStyle='#25283f';ctx.fillRect(mid-11,noteY-10,22,20);
-          text(fret,mid,noteY,17,tint,720,Math.min(22,cellWidth-1),'center');
+          text(fret,mid,noteY,17,T.pinned(cell.action,string)?'#ffacd0':tint,720,Math.min(22,cellWidth-1),'center');
         }
         const action=GuitarTabEditor.glyph(cell);
         text(action,mid,y+239,strum?21:15,cell.action.symbol==='·'?'#b5afcf':tint,600,cellWidth-1,'center');

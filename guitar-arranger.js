@@ -171,7 +171,7 @@ const GuitarArranger = (() => {
     return bars;
   }
 
-  function mount({chord, example, drawDiagram, onEdit, onPlay, onBeatPlay, onCue, onStop, onHear, isPlaying, onWorkbench}) {
+  function mount({chord, example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue, onStop, onHear, isPlaying, onWorkbench}) {
     const byId = id => document.getElementById(id);
     const source = byId('ctEText'), sheet = byId('arrSheet'), scroll = byId('arrScroll');
     const selection = byId('arrSelection'), target = byId('arrTarget');
@@ -238,7 +238,7 @@ const GuitarArranger = (() => {
     function historyEntry() {
       const focus = tabs.target;
       return {
-        text:lastSource, section:activeSection, pattern:lastPattern,
+        text:lastSource, section:activeSection, pattern:lastPattern,rapid:tabs.rapid,done:tabs.finished,
         bar:focus ? Number(focus.closest('.tab-bar').dataset.bar) : null,
         tick:focus ? Number(focus.dataset.tick) : 0
       };
@@ -264,7 +264,7 @@ const GuitarArranger = (() => {
       textGroup = null;
       render();
       onEdit();
-      if (state.bar!==null && view==='blocks') tabs.select(track.bars[state.bar],state.tick,{sound:false});
+      if (state.bar!==null && view==='blocks') tabs.select(track.bars[state.bar],state.tick,{sound:false,rapid:state.rapid,done:state.done});
     }
     byId('arrUndo').onclick = () => restore(undo, redo);
     byId('arrRedo').onclick = () => restore(redo, undo);
@@ -326,7 +326,7 @@ const GuitarArranger = (() => {
       edit(at, end, value ? prefix + '{rhythm: ' + value + '}\n' : '', {section:index});
     }
 
-    function addTokens(tokens) {
+    function addTokens(tokens,monitor=true) {
       const item = track.items[selected];
       const sec = score.sections[activeSection];
       const at = anchor?.position ?? item?.start ?? sec.end;
@@ -341,7 +341,7 @@ const GuitarArranger = (() => {
       const text = tokens.map(token => '[' + token + ']').join('');
       edit(at, end, prefix + text + suffix, {focusEnd:endOfSection});
       if (view === 'lyrics') reveal(sheet.querySelector('[data-at="' + (at+prefix.length+text.length) + '"]'));
-      if (tokens.length === 1 && byId('arrMonitor').checked) onHear(single, chord(tokens[0].split(':')[0]));
+      if (monitor && tokens.length === 1 && byId('arrMonitor').checked) onHear(single, chord(tokens[0].split(':')[0]));
     }
 
     function setView(name) {
@@ -600,15 +600,16 @@ const GuitarArranger = (() => {
         const title=el('h2','','从节奏开始');
         const preset=button(pattern.name,()=>tabs.choosePattern(),'tab-choose','选择节奏型');
         heading.append(title,preset);
-        const begin=() => {
+        const begin=tick => {
           clearTarget(); activeSection=index;
-          addTokens(['C']);
+          addTokens(['C'],false);
           const bar=track.bars.find(b=>b.section===index);
-          if (bar) tabs.select(bar,0,{sound:false});
+          if (bar) tabs.select(bar,tick);
         };
         const choices=el('div','tab-start-buttons');
-        choices.append(button('＋ 添加 C 小节',begin,'tab-begin'));
+        choices.append(button('＋ 添加 C 小节',()=>begin(0),'tab-begin'));
         if (!source.value.trim()) choices.append(button('混合弹法示例',()=>{
+          if (!undo.length && !redo.length && openExample?.()) return;
           clearTarget();
           activeSection=index;
           appendLines(example);
@@ -727,6 +728,7 @@ const GuitarArranger = (() => {
     function render() {
       read();
       historyState();
+      layout.classList.toggle('new-score',view==='blocks' && !source.value.trim());
       sheet.replaceChildren();
       if (view === 'lyrics' && score.sections.some(sec => sec.lines.length)) {
         sheet.append(el('p','arr-guide', '点歌词中的字，再选和弦。点已有和弦可以更换或删除。'));
@@ -876,8 +878,14 @@ const GuitarArranger = (() => {
         edit(start(bar),end(bar),'',opts);
         focus=Math.min(focus,track.bars.length-1);
       } else {
-        const copy = action==='copy';
-        const next = copy ? text(bar) : '['+bar.cells.at(-1).name+']';
+        const name=bar.cells.at(-1).name;
+        // Continuous input carries the exact grid (including triplets or
+        // mixed subdivisions), without copying the previous bar's music.
+        const tab=action==='continue' ? {
+          signature:bar.pattern.signature,
+          steps:bar.cells.map(c=>({beat:c.tick/GuitarTab.TICKS,symbol:'·'}))
+        } : null;
+        const next=action==='copy' ? text(bar) : '['+GuitarTab.encode(name,tab)+']';
         edit(end(bar),end(bar),next,opts);
         focus++;
       }
@@ -917,6 +925,7 @@ const GuitarArranger = (() => {
     }
     function keyboard(event) {
       if (options.open || paste.open || event.isComposing || event.defaultPrevented) return;
+      if (tabs.shortcut(event)) return;
       if (event.key==='Escape' && tabs.editing) {
         const last=tabs.target;
         tabs.clear();

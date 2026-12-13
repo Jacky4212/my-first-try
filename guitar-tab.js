@@ -4,6 +4,8 @@
 // beats are pinned in the text of that chord. Keeping them in the same
 // token lets undo, line moves, copies, lyrics and backups move together.
 // Example: [C|4/4;0:低,6:3,12:拨21,18:·,24:G>↓654,30:↑12,36:×,42:品1.3]
+// In 拨531.1=3 only string 1 is fixed. Strings 5 and 3 follow the chord.
+// Multiple overrides use ↓631.1=3/6=0. Keep 品1.3 for older single notes.
 // Twelve ticks per beat represent straight, triplet and compound grids exactly.
 const GuitarTab = (() => {
   const TICKS = 12;
@@ -23,19 +25,30 @@ const GuitarTab = (() => {
     const steps = [];
     let last = -1;
     for (const entry of parts[1].split(',')) {
-      const match = /^(\d{1,2}):(?:([A-G][\w#/♯♭()+-]{0,20})>)?([低交双对齐捏合123456·↓↑⇓×拨品])([1-6]{0,6})(?:\.(\d{1,2}))?$/u.exec(entry);
+      const match = /^(\d{1,2}):(?:([A-G][\w#/♯♭()+-]{0,20})>)?([低交双对齐捏合123456·↓↑⇓×拨品])([1-6]{0,6})(?:\.(\d{1,2}|[1-6]=\d{1,2}(?:\/[1-6]=\d{1,2}){0,5}))?$/u.exec(entry);
       if (!match) return null;
-      const [,time,chord,symbol,digits,fret] = match;
+      const [,time,chord,symbol,digits,extra] = match;
       const tick = Number(time);
       if (tick <= last || tick >= end || (!steps.length && (tick || chord))) return null;
       if (new Set(digits).size !== digits.length) return null;
-      if (symbol === '品') {
-        if (digits.length !== 1 || fret === undefined || Number(fret)>24) return null;
-      } else if (fret !== undefined || (symbol==='拨' && !digits) || (digits && !'↓↑×拨'.includes(symbol))) return null;
       const step = {beat:tick/TICKS,symbol};
       if (chord) step.chord = chord;
       if (digits) step.strings = Array.from(digits,Number);
-      if (fret !== undefined) step.fret = Number(fret);
+      if (symbol === '品') {
+        if (digits.length!==1 || !/^\d{1,2}$/.test(extra) || Number(extra)>24) return null;
+        step.fret=Number(extra);
+      } else {
+        if ((symbol==='拨' && !digits) || (digits && !'↓↑×拨'.includes(symbol))) return null;
+        if (extra!==undefined) {
+          if (!'↓↑拨'.includes(symbol) || !extra.includes('=')) return null;
+          step.frets={};
+          for (const pair of extra.split('/')) {
+            const [string,fret]=pair.split('=');
+            if (!digits.includes(string) || Object.hasOwn(step.frets,string) || Number(fret)>24) return null;
+            step.frets[string]=Number(fret);
+          }
+        }
+      }
       steps.push(step);
       last = tick;
     }
@@ -43,20 +56,66 @@ const GuitarTab = (() => {
   }
   function encode(base,tab) {
     if (!tab) return base;
+    const suffix = s => s.fret!==undefined ? '.'+s.fret : s.frets ?
+      '.'+Object.entries(s.frets).map(([n,f])=>n+'='+f).join('/') : '';
     const actions = tab.steps.map(s => ticks(s.beat)+':'+(s.chord ? s.chord+'>' : '')+
-      s.symbol+(s.strings?.join('') || '')+(s.fret === undefined ? '' : '.'+s.fret));
+      s.symbol+(s.strings?.join('') || '')+suffix(s));
     return base+'|'+tab.signature+';'+actions.join(',');
+  }
+  function pins(action) {
+    return action.symbol==='品' ? {[action.strings[0]]:action.fret} : {...action.frets};
+  }
+  function pinned(action,string) {
+    return action.symbol==='品' ? action.strings[0]===string : action.frets?.[string]!==undefined;
+  }
+  function voicing(symbol,selected,frets={}) {
+    const strings = [...new Set(selected)].sort((a,b)=>b-a);
+    if (!strings.length) return {symbol:'·'};
+    const fixed = strings.filter(s=>frets[s]!==undefined);
+    if (!fixed.length || symbol==='×') return {symbol,strings};
+    if (symbol==='拨' && strings.length===1) return {symbol:'品',strings,fret:frets[strings[0]]};
+    return {symbol,strings,frets:Object.fromEntries(fixed.map(n=>[n,frets[n]]))};
+  }
+
+  // Prefer the written strings. At the ends of the fretboard, move only
+  // fixed notes and never put two notes on one string or steal a chord note.
+  function shiftVoicing(step,delta) {
+    const fixed = Object.keys(pins(step)).map(Number);
+    if (!fixed.length) return step;
+    const inherited=step.strings.filter(s=>!fixed.includes(s));
+    const taken=new Set(inherited), frets={};
+    let best=null, cost=Infinity;
+    function place(i,score) {
+      if (score>=cost) return;
+      if (i===fixed.length) {
+        best=voicing(step.symbol==='品'?'拨':step.symbol,taken,frets);
+        cost=score;
+        return;
+      }
+      const n=fixed[i], pitch=GuitarParts.tuning[6-n]+GuitarParts.fretFor(step,n)+delta;
+      for (const s of new Set([n,1,2,3,4,5,6])) {
+        if (taken.has(s)) continue;
+        const fret=pitch-GuitarParts.tuning[6-s];
+        if (fret<0 || fret>24) continue;
+        taken.add(s);
+        frets[s]=fret;
+        place(i+1,score+(s===n?0:32+Math.abs(n-s)));
+        taken.delete(s);
+        delete frets[s];
+        if (cost===0) break;
+      }
+    }
+    place(0,0);
+    if (!best) throw new RangeError('移调后有音超出可用品位，请调整品位或改用变调夹。');
+    return {...best,beat:step.beat,...(step.chord ? {chord:step.chord} : {})};
   }
   function transpose(token,delta,shiftChord) {
     const parsed = decode(token);
     if (!parsed) return null;
-    for (const step of parsed.tab.steps) {
+    parsed.tab.steps=parsed.tab.steps.map(step=>{
       if (step.chord) step.chord = shiftChord(step.chord);
-      if (step.symbol !== '品') continue;
-      const pitch = GuitarParts.tuning[6-step.strings[0]] + step.fret + delta;
-      const position = locate(pitch,step.strings[0]);
-      if (position) Object.assign(step,position);
-    }
+      return shiftVoicing(step,delta);
+    });
     return encode(shiftChord(parsed.base),parsed.tab);
   }
   function locate(pitch,preferred) {
@@ -68,8 +127,9 @@ const GuitarTab = (() => {
     return null;
   }
   function actionOf(step) {
-    const {symbol,strings,fret} = step;
-    return {symbol,...(strings ? {strings:strings.slice()} : {}),...(fret === undefined ? {} : {fret})};
+    const {symbol,strings,fret,frets} = step;
+    return {symbol,...(strings ? {strings:strings.slice()} : {}),...(fret === undefined ? {} : {fret}),
+      ...(frets ? {frets:{...frets}} : {})};
   }
   function stepsFor(item) {
     if (item.single) {
@@ -146,8 +206,8 @@ const GuitarTab = (() => {
   // with fewer sounding strings. Single frets are independent of the chord.
   function fitShape(action,shape) {
     if (!action.strings || action.symbol==='品' || !shape) return action;
-    const strings=action.strings.filter(n=>shape[6-n]>=0);
-    return strings.length ? {...action,strings} : {symbol:isStrum(action.symbol)?action.symbol:'低'};
+    const strings=action.strings.filter(n=>pinned(action,n) || shape[6-n]>=0);
+    return strings.length ? voicing(action.symbol,strings,action.frets) : {symbol:isStrum(action.symbol)?action.symbol:'低'};
   }
   function changeChord(bar,cell,name,whole,resolve) {
     const shape = resolve(name)?.strings;
@@ -250,19 +310,22 @@ const GuitarTab = (() => {
   function describe(cell) {
     const symbol = cell.action.symbol;
     if (symbol==='·') return '空拍';
-    if (symbol==='品') return cell.strings[0]+' 弦 '+cell.action.fret+' 品';
     if (!cell.shape) return '和弦待检查';
-    const mode = {'↓':'下扫','↑':'上扫','⇓':'下扫','×':'切音'}[symbol] || '指弹';
+    if (!isStrum(symbol) && cell.strings.length===1) {
+      const string=cell.strings[0];
+      return '单音 · '+string+' 弦 '+fret(cell,string)+' 品';
+    }
+    const mode = {'↓':'下扫','↑':'上扫','⇓':'下扫','×':'切音'}[symbol] || '同拨';
     return mode+' '+cell.strings.join('、')+' 弦';
   }
   function fret(cell,string) {
-    return cell.action.symbol==='品' ? cell.action.fret : cell.shape?.[6-string];
+    return GuitarParts.fretFor(cell.action,string,cell.shape);
   }
   function nameOf(item) {
     if (!item.single) return item.chord;
     return item.single.rest ? '休止' : item.chord.slice(1).split(':')[0];
   }
   function label(cell) { return cell.item.single ? nameOf(cell.item) : cell.name; }
-  return {TICKS,ticks,head,isStrum,decode,encode,transpose,locate,playSteps,tracks,cellAt,
+  return {TICKS,ticks,head,isStrum,voicing,pins,pinned,decode,encode,transpose,locate,playSteps,tracks,cellAt,
     changeAction,changeChord,retime,subdivide,patches,replace,count,describe,fret,nameOf,label};
 })();

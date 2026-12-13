@@ -6,11 +6,11 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261214a">
-<link rel="stylesheet" href="guitar-arranger.css?v=20261214a">
+<link rel="stylesheet" href="guitar-studio.css?v=20261214c">
+<link rel="stylesheet" href="guitar-arranger.css?v=20261214c">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261214a">
 <link rel="stylesheet" href="guitar-player.css?v=20261214a">
-<link rel="stylesheet" href="guitar-tab.css?v=20261214a">
+<link rel="stylesheet" href="guitar-tab.css?v=20261214c">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -317,7 +317,7 @@
         <div class="arr-tabs" id="arrInstruments">
           <button data-tool="pads" aria-pressed="true">常用和弦</button>
           <button data-tool="library" aria-pressed="false">和弦库</button>
-          <button data-tool="notes" aria-pressed="false">单音与休止</button>
+          <button data-tool="notes" aria-pressed="false">音名与休止</button>
         </div>
         <div class="arr-palette-body">
           <div id="arrPads"></div>
@@ -343,7 +343,7 @@
               <button id="arrRest">休止</button>
             </div>
             <div id="arrKeys" aria-label="点音名添加单音"></div>
-            <small>音名按未夹变调夹时的音高显示。</small>
+            <small>点音名添加旋律，显示的是不夹变调夹时的音高。</small>
           </div>
           <label class="arr-monitor"><input type="checkbox" id="arrMonitor" class="switch" checked> 点选时听音</label>
         </div>
@@ -459,12 +459,12 @@
 
 <script src="guitar-rhythms.js?v=20261214a"></script>
 <script src="guitar-sound.js?v=20261214b"></script>
-<script src="guitar-parts.js?v=20261214b"></script>
+<script src="guitar-parts.js?v=20261214c"></script>
 <script src="guitar-player.js?v=20261214a"></script>
-<script src="guitar-tab.js?v=20261214a"></script>
-<script src="guitar-tab-editor.js?v=20261214a"></script>
-<script src="guitar-tab-print.js?v=20261214a"></script>
-<script src="guitar-arranger.js?v=20261214a"></script>
+<script src="guitar-tab.js?v=20261214c"></script>
+<script src="guitar-tab-editor.js?v=20261214c"></script>
+<script src="guitar-tab-print.js?v=20261214c"></script>
+<script src="guitar-arranger.js?v=20261214c"></script>
 <script src="guitar-workbench.js?v=20261214a"></script>
 <script src="angel-score.js"></script>
 <script src="hourai-score.js?v=20261214a"></script>
@@ -1987,7 +1987,7 @@ function transposeChordPro(text, semitones){
     if(single){
       if(single.rest)return match;
       var pitch=single.pitch+semitones;
-      if(pitch<40||pitch>88)return match;
+      if(pitch<40||pitch>88)throw new RangeError('移调后有音超出可用品位，请调整音高或改用变调夹。');
       return '[@'+NOTES_SHARP[pitch%12]+(Math.floor(pitch/12)-1)+':'+single.duration+']';
     }
     function shift(name){return name.split('/').map(note=>transposeNote(note,semitones)).join('/');}
@@ -2095,13 +2095,22 @@ function ctShowList(){
 
 // This example is an unsaved draft until the player edits it or chooses Save.
 var tabExample='[C|4/4;0:捏,6:3,12:2,18:3,24:1,30:3,36:双,42:3][G/B|4/4;0:低,6:3,12:拨21,18:3,24:Am>低,30:3,36:拨21,42:·][Fmaj7|4/4;0:↓432,6:·,12:↓,18:↑123,24:·,30:↑123,36:↓,42:↑12][G|4/4;0:↓654,6:↑123,12:品1.3,15:品1.1,18:品1.0,21:品2.3,24:C>捏,30:·,36:·,42:·]';
+// The first two bars use identical pitches, separately and together.
+var pickExample='[C|4/4;0:拨5,6:·,12:拨4,18:·,24:品1.3,30:·,36:·,42:·]单音 · 依次拨 5、4、1 弦'+
+  '[C|4/4;0:拨541.1=3,6:·,12:·,18:·,24:拨541.1=3,30:·,36:·,42:·]同拨 · 三根弦一起响'+
+  '[C|4/4;0:拨541.1=3,6:·,12:品1.1,18:·,24:拨1,30:·,36:品2.3,42:·]先同拨，再用单音弹旋律'+
+  '[C|4/4;0:拨52,6:·,12:拨4,18:拨3,24:拨521,30:·,36:·,42:·]低音和旋律一起收尾';
 function ctOpenEditor(tabId,example=false){
   document.getElementById('ctBackup').hidden = true;
   ctSave.textContent = '保存';
   ctAudioStatus.textContent="";
   ctEditingId = tabId || null; ctTpOffset = 0; ctTpVal.textContent = '0';
   if(tabId || example){
-    var tab = example ? {title:'指弹与扫弦练习',key:'C',tempo:60,content:tabExample,pattern:24} : ctGetTab(tabId);
+    const picking=example==='pick';
+    var tab = example ? {
+      title:picking?'单音与同拨练习':'指弹与扫弦练习',
+      key:'C',tempo:60,content:picking?pickExample:tabExample,pattern:24
+    } : ctGetTab(tabId);
     if(tab){
       ctETitle.value = tab.title || ''; ctEArtist.value = tab.artist || '';
       ctEKey.value = tab.key || ''; ctECapo.value = tab.capo || '0';
@@ -2354,9 +2363,18 @@ function draftChanged(){
 });
 
 function shiftDraft(amount){
-  ctTpOffset+=amount;
+  const offset=ctTpOffset+amount;
+  let shifted;
+  try {
+    shifted=transposeChordPro(ctOrigContent,offset);
+  } catch (error) {
+    ctExportStatus.textContent=error.message;
+    return;
+  }
+  ctExportStatus.textContent='';
+  ctTpOffset=offset;
   ctTpVal.textContent=ctTpOffset>0?'+'+ctTpOffset:ctTpOffset;
-  arranger.transpose(transposeChordPro(ctOrigContent,ctTpOffset));
+  arranger.transpose(shifted);
   syncDraftPlayer();
   ctAutoSave();
 }
@@ -2430,7 +2448,7 @@ function showDraftCursor(beat,mark=true){
   var loop=draftPlayer.range;
   if(loop && (!next || next.beat>=loop.end))next=changes[GuitarPlayer.findBar(changes,loop.start)];
   var label=changes[current].name, bar=draftMeasures[GuitarPlayer.findBar(draftMeasures,beat)];
-  if(next)label+=' → '+next.name;
+  if(next && next.name!==label)label+=' → '+next.name;
   if(draftChords.textContent!==label){
     draftChords.title=label;
     draftChords.textContent=label;
@@ -2601,12 +2619,12 @@ document.getElementById('readerWorkbench').onclick=function(){openWorkbench(curr
 document.getElementById('workbenchCard').onclick=function(){openWorkbench('home');};
 updateWorkbenchSummary();
 function openRhythmLink(){
-  if(/^#arrange(?:-demo)?$/.test(location.hash) && !workbench.isOpen() && !vwr.classList.contains('on') &&
+  if(/^#arrange(?:-demo|-pick)?$/.test(location.hash) && !workbench.isOpen() && !vwr.classList.contains('on') &&
       !ctOvl.classList.contains('on') && !tscOvl.classList.contains('on')){
     mountPanel(ctOvl);
     ctShowList();
     ctImportStatus.textContent='';
-    ctOpenEditor(null,location.hash==='#arrange-demo');
+    ctOpenEditor(null,location.hash==='#arrange-pick'?'pick':location.hash==='#arrange-demo');
     return;
   }
   var match=/^#rhythm-workbench(?:\/(\d+)(?:\/(\d{2,3}))?)?$/.exec(location.hash);

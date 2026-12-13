@@ -9,7 +9,7 @@ const GuitarTabEditor = (() => {
   const position = (bar,cell) => bar.beat+cell.tick/T.TICKS;
   const isCustom = bar => bar.items.some(item => item.tab);
   const signatures = ['4/4','3/4','2/4','6/8','12/8'];
-  const modeOf = s => s==='·'?'空拍':s==='品'?'单音':T.isStrum(s)?'扫弦':'指弹';
+  const modeOf = s => s==='·'?'空拍':T.isStrum(s)?'扫弦':'拨弦';
   function el(tag,cls,text) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -64,8 +64,7 @@ const GuitarTabEditor = (() => {
     const symbol = cell.action.symbol;
     if (symbol==='·') return '·';
     if (T.isStrum(symbol)) return symbol==='⇓'?'↓':symbol;
-    if (symbol==='品') return '单';
-    return cell.strings.length===1 ? '拨' : '同拨';
+    return cell.strings.length===1 ? '单音' : '同拨';
   }
   function staff(bar,click) {
     const row = el('div','tab-staff');
@@ -107,11 +106,11 @@ const GuitarTabEditor = (() => {
         lane.dataset.string = string;
         if (c.strings.includes(string)) {
           const fret = c.action.symbol==='×' ? '×' : T.fret(c,string);
-          lane.append(el('b','tab-fret',fret));
+          lane.append(el('b',T.pinned(c.action,string)?'tab-fret fixed':'tab-fret',fret));
         }
         lines.append(lane);
       }
-      b.append(lines,el('span','tab-action',bar.cells.length>10 && glyph(c)==='同拨'?'同':glyph(c)));
+      b.append(lines,el('span','tab-action',bar.cells.length>10 ? glyph(c).slice(0,1) : glyph(c)));
       row.append(b);
     }
     const scroller = el('div','tab-scroll');
@@ -125,7 +124,9 @@ const GuitarTabEditor = (() => {
     const monitor = byId('arrMonitor'), status = byId('ctAudioStatus');
     const getBar = index => track().bars[index];
     let selected, lastCell, lastPlaying, lastBar, dragFrom;
+    let rapid=false, finished=false;
     function clear() {
+      rapid=finished=false;
       pressedIf(lastCell,false);
       lastCell?.closest('.tab-bar')?.classList.remove('selected');
       rail.classList.remove('inspecting');
@@ -150,15 +151,17 @@ const GuitarTabEditor = (() => {
         scroll.scrollTop+=card.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
       } else reveal(node);
     }
-    function audition(c,force=false) {
+    function audition(bar,c,force=false) {
       if ((!monitor.checked && !force) || !c.shape || c.action.symbol==='·') return;
-      hear(null,{strings:c.shape},c.action);
+      const beat=position(bar,c);
+      hear(null,{strings:c.shape},c.action,{beat,offset:beat-c.item.beat});
     }
-    function select(bar,tick,{sound=true,focus=false}={}) {
+    function select(bar,tick,{sound=true,focus=false,rapid:keepRapid=rapid,done=false}={}) {
       if (!bar) return;
       const c = T.cellAt(bar.cells,tick);
       const key = indexOf(bar,c.tick);
       onSelect(bar.section,position(bar,c));
+      rapid=keepRapid; finished=done;
       selected = key;
       lastCell = findCell(bar,c);
       pressedIf(lastCell,true);
@@ -170,7 +173,7 @@ const GuitarTabEditor = (() => {
       inspector.scrollTop=0;
       if (focus) lastCell?.focus({preventScroll:true});
       scrollToCell(lastCell);
-      if (sound) audition(c);
+      if (sound) audition(bar,c);
     }
     function write(bar,c,cells,options={}) {
       try {
@@ -179,8 +182,18 @@ const GuitarTabEditor = (() => {
         const inside = inspector.contains(ctrl);
         const scroll = inspector.scrollTop;
         const focus = inside && ctrl.getAttribute('aria-label');
+        const keepRapid=rapid;
         if (changes.length) apply(bar,changes);
-        select(getBar(bar.index),c.tick,options);
+        const updated=getBar(bar.index);
+        if (options.advance) {
+          const entry=T.cellAt(updated.cells,c.tick);
+          const next=updated.cells[updated.cells.indexOf(entry)+1];
+          const neighbor=getBar(bar.index+1);
+          const across=!next && neighbor?.section===updated.section;
+          audition(updated,entry);
+          select(across?neighbor:updated,next?.tick ?? (across?0:c.tick),
+            {rapid:true,done:!next&&!across,sound:false,focus:!inside});
+        } else select(updated,c.tick,{...options,rapid:keepRapid});
         if (inside) {
           if (focus) Array.from(inspector.querySelectorAll('button,select')).find(b=>b.getAttribute('aria-label')===focus)?.focus({preventScroll:true});
           inspector.scrollTop=scroll;
@@ -189,24 +202,82 @@ const GuitarTabEditor = (() => {
     }
     function change(bar,c,action) { write(bar,c,T.changeAction(bar,c,action)); }
     function toggleString(bar,c,string) {
-      const {symbol,fret} = c.action;
-      if (symbol==='品') {
-        change(bar,c,{symbol,strings:[string],fret});
-        return;
-      }
-      if (!c.shape || c.shape[6-string]<0) {
-        status.textContent=c.name+' 的 '+string+' 弦不发声，可切到单音指定品位';
+      const {symbol} = c.action;
+      if (!c.shape || (!T.pinned(c.action,string) && c.shape[6-string]<0)) {
+        status.textContent=c.name+' 默认不弹 '+string+' 弦，可在自选品位中设置';
         return;
       }
       const strings = c.strings.includes(string) ? c.strings.filter(n=>n!==string) : [...c.strings,string];
       const action = T.isStrum(symbol) ? (symbol==='⇓'?'↓':symbol) : '拨';
-      change(bar,c,strings.length ? {symbol:action,strings:strings.sort((a,b)=>b-a)} : {symbol:'·'});
+      change(bar,c,T.voicing(action,strings,T.pins(c.action)));
     }
     function move(bar,c,dir,focus=false) {
       const next = bar.cells[bar.cells.indexOf(c)+dir];
       if (next) return select(bar,next.tick,{focus});
       const neighbor = getBar(bar.index+dir);
       if (neighbor) select(neighbor,dir>0?0:Infinity,{focus});
+    }
+    function rapidPanel(bar,c) {
+      const panel=el('div','tab-rapid-panel');
+      if (finished) {
+        const text=el('strong','','已填到本段末尾');
+        text.setAttribute('role','status');
+        const row=el('div','tab-rapid-row');
+        const replay=btn('','从这小节播',()=>play(bar.beat),'从本小节开始播放','play');
+        row.append(replay);
+        if (bar.duration===bar.pattern.meter && bar.items.every(i=>i.beat>=bar.beat)) {
+          row.append(btn('','＋ 续写一小节',()=>{
+            barAction(bar,'continue');
+            const next=getBar(bar.index+1);
+            if (next?.section===bar.section) select(next,0,{sound:false,rapid:true,focus:true});
+          },'沿用当前拍格，续写一小节'));
+        }
+        panel.classList.add('at-end');
+        panel.append(text,row);
+        return panel;
+      }
+      const hint=el('div','tab-pick-hint');
+      const custom=btn('tab-edit-frets','自选品位',()=>chooseFrets(bar,c),'自选品位');
+      custom.dataset.key='f';
+      custom.disabled=!c.shape;
+      custom.setAttribute('aria-haspopup','dialog');
+      hint.append(el('span','','写入后自动移到下一格'),custom);
+      const strums=el('div','tab-rapid-row tab-rapid-strum');
+      const singles=el('div','tab-rapid-row tab-rapid-strings');
+      const picks=el('div','tab-rapid-row tab-rapid-pick');
+      function key(row,name,action,shortcut,disabled=false) {
+        const button=btn('',name,()=>write(bar,c,T.changeAction(bar,c,action),{advance:true}),name);
+        if (shortcut) button.dataset.key=shortcut;
+        button.disabled=disabled;
+        row.append(button);
+      }
+      key(strums,'↓ 下扫',{symbol:'↓'},'ArrowDown');
+      key(strums,'↑ 上扫',{symbol:'↑'},'ArrowUp');
+      key(strums,'× 切音',{symbol:'×'},'x');
+      key(strums,'· 空拍',{symbol:'·'},'0');
+      for (let s=6;s>=1;s--) {
+        key(singles,s+' 弦',{symbol:'拨',strings:[s]},String(s),!(c.shape?.[6-s]>=0));
+      }
+      key(picks,'低音',{symbol:'低'},'b');
+      key(picks,'双弦',{symbol:'双'});
+      key(picks,'捏弦',{symbol:'捏'});
+      const before=getBar(bar.index-1);
+      const prev=bar.cells[bar.cells.indexOf(c)-1] || (before?.section===bar.section && before.cells.at(-1));
+      const copy=prev?.action;
+      const allowed=copy && (copy.symbol==='品' || !copy.strings || copy.strings.every(s=>T.pinned(copy,s) || c.shape?.[6-s]>=0));
+      key(picks,'同上格',copy,'r',!allowed);
+      panel.append(hint,strums,singles,picks);
+      return panel;
+    }
+    function shortcut(event) {
+      if (!rapid || finished || event.altKey || event.ctrlKey || event.metaKey || isPlaying() ||
+          event.target.closest('input,select,textarea,dialog') || rail.hidden || inspector.hidden) return false;
+      const k=event.key.length===1?event.key.toLowerCase():event.key;
+      const action=Array.from(inspector.querySelectorAll('[data-key]')).find(b=>b.dataset.key===k);
+      if (!action) return false;
+      event.preventDefault();
+      if (!event.repeat) action.click();
+      return true;
     }
     function inspect(bar,c) {
       const action = c.action, symbol = action.symbol, mode = modeOf(symbol);
@@ -244,77 +315,91 @@ const GuitarTabEditor = (() => {
         cancel.focus();
       });
       div.options[0].disabled = true;
-      meta.append(btn('tab-chord',c.name,()=>chooseChord(bar,c,false),'从这格换和弦，当前 '+c.name),
-        btn('tab-pattern',rhythmName(bar),()=>choosePattern(bar,c),'选择本小节节奏型','beat'),div);
+      const toggle=pressed(btn('tab-rapid','连续输入',()=>{
+        rapid=!rapid; finished=false;
+        inspect(bar,c);
+        inspector.scrollTop=0;
+        inspector.querySelector('.tab-rapid').focus({preventScroll:true});
+        scrollToCell(lastCell);
+      },'连续输入'),rapid);
+      toggle.append(el('i'));
+      toggle.title='开启后，点一次写入一个拍格';
+      meta.append(btn('tab-chord',c.name,()=>chooseChord(bar,c,false),'从这格换和弦，当前 '+c.name),toggle,div);
+      inspector.classList.toggle('rapid',rapid);
       const modes = el('div','tab-modes');
+      const fixed = T.pins(action);
+      const hasFixed = Object.keys(fixed).length>0;
       const options = {
-        '指弹':{symbol:'低'},'扫弦':{symbol:'↓'},
-        '单音':{symbol:'品',strings:[c.strings[0] || 1],fret:Math.max(0,T.fret(c,c.strings[0] || 1) || 0)},
+        '拨弦':hasFixed ? T.voicing('拨',c.strings,fixed) : {symbol:'低'},
+        '扫弦':hasFixed ? T.voicing('↓',c.strings,fixed) : {symbol:'↓'},
         '空拍':{symbol:'·'}
       };
       for (const name of Object.keys(options)) {
         modes.append(pressed(btn('',name,()=>{
           if (mode!==name) change(bar,c,options[name]);
-          else audition(c,true);
+          else audition(bar,c,true);
         },name),mode===name));
       }
       const body = el('div','tab-beat-body');
       const strings = el('div','tab-strings');
       strings.setAttribute('role','group');
-      strings.setAttribute('aria-label',mode==='单音'?'选择单音琴弦':'选择发声弦，可多选');
+      strings.setAttribute('aria-label','选择发声弦，可多选');
       for (let string=6;string>=1;string--) {
-        const muted = mode!=='单音' && !(c.shape?.[6-string]>=0);
+        const pinned = T.pinned(action,string);
         const b = pressed(btn('',string+' 弦',()=>toggleString(bar,c,string),string+' 弦'),c.strings.includes(string));
-        b.disabled = muted;
-        if (muted) b.title = c.name+' 不弹这根弦';
+        b.disabled = !pinned && !(c.shape?.[6-string]>=0);
+        if (b.disabled) b.title = c.name+' 默认不弹这根弦，可在自选品位中设置';
+        if (pinned) {
+          b.classList.add('fixed');
+          b.title=string+' 弦固定在 '+fixed[string]+' 品';
+        }
         strings.append(b);
       }
       const short = el('div','tab-presets');
+      const edit=btn('tab-edit-frets','自选品位',()=>chooseFrets(bar,c),'自选品位');
+      edit.disabled=!c.shape;
+      edit.setAttribute('aria-haspopup','dialog');
       if (mode==='扫弦') {
         const directions = el('div','tab-directions');
         for (const [sign,text] of [['↓','下扫'],['↑','上扫'],['×','切音']]) {
           directions.append(pressed(btn('',sign+' '+text,()=>{
-            const strings = action.strings || (symbol==='⇓' ? c.strings : null);
-            change(bar,c,{symbol:sign,...(strings ? {strings} : {})});
+            const selected = action.strings || (symbol==='⇓' ? c.strings : null);
+            if (sign===active) return audition(bar,c,true);
+            const chosen=sign==='×' ? selected?.filter(n=>c.shape?.[6-n]>=0) : selected;
+            change(bar,c,chosen?.length ? T.voicing(sign,chosen,fixed) : {symbol:sign});
           },text),sign===active));
         }
-        const all = GuitarParts.stringsFor({symbol:'↓'},c.shape);
+        const all = GuitarParts.stringsFor({symbol:'↓',frets:fixed},c.shape);
         const sets = [['全部',all],['低三弦',all.slice(0,3)],['高三弦',all.slice(-3)]];
         for (const [name,set] of sets) {
-          short.append(pressed(btn('',name,()=>change(bar,c,{symbol:active,strings:set}),name),
+          short.append(pressed(btn('',name,()=>change(bar,c,T.voicing(active,set,fixed)),name),
             set.length===c.strings.length && set.every(n=>c.strings.includes(n))));
         }
+        if (symbol!=='×') short.append(edit);
         body.append(directions,strings,short);
-      } else if (mode==='指弹') {
+      } else if (mode==='拨弦') {
         for (const [sign,name] of [['低','低音'],['交','交替低音'],['双','双弦'],['捏','捏弦']]) {
           short.append(pressed(btn('',name,()=>change(bar,c,{symbol:sign}),name),symbol===sign));
         }
-        body.append(strings,short);
-      } else if (mode==='单音') {
-        const frets = Array.from({length:25},(_,i)=>[i,i+' 品']);
-        const changeFret = n => change(bar,c,{...action,fret:Number(n)});
-        const number = menu('单音品位',frets,action.fret,changeFret);
-        const down = btn('tab-icon','−',()=>changeFret(action.fret-1),'降低一品');
-        const up = btn('tab-icon','＋',()=>changeFret(action.fret+1),'升高一品');
-        down.disabled = !action.fret;
-        up.disabled = action.fret===24;
-        const pitch = GuitarParts.tuning[6-c.strings[0]]+action.fret+Number(byId('ctECapo').value);
-        short.classList.add('tab-frets');
-        short.append(down,number,up,el('b','',GuitarParts.names[pitch%12]+(Math.floor(pitch/12)-1)));
-        body.append(strings,short);
+        const hint=el('div','tab-pick-hint');
+        hint.append(el('span','','选一根弹单音，选多根同拨'),edit);
+        body.append(strings,short,hint);
       } else {
-        body.append(strings,el('p','tab-ring','这一格让前音自然延续，点弦可改成指弹。'));
+        const hint=el('div','tab-pick-hint');
+        hint.append(el('span','','延续前音，点弦可改为拨弦'),edit);
+        body.append(strings,hint);
       }
       const foot = el('div','tab-beat-foot');
       const listen = pressed(btn('tab-hear','点选听音',()=>{
         monitor.checked=!monitor.checked;
         pressed(listen,monitor.checked);
-        if (monitor.checked) audition(c);
+        if (monitor.checked) audition(bar,c);
       },'点选听音','volume'),monitor.checked);
-      const briefing = btn('tab-audition',T.describe(c),()=>audition(c,true),'试听这一格','play');
+      const briefing = btn('tab-audition',T.describe(c),()=>audition(bar,c,true),'试听这一格','play');
       briefing.disabled=mode==='空拍';
       foot.append(briefing,listen);
-      inspector.replaceChildren(head,meta,modes,body,foot);
+      if (rapid) inspector.replaceChildren(head,meta,rapidPanel(bar,c),foot);
+      else inspector.replaceChildren(head,meta,modes,body,foot);
       if (c.shape) {
         const panel=el('div','tab-fingering');
         const notes=el('div','tab-pitch-info');
@@ -325,17 +410,25 @@ const GuitarTabEditor = (() => {
           const pitch=GuitarParts.tuning[6-string]+T.fret(c,string)+capo;
           return GuitarParts.names[pitch%12]+(Math.floor(pitch/12)-1);
         }).join(' · ');
-        if (symbol==='品') {
+        const title = hasFixed ? c.strings.length===1 ? T.describe(c) : c.name+' · 自选品位' : c.name+' 和弦';
+        if (hasFixed) {
           const frets=Array(6).fill(-1);
-          frets[6-c.strings[0]]=c.action.fret;
-          drawDiagram(picture,{strings:frets,baseFret:Math.max(1,c.action.fret-2)});
+          for (const s of c.strings) frets[6-s]=T.fret(c,s);
+          const held=frets.filter(f=>f>0);
+          const baseFret=Math.max(1,Math.max(...held)-4);
+          if (Math.min(...held)<baseFret) {
+            // A wide custom voicing won't fit a five-fret diagram.
+            picture.hidden=true;
+            notes.append(el('span','',c.strings.map(s=>s+' 弦 '+T.fret(c,s)+' 品').join(' · ')));
+          } else drawDiagram(picture,{strings:frets,baseFret});
         } else drawDiagram(picture,shape);
-        const title = symbol==='品' ? T.describe(c) : c.name+' 和弦';
         picture.setAttribute('aria-label',title+'指法');
         notes.append(el('strong','',title),el('span','',symbol==='×'?'切音':noteText||'空拍 · 延续前音'));
         notes.append(el('small','',capo ? '变调夹 '+capo+' 品 · 图中品位相对变调夹' : '一弦在上，六弦在下'));
         panel.append(picture,notes);
-        inspector.append(panel,el('p','tab-caption','点已选拍格的弦线可以加减发声弦。播放时，点拍格可跳到对应位置。'));
+        const tip=rapid ? '键盘 ↓ ↑ 扫弦，1–6 拨弦，0 空拍，X 切音，R 同上格。按 F 自选品位。' :
+          '点当前拍格的弦线可加减发声弦。粉色数字表示自选品位，换和弦时保留。';
+        inspector.append(panel,el('p','tab-caption',tip));
       }
     }
     function dialog(title) {
@@ -348,6 +441,100 @@ const GuitarTabEditor = (() => {
       byId('ctEView').append(d);
       d.onclose=()=>d.remove();
       return {d,close};
+    }
+    // Keep a working copy until Apply. Audition it through the same monitor
+    // as the score so the note names, capo and direction match playback.
+    function chooseFrets(bar,c) {
+      if (!c.shape) return;
+      const {d,close}=dialog('自选品位');
+      d.classList.add('tab-voicing');
+      const capo=Number(byId('ctECapo').value);
+      const symbol=!rapid && T.isStrum(c.action.symbol) ? (c.action.symbol==='↑'?'↑':'↓') : '拨';
+      const selected=new Set(rapid ? [] : c.strings);
+      let fixed=rapid ? {} : T.pins(c.action);
+      const rows=[];
+      const action=()=>T.voicing(symbol,selected,fixed);
+      const value=n=>fixed[n] ?? c.shape[6-n];
+      const header=el('div','tab-voice-tools');
+      const title=el('strong','',c.name+' · '+formatCount(bar,c));
+      const follow=btn('','随和弦',()=>{
+        fixed={};
+        for (const n of selected) if (value(n)<0) selected.delete(n);
+        update();
+      },'已选弦恢复和弦品位');
+      const clearAll=btn('','清空',()=>{selected.clear();fixed={};update();},'清空选弦');
+      header.append(title,follow,clearAll);
+      const help=el('p','tab-voice-help',symbol==='拨'?'点弦号选择，一根弹单音，多根同时拨。':
+        '点弦号选择，按'+(symbol==='↑'?'上扫':'下扫')+'顺序弹奏。');
+      const list=el('div','tab-voice-list');
+      const numbers=Array.from({length:25},(_,i)=>[i,i+' 品']);
+      for (let n=1;n<=6;n++) {
+        const row=el('div','tab-voice-row');
+        row.dataset.string=n;
+        const inherited=c.shape[6-n];
+        const pick=btn('tab-voice-string',n+' 弦',()=>{
+          if (selected.has(n)) selected.delete(n);
+          else {
+            if (value(n)<0) fixed[n]=0;
+            selected.add(n);
+          }
+          update();
+        },'选择 '+n+' 弦');
+        function set(fret) {
+          if (fret==='') {
+            delete fixed[n];
+            if (inherited<0) selected.delete(n);
+            else selected.add(n);
+          } else {
+            fixed[n]=Number(fret);
+            selected.add(n);
+          }
+          update();
+        }
+        const down=btn('tab-voice-step','−',()=>set(value(n)-1),n+' 弦降低一品');
+        const up=btn('tab-voice-step','＋',()=>set(value(n)+1),n+' 弦升高一品');
+        const choose=menu(n+' 弦品位',[['',inherited<0?'不弹':'随和弦 · '+inherited+' 品'],...numbers],'',set);
+        const note=el('output','tab-voice-note');
+        note.setAttribute('aria-label',n+' 弦音高');
+        row.append(pick,down,choose,up,note);
+        rows.push({n,row,pick,down,choose,up,note});
+        list.append(row);
+      }
+      const detail=el('p','tab-voice-help',
+        (capo?'夹 '+capo+' 品，变调夹处记作 0 品。':'0 品为空弦。')+'粉色品位在换和弦时保留。');
+      const foot=el('div','tab-voice-actions');
+      const preview=btn('','试听',()=>audition(bar,{...c,action:action()},true),'试听所选弦','play');
+      const submit=btn('tab-submit','应用',()=>{
+        const chosen=action();
+        close();
+        write(bar,c,T.changeAction(bar,c,chosen),{advance:rapid});
+      });
+      foot.append(preview,submit);
+      function update() {
+        let hasFixed=false;
+        for (const {n,row,pick,down,choose,up,note} of rows) {
+          const fret=value(n);
+          const on=selected.has(n);
+          pressed(pick,on);
+          row.classList.toggle('active',on);
+          row.classList.toggle('fixed',fixed[n]!==undefined);
+          if (fixed[n]!==undefined) hasFixed=true;
+          down.disabled=fret<=0;
+          up.disabled=fret>=24;
+          choose.value=fixed[n] ?? '';
+          const pitch=GuitarParts.tuning[6-n]+fret+capo;
+          note.textContent=on ? GuitarParts.names[pitch%12]+(Math.floor(pitch/12)-1) : '—';
+        }
+        follow.disabled=!hasFixed;
+        clearAll.disabled=!selected.size && !hasFixed;
+        preview.disabled=submit.disabled=!selected.size;
+        const kind=symbol==='拨' ? (selected.size===1?'单音':selected.size+' 根同拨') :
+          (symbol==='↑'?'上扫':'下扫')+' '+selected.size+' 根弦';
+        submit.querySelector('span').textContent=selected.size ? (rapid?'写入':'应用')+' · '+kind : '请选择弦';
+      }
+      d.append(header,help,list,detail,foot);
+      update();
+      d.showModal();
     }
     function chooseChord(bar,cell,whole) {
       const {d,close} = dialog('更换和弦');
@@ -503,7 +690,7 @@ const GuitarTabEditor = (() => {
         const current = getBar(id), c = T.cellAt(current.cells,tick);
         if (isPlaying()) return play(position(current,c));
         const line = e.target.closest('[data-string]');
-        if (line && selected===indexOf(current,c.tick)) toggleString(current,c,Number(line.dataset.string));
+        if (!rapid && line && selected===indexOf(current,c.tick)) toggleString(current,c,Number(line.dataset.string));
         else select(current,tick);
       });
       grid.onkeydown = e => {
@@ -578,9 +765,10 @@ const GuitarTabEditor = (() => {
     function example(pattern,action) {
       const mock = GuitarArranger.timeline(GuitarArranger.parse('[C]'),pattern);
       const bar = T.tracks(mock.items,chord)[0];
-      const grid = staff(bar);
-      const preview = btn('tab-example','',action,'用当前节奏创建第一个 C 小节');
-      preview.append(grid);
+      const preview = el('div','tab-example');
+      preview.setAttribute('role','group');
+      preview.setAttribute('aria-label','点任意拍格，创建 C 小节并从这格开始编辑');
+      preview.append(staff(bar,action));
       return preview;
     }
     function refreshPitch() {
@@ -588,7 +776,8 @@ const GuitarTabEditor = (() => {
       const bar = getBar(Number(lastCell.closest('.tab-bar').dataset.bar));
       inspect(bar,T.cellAt(bar.cells,Number(lastCell.dataset.tick)));
     }
-    return {clear,mark,renderBar,select,example,choosePattern,refreshPitch,
+    return {clear,mark,renderBar,select,example,choosePattern,refreshPitch,shortcut,
+      get rapid(){return rapid;},get finished(){return finished;},
       get editing(){return !!selected;}, get target(){return lastCell;}};
   }
   // Switch the reader and rhythm workbench between the compact motion grid

@@ -159,3 +159,90 @@ test('the mixed example preserves all four measures and only loses hits on a cro
     if (n===4) assert.deepEqual(sound(result.track.items[3]),sound(track.items[3]));
   }
 });
+
+test('fixed melody and chord strings can sound together, including a normally muted string', () => {
+  const text='[C|4/4;0:拨651.1=3/6=0,6:拨5,12:↓651.1=5/6=1,24:Am>↑651.1=3/6=0,36:·]词';
+  const {bars,track}=read(text);
+  const bar=bars[0], lead=bar.cells[0];
+  assert.equal(lead.strings.join(''),'651');
+  assert.equal(T.describe(lead),'同拨 6、5、1 弦');
+  assert.equal(T.describe(bar.cells[1]),'单音 · 5 弦 3 品');
+  assert.equal(T.fret(lead,6),0);
+  assert.equal(T.fret(lead,5),3);
+  assert.equal(T.fret(lead,1),3);
+  assert.ok(T.pinned(lead.action,6));
+  assert.ok(!T.pinned(lead.action,5));
+  const item=track.items[0];
+  assert.equal('['+T.encode('C',item.tab)+']词',text);
+  for (const capo of [0,3,12]) {
+    const notes=sound(item,capo);
+    assert.equal(strings(notes),'6515651156');
+    assert.deepEqual(Array.from(notes,n=>n.pitch-capo),[40,48,67,48,41,48,69,67,45,40]);
+    assert.ok(notes.slice(0,3).every(n=>n.beat===0 && !n.strum));
+    assert.ok(notes[4].beat<notes[5].beat && notes[5].beat<notes[6].beat);
+    assert.ok(notes[7].beat<notes[8].beat && notes[8].beat<notes[9].beat);
+    for (const note of notes) {
+      const cell=T.cellAt(bar.cells,T.ticks(note.beat));
+      assert.equal(note.pitch,capo+P.tuning[6-note.string]+T.fret(cell,note.string));
+    }
+  }
+});
+
+test('changing a chord, adding a string and moving a beat preserve only the chosen fixed frets', () => {
+  const text='[C|4/4;0:拨651.1=3/6=0,6:品1.7,12:拨51.1=4,24:G>低]歌词';
+  const {bars}=read(text), bar=bars[0];
+  const changed=patch(text,bar,T.changeChord(bar,bar.cells[0],'Am',false,chord));
+  const again=read(changed);
+  assert.equal(changed,text.replace('[C','[Am'));
+  assert.deepEqual(Array.from(sound(again.track.items[0]),n=>n.pitch),[40,45,67,71,45,68,43]);
+  const single=bar.cells[1].action;
+  const both=T.voicing('拨',[5,1],T.pins(single));
+  assert.equal(T.encode('C',{signature:'4/4',steps:[{...both,beat:0}]}),'C|4/4;0:拨51.1=7');
+  assert.equal(T.voicing('拨',[1],both.frets).fret,7);
+  assert.equal(T.voicing('拨',[5],both.frets).frets,undefined);
+  assert.equal(T.voicing('拨',[],both.frets).symbol,'·');
+  const triplet=read(patch(text,bar,T.subdivide(bar,3)));
+  assert.equal(triplet.bars[0].cells[0].action.frets[6],0);
+  assert.equal(triplet.bars[0].cells[2].action.fret,7);
+  const changedShape=patch(text,bar,T.changeChord(bar,bar.cells[0],'D',true,chord));
+  assert.ok(changedShape.includes('拨61.1=3/6=0'));
+  assert.ok(changedShape.includes('12:品1.4'));
+  assert.ok(changedShape.endsWith(']歌词'));
+});
+
+test('transposition can move fixed notes to free strings without losing notes or overwriting a chord tone', () => {
+  const shift=n=>({C:'D',Am:'Bm'})[n];
+  const token='C|4/4;0:拨651.1=3/6=0,6:品1.0,12:Am>↑21.2=1';
+  assert.equal(T.transpose(token,2,shift),'D|4/4;0:拨651.1=5/6=2,6:品1.2,12:Bm>↑21.2=3');
+  const moved=T.transpose('C|4/4;0:拨321.1=0/2=0',-1,()=> 'B');
+  const cell=read('['+moved+']').bars[0].cells[0];
+  assert.equal(cell.strings.length,3);
+  assert.ok(cell.strings.includes(3) && !T.pinned(cell.action,3));
+  assert.deepEqual(Object.entries(T.pins(cell.action)).map(([s,f])=>P.tuning[6-s]+f).sort(),[58,63]);
+  for (const impossible of ['C|4/4;0:品6.0','C|4/4;0:拨654321.1=0']) {
+    assert.throws(()=>T.transpose(impossible,-1,()=> 'B'),/可用品位/);
+  }
+  assert.throws(()=>T.transpose('C|4/4;0:品1.24',1,()=> 'C#'),/可用品位/);
+});
+
+test('fret overrides require valid, unique, sounding strings and fret numbers', () => {
+  for (const action of ['拨1.1=25','拨21.1=3/1=4','拨1.2=3','品1.1=3','×65.6=0','低.1=0',
+    '拨21.3','拨21.0=3','拨21.1=-1','↓.1=3','↑2.2=3/','拨11.1=3','品1.abc','拨54.5=1.5']) {
+    assert.equal(T.decode('C|4/4;0:'+action),null,action);
+  }
+  const legacy='C|4/4;0:品2.0,6:拨1,12:品1.24,24:↑123,36:·';
+  assert.equal(T.encode('C',T.decode(legacy).tab),legacy);
+});
+
+test('the 60 BPM picking study uses the same pitches for separate and simultaneous attacks', () => {
+  const literal=html.match(/var pickExample=([^]*?);\s*function ctOpenEditor/)[1];
+  const text=Array.from(literal.matchAll(/'([^']+)'/g),m=>m[1]).join('');
+  const {bars,track}=read(text,24);
+  assert.equal(bars.length,4);
+  assert.equal(track.beats,16);
+  const [separate,together,melody]=track.items.map(i=>sound(i));
+  assert.deepEqual(Array.from(separate,n=>[n.beat,n.pitch]),[[0,48],[1,52],[2,67]]);
+  assert.deepEqual(Array.from(together,n=>n.beat),[0,0,0,2,2,2]);
+  assert.deepEqual(Array.from(together,n=>n.pitch),[48,52,67,48,52,67]);
+  assert.deepEqual(Array.from(melody,n=>n.pitch),[48,52,67,65,64,62]);
+});

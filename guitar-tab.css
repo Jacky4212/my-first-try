@@ -116,7 +116,7 @@
   padding: 0 2px; border-radius: 4px; pointer-events: none;
 }
 .tab-cell[data-mode="扫弦"] :is(.tab-action,.tab-fret) { color: #d8c5ff; }
-.tab-cell[data-mode="单音"] :is(.tab-action,.tab-fret) { color: var(--pink); }
+.tab-cell .tab-line .tab-fret.fixed { color: var(--pink); }
 .tab-cell[data-mode="空拍"] .tab-action { color: #bcb7cf; font-size: 16px; }
 .tab-cell[data-mode="扫弦"] .tab-action { font-size: 17px; font-weight: 640; }
 .tab-action { height: 25px; line-height: 25px; font-size: 11px; }
@@ -154,7 +154,6 @@
   min-width: 0; background-color: var(--raised); border-color: var(--line); color: var(--ink);
   padding-block: 6px; font-size: 13px; min-height: 40px;
 }
-#ctOvl .tab-edit-meta .tab-pattern { color: var(--blue); flex: 1; }
 #ctOvl .tab-edit-meta .tab-chord { color: var(--lilac); font-size: 16px; font-weight: 660; min-width: 66px; max-width: 32%; }
 #ctOvl .tab-edit-meta select { padding-left: 7px; padding-right: 22px; }
 .tab-modes, .tab-directions, .tab-presets, .tab-strings, .tab-scope, .tab-preset-tabs, .tab-grid-actions {
@@ -177,15 +176,12 @@
 #ctOvl .tab-directions button[aria-pressed="true"] { color: var(--lilac); background: #413859; border-color: #a58dcc; }
 #ctOvl .tab-presets button { background: transparent; font-size: 13px; }
 #ctOvl .tab-presets button[aria-pressed="true"] { color: var(--blue); border-color: #6998bc; background: #293950; }
-.tab-frets { grid-template-columns: 44px 1fr 44px 1fr; align-items: center; }
-.tab-frets b { font-size: 20px; color: var(--pink); text-align: center; }
-#ctOvl .tab-frets button { font-size: 20px; }
 .tab-beat-foot { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; }
 #ctOvl .tab-beat-foot .tab-audition { color: var(--play); padding-left: 2px; }
 #ctOvl .tab-beat-foot .tab-hear[aria-pressed="true"] { color: var(--blue); }
 .tab-hear[aria-pressed="false"] { text-decoration: line-through; }
-.tab-ring, .tab-caption, .tab-none { font-size: 13px; color: var(--muted); line-height: 1.7; }
-.tab-ring, .tab-none { text-align: center; padding: 18px 4px; }
+.tab-caption, .tab-none { font-size: 13px; color: var(--muted); line-height: 1.7; }
+.tab-none { text-align: center; padding: 18px 4px; }
 .tab-caption { margin-top: 12px; }
 
 /* Rhythm-first start, shared chord and rhythm pickers. */
@@ -249,7 +245,6 @@
   .tab-inspector-head strong { font-size: 13px; }
   #ctOvl .tab-inspector-head .tab-from { padding-inline: 3px; }
   #ctOvl .tab-inspector-head .tab-from .gi { display: none; }
-  #ctOvl .tab-edit-meta .tab-pattern .gi { display: none; }
 }
 @media (max-width: 820px) {
   #ctOvl #arrPalette.inspecting { max-height: min(42dvh,324px); padding: 4px 12px 8px; }
@@ -257,7 +252,6 @@
   #ctOvl .tab-inspector-head { margin-bottom: 5px; }
   .tab-edit-meta { margin-bottom: 6px; }
   #ctOvl .tab-edit-meta :is(button,select) { min-height: 36px; padding-block: 4px; }
-  #ctOvl .tab-edit-meta .tab-pattern .gi { display: inline-block; }
   .tab-beat-body { margin-block: 6px; gap: 5px; }
   #ctOvl :is(.tab-modes,.tab-directions,.tab-presets) button { font-size: 13px; min-height: 35px; padding-block: 4px; }
   #ctOvl .tab-strings button { min-height: 40px; font-size: 14px; padding-block: 5px; }
@@ -291,7 +285,6 @@
   #ctOvl .tab-inspector-head .tab-from .gi, #ctOvl .tab-bar-head .tab-pattern .gi { display: none; }
   #ctOvl .tab-bar-head .tab-pattern { max-width: 37%; font-size: 12px; }
   .tab-inspector-head strong { min-width: 87px; font-size: 12px; }
-  #ctOvl .tab-edit-meta .tab-pattern .gi { display: none; }
   .tab-staff { --lane: 15px; --digits: 12px; }
   .tab-number { font-size: 12px; padding-inline: 2px; }
   #ctOvl .tab-strings button { font-size: 13px; }
@@ -312,7 +305,6 @@
   #ctOvl .tab-inspector-head .tab-from { padding-inline: 2px; }
   #ctOvl .tab-inspector-head .tab-icon { width: 24px; }
   .tab-inspector-head strong { font-size: 12px; }
-  #ctOvl .tab-edit-meta .tab-pattern .gi { display: none; }
   #ctOvl .tab-inspector-head :is(.tab-from,.tab-done) { font-size: 12px; padding-inline: 3px; }
   #ctOvl .tab-strings button { font-size: 12px; }
   .tab-strings { gap: 3px; }
@@ -425,7 +417,6 @@
   #ctOvl #tabInspector .tab-from span { display: none; }
   #ctOvl #tabInspector .tab-edit-meta select { width: 74px; padding-inline: 4px 16px; background-position: right 2px center; }
   #ctOvl #tabInspector .tab-edit-meta .tab-chord { padding-inline: 4px; gap: 1px; }
-  #ctOvl #tabInspector .tab-edit-meta .tab-pattern { padding-inline: 2px; }
   #ctOvl .arr-tools { gap: 3px; }
   #ctOvl #arrViews button { font-size: 13px; padding-inline: 5px; }
   #ctOvl .arr-history { gap: 3px; }
@@ -451,4 +442,154 @@
 }
 @media (min-width: 821px) and (max-height: 776px) {
   #tabInspector .tab-caption { display: none; }
+}
+
+/* The chord and beat division remain in the same place in both input modes. */
+#ctOvl .tab-edit-meta .tab-rapid {
+  flex: 1; gap: 7px; justify-content: center; background: #2f334c; color: var(--ink);
+}
+.tab-rapid i { display: inline-flex; align-items: center; flex: none; width: 25px; height: 15px; border-radius: 10px; background: #666985; padding-inline: 2px; }
+.tab-rapid i::after { content:""; width: 11px; height: 11px; border-radius: 50%; background: #fff; }
+#ctOvl .tab-edit-meta .tab-rapid[aria-pressed="true"] { color: var(--play); border-color: #59897f; background: #243a40; }
+.tab-rapid[aria-pressed="true"] i { background: var(--play); justify-content: flex-end; }
+.tab-rapid[aria-pressed="true"] i::after { background: #1c2d33; }
+.tab-rapid-panel { display: grid; gap: 10px; margin-bottom: 16px; }
+.tab-rapid-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 6px; }
+#ctOvl .tab-rapid-row button {
+  display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 14px; min-width: 0;
+  border-radius: 11px; padding: 7px 1px; min-height: 51px; transition: background .09s, color .09s;
+}
+#ctOvl .tab-rapid-strum button { background: #41385c; border-color: #685784; color: #e6dafc; font-weight: 630; }
+#ctOvl .tab-rapid-strum button:last-child { background: transparent; border: 1px dashed #73758b; color: var(--muted); }
+#ctOvl .tab-rapid-strings button { color: var(--blue); background:#2a3850; border-color:#475f7a; }
+#ctOvl .tab-rapid-strings button:disabled { color: var(--muted); background: transparent; text-decoration: line-through; opacity:.54; }
+#ctOvl .tab-rapid-pick button { font-size: 13px; min-height: 42px; }
+#ctOvl .tab-rapid-row button:active:not(:disabled) { color: var(--dark-text); background: var(--play); }
+.tab-rapid-panel.at-end { text-align: center; color:var(--play); padding-block: 16px; }
+#ctOvl .tab-rapid-panel.at-end .tab-rapid-row button:first-child { color:var(--play); }
+@media (max-width: 900px), (max-height: 620px) {
+  .tab-rapid-panel { gap: 6px; margin-bottom: 6px; }
+  #ctOvl .tab-rapid-row button { min-height: 41px; font-size: 13px; }
+}
+@media (max-width: 380px), (min-width: 901px) and (max-width: 1060px), (max-height: 480px) {
+  .tab-rapid-row { gap: 4px; }
+  #ctOvl .tab-edit-meta .tab-rapid { gap: 4px; padding-inline: 2px; font-size: 12px; }
+  #ctOvl .tab-rapid-row button { font-size: 12px; min-height: 36px; }
+}
+@media (max-height: 640px) {
+  .tab-rapid-panel { gap: 4px; margin-bottom: 3px; }
+  #ctOvl #tabInspector .tab-rapid-row button { min-height: 34px; padding-block: 4px; }
+}
+
+/* One attack can mix fixed melody notes and strings from the chord. */
+#ctOvl .tab-strings button.fixed[aria-pressed="true"] {
+  color: var(--dark-text); background: var(--pink); border-color: var(--pink);
+}
+.tab-pick-hint, .tab-voice-tools, .tab-voice-actions {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+}
+.tab-pick-hint, .tab-voice-help { font-size: 13px; color: var(--muted); line-height: 1.6; }
+#ctOvl #tabInspector .tab-edit-frets {
+  background: #3f304a; border: 1px solid #765677; color: var(--pink);
+  padding: 6px; font-size: 13px; min-height: 38px; border-radius: 9px;
+}
+#ctOvl .tab-voicing { overflow-y: auto; overscroll-behavior: contain; }
+#ctOvl .tab-voicing .tab-dialog-header { margin-bottom: 8px; }
+.tab-voice-tools strong {
+  margin-right: auto; color: var(--lilac); font-size: 16px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+#ctOvl .tab-voice-tools button { font-size: 13px; padding: 5px 10px; min-height: 34px; }
+.tab-voice-help { margin: 9px 0; }
+.tab-voice-list { display: grid; gap: 8px; margin-block: 14px; }
+.tab-voice-row {
+  display: grid; grid-template-columns: 1.45fr 1fr 3fr 1fr 1.1fr;
+  align-items: center; gap: 6px; font-variant-numeric:tabular-nums;
+}
+#ctOvl .tab-voice-row :is(button,select) {
+  min-height: 44px; padding: 6px 2px; font-size: 14px; font-weight: 580;
+  background-color: #23263c; color: var(--muted); border-color: #464862;
+}
+#ctOvl .tab-voice-row button.tab-voice-step { font-size: 18px; padding: 0; }
+#ctOvl .tab-voice-row select:not([multiple]) { padding-inline: 6px 21px; background-position: right 3px center; text-align: center; }
+#ctOvl .tab-voice-row.active .tab-voice-string { background:var(--blue); color:var(--dark-text); border-color:var(--blue); font-weight: 700; }
+#ctOvl .tab-voice-row.active select { background-color:#2b374e; border-color:#537da0; color:var(--blue); }
+#ctOvl .tab-voice-row.active.fixed select { background-color:#3f304a; border-color:#885f82; color:var(--pink); }
+.tab-voice-note { font-weight: 650; text-align: center; font-size: 14px; color: #8c8ca2; }
+.tab-voice-row.active .tab-voice-note { color: var(--blue); }
+.tab-voice-row.active.fixed .tab-voice-note { color: var(--pink); }
+.tab-voice-actions { gap: 10px; padding-top: 9px; }
+#ctOvl .tab-voice-actions button { min-height: 46px; font-size: 15px; }
+#ctOvl .tab-voice-actions button:first-child {
+  flex: 2; display:inline-flex; align-items:center; justify-content:center;
+  gap:7px; color:var(--play); background:#243a40; border-color:#51887f;
+}
+#ctOvl .tab-voice-actions .tab-submit { flex: 3; }
+@media (max-width: 820px), (max-height: 740px) {
+  #ctOvl #tabInspector .tab-edit-frets { min-height: 34px; padding:4px; }
+}
+@media (max-width: 380px) {
+  #ctOvl .tab-voicing { padding: 12px; }
+  .tab-voice-row { gap: 4px; grid-template-columns: 1.3fr 1fr 2.95fr 1fr 1.15fr; }
+  #ctOvl .tab-voice-row select:not([multiple]) { font-size: 12px; padding-inline: 2px 15px; background-size: 14px; background-position:right 1px center; }
+  .tab-voice-help, .tab-voice-note, .tab-pick-hint, #ctOvl #tabInspector .tab-edit-frets { font-size: 12px; }
+  .tab-voice-tools strong { font-size: 14px; }
+  #ctOvl .tab-voice-actions button, #ctOvl .tab-voice-tools button { padding-inline: 6px; }
+}
+@media (max-height: 650px) {
+  #ctOvl .tab-voicing { max-height: 96dvh; padding-block: 10px; }
+  .tab-voice-list { margin-block: 7px; gap: 5px; }
+  #ctOvl .tab-voice-row :is(button,select) { min-height: 37px; }
+  #ctOvl .tab-voicing .tab-dialog-header { margin-bottom: 4px; }
+  .tab-voice-actions { padding-top: 4px; }
+  .tab-voice-help { margin-block: 5px; }
+}
+@media (min-width: 520px) and (max-width: 740px) and (max-height: 560px) {
+  #ctOvl #tabInspector .tab-edit-meta .tab-rapid { gap: 3px; padding-inline: 0; }
+  #ctOvl #tabInspector .tab-rapid i { width: 13px; height: 13px; padding-inline: 2px; }
+  #ctOvl #tabInspector .tab-rapid i::after { width: 9px; height: 9px; background: var(--card); }
+  #ctOvl #tabInspector .tab-rapid[aria-pressed="true"] i::after { background: var(--play); }
+  .tab-presets:has(.tab-edit-frets) { grid-template-columns: .8fr 1fr 1fr 1.22fr; gap: 3px; }
+  #ctOvl #tabInspector .tab-presets .tab-edit-frets { padding-inline: 1px; }
+  #ctOvl #tabInspector .tab-pick-hint { gap: 2px; font-size: 11px; }
+  #ctOvl #tabInspector .tab-pick-hint .tab-edit-frets { padding-inline: 3px; font-size: 12px; }
+  #ctOvl #tabInspector .tab-rapid-row { gap: 3px; }
+  #ctOvl #tabInspector .tab-rapid-row button { padding-inline: 0; font-size: 12px; }
+}
+/* The empty score already offers the full rhythm picker above the preview. */
+#ctOvl #ctEView.new-score .arr-style { display: none; }
+#ctOvl #ctEView.new-score #arrWorkbench { margin-left: auto; width: auto; padding-inline: 10px; }
+@media (max-width: 590px) {
+  #ctOvl #ctEView.new-score :is(.arr-capo,#arrWorkbench) span { display: inline; }
+  #ctOvl #ctEView.new-score #arrWorkbench { padding-inline: 6px; font-size: 13px; }
+}
+@media (min-width: 520px) and (max-height: 500px) {
+  #ctOvl .tab-voicing[open] {
+    display: grid; width: min(740px,calc(100vw - 16px)); padding: 12px;
+    grid-template-columns: minmax(0,4fr) minmax(270px,6fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    gap: 4px 16px; align-items: center;
+  }
+  .tab-voice-list { grid-area: 1 / 2 / 6 / 3; margin-block: 0; }
+  .tab-voice-actions { align-self: end; }
+  .tab-voice-tools { gap: 5px; }
+  #ctOvl .tab-voice-tools button { padding-inline: 6px; }
+  #ctOvl .tab-voice-actions button { min-height: 40px; font-size: 13px; padding: 5px; }
+  #ctOvl .tab-voice-help { line-height: 1.5; }
+}
+@media (min-width: 520px) and (max-width: 610px) and (max-height: 500px) {
+  #ctOvl .tab-voicing[open] { padding: 9px; column-gap: 10px; }
+  .tab-voice-row, .tab-voice-actions { gap: 4px; }
+  #ctOvl .tab-voicing .tab-voice-row select:not([multiple]) { padding-inline: 2px 15px; background-size: 13px; background-position: right 1px center; }
+  #ctOvl .tab-voicing :is(.tab-voice-row select,.tab-voice-note,.tab-voice-help,.tab-voice-tools button) { font-size: 12px; }
+  #ctOvl .tab-voice-tools strong { font-size: 13px; }
+}
+/* Keep the first measure and both start actions in reach on short phones. */
+@media (max-width: 519px) and (max-height: 700px) {
+  #ctOvl #ctEView.new-score #arrPalette:has(#arrPads:not([hidden])) { max-height: 141px; }
+  #ctOvl #ctEView.new-score .arr-section-head { margin-bottom: 0; min-height: 32px; }
+  #ctOvl #ctEView.new-score .arr-section-name { min-height: 32px; padding-block: 4px; }
+  #ctOvl #ctEView.new-score .tab-start-heading { margin-bottom: 5px; }
+  #ctOvl #ctEView.new-score .tab-example { padding-top: 0; }
+  #ctOvl #ctEView.new-score .tab-start-buttons { margin-top: 6px; }
 }
