@@ -1,0 +1,188 @@
+/* Rhythm library, reader and one-bar editor */
+#workbenchCard { font:inherit; text-align:left; color:#91e1cb; border-color:#8adeca22; background:linear-gradient(130deg,#6bdcbe14,#a8d8ea08); }
+#workbenchCard .ico { background:#8ce2c61a; }
+#workbenchCard strong { font-size:18px; font-weight:600; letter-spacing:1px; }
+#workbenchCard small { display:block; color:#b6afcb; margin-top:2px; font-size:13px; }
+#workbenchCard:hover { border-color:#8adeca55; box-shadow:0 8px 30px #65ceb41a; }
+.cts-entry > :is(.cts-card,.tsc-card) { padding:17px; gap:12px; }
+.cts-entry :is(.tsc-card,.cts-card) .n p { color:#b6afcb; letter-spacing:0; }
+.cts-entry .n { line-height:1.5; }
+#rhythmPanel .rhythm-controls { align-items:end; }
+#rhythmPanel :is(select,input) { min-width:0; width:100%; }
+#rhythmPanel label { min-width:0; }
+#rhythmPanel optgroup { background:#302738; color:#d9bfec; }
+#rhythmPanel button { min-height:40px; font-size:14px; padding:8px 14px; cursor:pointer; }
+#readerWorkbench, #useRhythm { border:1px solid #675675; color:#e2d3ff; background:#342b40; border-radius:10px; }
+#useRhythm { color:#a2edda; background:#213834; border-color:#36534a; }
+#rhythmPanel #rhythmGrid {
+  display:grid;
+  grid-template-columns:repeat(var(--slots),minmax(0,1fr));
+  gap:4px;
+  width:min(100%,calc(52px * var(--slots)));
+}
+#rhythmPanel #rhythmGrid span { min-width:0; padding:4px 0; border-radius:7px; font-size:14px; }
+#rhythmGrid .strong { color:#b1f4dd; }
+#rhythmGrid .current { background:#246552; box-shadow:inset 0 0 0 1px #8fe3c7; }
+#rhythmPanel small { display:block; line-height:1.6; font-size:13px; color:#c6bdd4; }
+#rhythmPanel #rhythmHint { color:#98dfcb; }
+#rhythmStatus { font-size:13px; align-self:center; }
+
+body:has(#rhythmWorkbench[open]) { overflow:hidden; }
+#rhythmWorkbench {
+  --ink:#f5f3fa;
+  --subtle:#b6bbce;
+  --line:#383d4e;
+  --mint:#91e3c8;
+  --lavender:#d4c3fd;
+  --panel:#1d202b;
+  background:var(--panel);
+  color:var(--ink);
+  color-scheme:dark;
+  margin:auto;
+  width:min(760px,96vw);
+  max-width:100vw;
+  max-height:94vh;
+  max-height:94dvh;
+  padding:0;
+  border:1px solid #454859;
+  border-radius:20px;
+  font:14px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;
+  box-shadow:0 24px 100px #06071499;
+  overscroll-behavior:contain;
+}
+#rhythmWorkbench::backdrop { background:#070916ba; backdrop-filter:blur(4px); }
+#rhythmWorkbench[open] { display:flex; flex-direction:column; }
+#rhythmWorkbench :is(header,footer) { flex:none; }
+#rhythmWorkbench .rw-body { overflow:auto; min-height:0; }
+#rhythmWorkbench [hidden] { display:none; }
+#rhythmWorkbench :is(header,.rw-body,footer) { padding:16px 24px; }
+#rhythmWorkbench header, .rw-tools, .rw-save, #rwConfirm, .rw-modes { display:flex; align-items:center; gap:8px; }
+#rhythmWorkbench header { justify-content:space-between; border-bottom:1px solid var(--line); padding-block:12px; }
+#rhythmWorkbench h2 { font-size:20px; font-weight:650; letter-spacing:.4px; }
+#rhythmWorkbench :is(button, input, select) {
+  font:inherit;
+  color:var(--ink);
+  background:#292d3d;
+  border:1px solid #42475a;
+  border-radius:10px;
+  padding:8px 12px;
+  min-height:40px;
+  min-width:0;
+  max-width:100%;
+}
+#rhythmWorkbench :is(input,select) { width:100%; font-size:14px; }
+#rhythmWorkbench :is(button,select) { cursor:pointer; touch-action:manipulation; }
+#rhythmWorkbench button { white-space:nowrap; font-weight:550; }
+#rhythmWorkbench :focus-visible, #workbenchCard:focus-visible { outline:2px solid var(--mint,#91e3c8); outline-offset:2px; }
+#rhythmWorkbench button:disabled { opacity:.4; cursor:default; }
+#rhythmWorkbench label { display:grid; min-width:0; color:var(--subtle); font-size:13px; gap:5px; }
+#rhythmWorkbench label :is(input,select) { color:var(--ink); }
+#rhythmWorkbench #rwClose { background:transparent; color:var(--subtle); border:0; padding:0; width:40px; font:24px/1 Arial,sans-serif; }
+.rw-fields, .rw-preview { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) 100px 172px; align-items:end; }
+.rw-tools { margin:14px 0 8px; }
+.rw-tools strong { margin-right:auto; font-size:15px; }
+#rhythmWorkbench .rw-tools button { background:#ffffff05; border-color:var(--line); color:var(--subtle); font-size:13px; padding:4px 10px; min-height:34px; }
+#rhythmWorkbench .rw-tools :is(#rwUndo,#rwRedo) { font:19px/1 Arial,sans-serif; min-width:36px; }
+#rwGrid { display:grid; grid-template-columns:repeat(var(--beats),minmax(0,1fr)); gap:12px; }
+#rwGrid > div { display:grid; grid-template-columns:repeat(var(--sub),minmax(0,1fr)); gap:4px; }
+#rwGrid button { display:grid; justify-items:center; gap:2px; font-variant-numeric:tabular-nums; padding:7px 0; background:#333249; color:var(--lavender); border-color:#4b4968; }
+#rwGrid button[data-symbol="·"] { background:#232633; color:#8f93a7; border-color:#34394a; }
+#rwGrid button span { color:var(--subtle); font-size:13px; }
+#rwGrid button:first-child span { color:var(--mint); font-weight:650; }
+#rwGrid button b { font-size:22px; line-height:1.3; }
+#rwGrid button.current { background:#245242; border-color:var(--mint); color:#c9fff2; box-shadow:inset 0 -3px var(--mint); }
+#rwHelp, #rwInfo, #rwStatus { color:var(--subtle); margin:7px 0 0; font-size:13px; overflow-wrap:anywhere; }
+.rw-modes { margin:16px 0 10px; padding:3px; gap:4px; background:#141722; border-radius:11px; }
+.rw-modes button { flex:1; }
+#rhythmWorkbench .rw-modes button { background:transparent; border:0; color:var(--subtle); min-height:35px; padding:5px; border-radius:8px; }
+#rhythmWorkbench .rw-modes button[aria-pressed="true"] { background:#34364a; color:var(--ink); }
+#rwPalette { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; }
+#rwPalette[data-mode="pick"] { grid-template-columns:repeat(8,minmax(0,1fr)); }
+#rwPalette button { display:grid; place-items:center; gap:1px; padding:6px 0; font-size:13px; }
+#rwPalette button b { font-size:18px; }
+#rwPalette button[aria-pressed="true"] { background:#423659; color:#e2d7ff; border-color:#c9a8fb; }
+.rw-preview { margin-top:18px; grid-template-columns:minmax(0,1fr) 106px auto; }
+#rhythmWorkbench #rwPlay { min-width:140px; color:var(--mint); background:#223b36; border-color:#396354; }
+#rhythmWorkbench #rwPlay[aria-pressed="true"] { background:#49333d; border-color:#704f61; color:#ffc6da; }
+#rhythmWorkbench footer { border-top:1px solid var(--line); background:#181b25; }
+.rw-save { align-items:end; }
+.rw-save label { flex:1; }
+#rhythmWorkbench #rwSave { background:var(--mint); color:#122f29; border:0; min-width:140px; font-weight:700; }
+#rhythmWorkbench :is(#rwDelete,#rwOk) { background:transparent; color:#f9b7c0; }
+#rwConfirm { margin-top:10px; }
+#rwConfirm span { flex:1; overflow-wrap:anywhere; }
+@media (hover:hover) {
+  #rhythmWorkbench button:enabled:hover, #rhythmPanel button:hover { filter:brightness(1.16); border-color:#a69bd3; }
+}
+@media (max-width:650px) {
+  #rhythmPanel #rhythmGrid { grid-template-columns:repeat(var(--short-row),minmax(0,1fr)); }
+  #rhythmPanel[open] { max-height:48dvh; padding:8px 12px; }
+  #rhythmPanel .rhythm-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  #rhythmPanel button { padding:7px; }
+  #rhythmPanel label:has(#rhythmChords) { grid-column:1 / -1; }
+  #rhythmPanel .rhythm-controls:has(#songPatternLabel[hidden]) label:has(#rhythmChords) { grid-column:auto; }
+  #rhythmPanel select { text-overflow:ellipsis; }
+  #rhythmWorkbench :is(header,.rw-body,footer) { padding:12px 14px; }
+  #rhythmWorkbench header { padding-block:5px; }
+  #rhythmWorkbench h2 { font-size:18px; }
+  #rhythmWorkbench :is(input,select) { padding:7px; }
+  .rw-fields { grid-template-columns:minmax(0,1fr) 80px 142px; gap:7px; }
+  #rwGrid { gap:7px; }
+  #rwGrid > div { gap:3px; }
+  #rwGrid:is([data-size="16"],[data-size="12"])[data-beats="4"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #rwGrid button { padding:4px 0; border-radius:8px; }
+  #rwGrid button b { font-size:19px; }
+  #rwPalette { gap:5px; }
+  #rwPalette[data-mode="pick"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #rwPalette[data-mode="pinch"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #rwPalette:is([data-mode="pick"],[data-mode="pinch"]) button { display:flex; justify-content:center; gap:5px; font-size:12px; }
+  #rwPalette[data-mode="pick"] button[data-symbol="交"] { font-size:0; }
+  #rwPalette[data-mode="pick"] button[data-symbol="交"]::after { content:"交替"; font-size:12px; }
+  .rw-modes, .rw-preview { margin-top:12px; }
+  .rw-preview { grid-template-columns:minmax(0,1fr) 74px auto; gap:7px; }
+  #rhythmWorkbench :is(#rwSave,#rwPlay) { min-width:0; padding:8px 10px; }
+  #rhythmWorkbench .rw-tools button { padding-inline:7px; }
+  #rwHelp, #rwInfo, #rwStatus { font-size:12px; }
+}
+@media (max-width:480px) {
+  .rw-fields { grid-template-columns:1fr 1.4fr; }
+  .rw-fields label:first-child { grid-column:1 / -1; }
+  #rwGrid[data-size="12"]:not([data-beats="4"]) { grid-template-columns:1fr; }
+  #rwGrid[data-size="9"] { gap:4px; }
+  #rhythmWorkbench { width:100vw; max-height:100dvh; border-radius:16px; }
+  #rhythmWorkbench footer { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+  #rhythmWorkbench :is(#rwSave,#rwPlay,#rwDelete) { padding-inline:8px; font-size:13px; }
+  .rw-tools { margin:10px 0 6px; gap:5px; }
+  .rw-tools strong { font-size:14px; }
+}
+@media (max-width:650px) and (max-height:740px) {
+  #rhythmWorkbench :is(.rw-body,footer) { padding:8px 12px; }
+  #rhythmWorkbench header { padding-block:1px; }
+  #rhythmWorkbench label { gap:3px; }
+  #rhythmWorkbench .rw-save label { display:flex; align-items:center; white-space:nowrap; }
+  .rw-fields label:first-child { display:flex !important; align-items:center; white-space:nowrap; }
+  .rw-modes, .rw-preview, .rw-tools { margin-top:8px; }
+  .rw-modes { margin-bottom:6px; }
+}
+@media (min-width:651px) and (max-height:540px) {
+  #rhythmWorkbench { width:min(970px,99vw); max-height:99dvh; border-radius:12px; }
+  #rhythmWorkbench :is(header,footer,.rw-body) { padding:5px 12px; }
+  #rhythmWorkbench header { padding-block:0; }
+  #rhythmWorkbench h2 { font-size:16px; }
+  #rhythmWorkbench .rw-body { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 14px; }
+  #rhythmWorkbench .rw-fields { grid-column:1 / -1; grid-template-columns:minmax(0,1fr) 126px 195px; }
+  #rhythmWorkbench :is(.rw-fields,.rw-save) label { display:flex; align-items:center; white-space:nowrap; }
+  #rhythmWorkbench :is(input,select,button) { padding:5px; min-height:34px; font-size:13px; }
+  #rhythmWorkbench :is(.rw-tools,.rw-modes,.rw-preview,#rwHelp,#rwInfo) { margin:0; }
+  #rhythmWorkbench .rw-modes { grid-column:2; grid-row:2; }
+  #rhythmWorkbench #rwGrid { grid-column:1; grid-row:3 / 5; align-self:start; gap:5px; }
+  #rwGrid:is([data-size="16"],[data-size="12"])[data-beats="4"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #rwGrid button b { font-size:17px; }
+  #rwHelp { grid-column:1; grid-row:5; }
+  #rwPalette[data-mode="pick"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #rwPalette:is([data-mode="pinch"],[data-mode="pick"]) button { white-space:normal; font-size:12px; padding:2px; }
+  #rwPalette[data-mode="pick"] button { display:flex; gap:4px; justify-content:center; }
+  #rhythmWorkbench #rwPlay { min-width:0; }
+  .rw-preview { grid-template-columns:minmax(0,1fr) 74px auto; gap:7px; }
+  #rhythmWorkbench #rwInfo, #rwStatus, #rwHelp { font-size:12px; }
+}

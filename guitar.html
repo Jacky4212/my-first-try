@@ -329,13 +329,6 @@
 .ct-ovl.on{display:flex}
 .ct-ovl .ct-top{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:rgba(255,255,255,0.02);border-bottom:1px solid rgba(255,255,255,0.05);flex-shrink:0}
 .ct-ovl .ct-top .ct-ttl{font-size:15px;font-weight:600;color:#f48fb1;letter-spacing:2px}
-.ct-ovl .ct-top .ct-tbtns{display:flex;gap:8px}
-.ct-btn-sv{height:34px;border-radius:8px;padding:0 16px;font-size:14px;font-weight:600;letter-spacing:1px;cursor:pointer;transition:all .3s;font-family:inherit;border:1px solid rgba(244,143,177,0.2);background:rgba(244,143,177,0.12);color:#f48fb1}
-.ct-btn-sv:hover{background:rgba(244,143,177,0.25)}
-.ct-btn-sv.sv-ok{background:rgba(46,204,113,0.15);color:#2ecc71;border-color:rgba(46,204,113,0.25)}
-.ct-btn-ex{height:34px;border-radius:8px;padding:0 16px;font-size:14px;font-weight:600;letter-spacing:1px;cursor:pointer;transition:all .3s;font-family:inherit;border:1px solid rgba(231,76,60,0.2);background:rgba(231,76,60,0.12);color:#e74c3c}
-.ct-btn-ex:hover{background:rgba(231,76,60,0.25)}
-
 .ct-lview{flex:1;overflow-y:auto;padding:14px 20px;display:flex;flex-direction:column;align-items:center}
 .ct-lview::-webkit-scrollbar{width:4px}
 .ct-lview::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:2px}
@@ -359,54 +352,6 @@
 .ct-limport:hover{color:#f48fb1}
 .ct-limport input{display:none}
 
-.ct-eview{flex:1;display:none;overflow:hidden;min-height:0}
-.ct-eview.on{display:flex}
-.ct-ebody{flex:1;display:flex;overflow:hidden;min-height:0}
-.ct-eside{width:200px;flex-shrink:0;overflow-y:auto;padding:12px 10px;border-right:1px solid rgba(255,255,255,0.05);display:flex;flex-direction:column;gap:10px}
-.ct-eside::-webkit-scrollbar{width:3px}
-.ct-eside::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:2px}
-.ct-eside .ct-sttl{font-size:11px;font-weight:600;color:#5a4a70;letter-spacing:2px;margin-bottom:1px}
-.ct-eside .ct-fld{margin-bottom:6px}
-.ct-eside .ct-fld label{display:block;font-size:10px;color:#4a3a50;letter-spacing:1px;margin-bottom:2px}
-.ct-eside .ct-fld input,.ct-eside .ct-fld select{width:100%;padding:6px 8px;border:1px solid rgba(255,255,255,0.06);border-radius:6px;background:rgba(255,255,255,0.03);color:#e0d0e8;font-size:12px;outline:none;font-family:inherit}
-.ct-eside .ct-fld input:focus,.ct-eside .ct-fld select:focus{border-color:rgba(244,143,177,0.25)}
-.ct-cgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
-.ct-cbtn{padding:4px 2px;border:1px solid rgba(255,255,255,0.05);border-radius:5px;background:rgba(255,255,255,0.02);color:#7a6a8a;font-size:11px;cursor:pointer;font-family:'Courier New',monospace;transition:all .15s}
-.ct-cbtn:hover{background:rgba(244,143,177,0.1);border-color:rgba(244,143,177,0.2);color:#f48fb1}
-.ct-emid{flex:1;min-width:0;display:flex;flex-direction:column;border-right:1px solid rgba(255,255,255,0.04)}
-.ct-emid textarea{flex:1;width:100%;padding:14px;border:none;background:transparent;color:#c8d8e8;font-family:'Cascadia Code','Fira Code','Courier New',monospace;font-size:13px;line-height:1.8;resize:none;outline:none;tab-size:2}
-.ct-emid textarea::placeholder{color:#3a2a50}
-.ct-emid textarea::-webkit-scrollbar{width:4px}
-.ct-emid textarea::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:2px}
-.ct-emid .ct-hint{text-align:center;font-size:10px;color:#3a2a50;letter-spacing:1px;padding:4px;border-top:1px solid rgba(255,255,255,0.03);flex-shrink:0}
-.ct-eprev{flex:1;min-width:0;overflow-y:auto;padding:16px}
-.ct-eprev::-webkit-scrollbar{width:4px}
-.ct-eprev::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:2px}
-.ct-eprev .ct-pmeta{text-align:center;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.05)}
-.ct-eprev .ct-pmt{font-size:20px;font-weight:700;color:#f48fb1;letter-spacing:2px}
-.ct-eprev .ct-pms{font-size:12px;color:#8a7aaa;margin-top:3px;letter-spacing:1px}
-.ct-eprev .ct-pmi{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px}
-.ct-eprev .ct-pmi span{font-size:11px;color:#6a5a80;letter-spacing:1px;background:rgba(244,143,177,0.05);padding:2px 10px;border-radius:10px}
-.ct-eprev .ct-secl{text-align:center;color:#a8d8ea;font-size:12px;font-weight:600;letter-spacing:2px;padding:6px 0;margin:14px 0 8px}
-.ct-eprev .ct-tline{margin:4px 0;line-height:2.1;text-align:center}
-.ct-eprev .ct-tcol{display:inline-flex;flex-direction:column;align-items:center;margin:0 1px}
-.ct-eprev .ct-tcol .ct-tch{font-size:12px;font-weight:700;color:#f48fb1;letter-spacing:0.5px;cursor:pointer;white-space:nowrap;min-height:16px;line-height:16px}
-.ct-eprev .ct-tcol .ct-tch:hover{color:#fff}
-.ct-eprev .ct-tcol .ct-tly{font-size:15px;color:#d0c8e0;letter-spacing:1px}
-.ct-eprev .ct-pempty{text-align:center;color:#4a3a60;font-size:13px;letter-spacing:2px;padding-top:50px}
-
-.ct-tbar{display:flex;align-items:center;gap:8px;padding:7px 14px;background:rgba(255,255,255,0.02);border-top:1px solid rgba(255,255,255,0.04);flex-shrink:0;flex-wrap:wrap;justify-content:center}
-.ct-tbar button{padding:6px 12px;border:1px solid rgba(255,255,255,0.06);border-radius:7px;background:rgba(255,255,255,0.03);color:#7a6a8a;font-size:12px;cursor:pointer;font-family:inherit;letter-spacing:1px;transition:all .15s;white-space:nowrap}
-.ct-tbar button:hover{background:rgba(244,143,177,0.08);border-color:rgba(244,143,177,0.15);color:#f48fb1}
-.ct-tbar .ct-sep{width:1px;height:18px;background:rgba(255,255,255,0.06)}
-.ct-tbar .ct-tpg{display:flex;align-items:center;gap:3px}
-.ct-tbar .ct-tpv{color:#f48fb1;font-weight:600;font-size:12px;min-width:16px;text-align:center}
-.ct-tbar .ct-autoind{font-size:10px;color:#3a2a50;letter-spacing:1px;min-width:60px;text-align:center}
-
-.ct-chtip{display:none;position:fixed;z-index:2100;pointer-events:none;background:rgba(18,14,36,0.96);border:1px solid rgba(244,143,177,0.2);border-radius:10px;padding:10px;backdrop-filter:blur(16px);box-shadow:0 8px 30px rgba(0,0,0,0.5)}
-.ct-chtip.on{display:block}
-.ct-chtip .ct-chname{text-align:center;font-size:13px;font-weight:700;color:#f48fb1;letter-spacing:1px;margin-bottom:4px}
-
 .ct-delovl{display:none;position:fixed;inset:0;z-index:2100;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;backdrop-filter:blur(4px)}
 .ct-delovl.on{display:flex}
 .ct-deldlg{background:rgba(28,18,48,0.97);border:1px solid rgba(231,76,60,0.25);border-radius:14px;padding:26px;max-width:360px;width:90%;text-align:center;backdrop-filter:blur(16px)}
@@ -419,20 +364,7 @@
 .ct-del-ok{background:rgba(231,76,60,0.18);color:#e74c3c}
 .ct-del-ok:hover{background:rgba(231,76,60,0.3)}
 
-.ct-back-btn{padding:6px 14px;border:1px solid rgba(255,255,255,0.08);border-radius:7px;background:rgba(255,255,255,0.03);color:#8a7aaa;font-size:12px;cursor:pointer;font-family:inherit;letter-spacing:1px;transition:all .15s;white-space:nowrap}
-.ct-back-btn:hover{background:rgba(255,255,255,0.08);color:#a8d8ea}
-
-@media(max-width:800px){
-  .cts-entry{flex-direction:column}
-  .ct-ebody{flex-direction:column;overflow-y:auto}
-  .ct-eside{width:100%;flex-direction:row;flex-wrap:wrap;gap:6px;padding:8px;border-right:none;border-bottom:1px solid rgba(255,255,255,0.05);max-height:150px}
-  .ct-eside .ct-sttl{width:100%}
-  .ct-eside .ct-fld{flex:1;min-width:90px}
-  .ct-cgrid{grid-template-columns:repeat(6,1fr)}
-  .ct-emid{min-height:200px;border-right:none}
-  .ct-eprev{min-height:150px}
-}
-
+@media(max-width:800px){.cts-entry{flex-direction:column}}
 #rhythmPanel{background:#17151f;color:#e4deec;padding:6px 14px;max-height:34vh;overflow:auto;flex:none}
 #rhythmPanel summary{cursor:pointer;font-weight:600}
 .rhythm-controls,#rhythmGrid{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
@@ -446,28 +378,11 @@
 #readerSettings .sep{display:none}
 #scorePosition:empty{display:none}
 #scorePosition{font-size:13px;color:#d5c9df;font-variant-numeric:tabular-nums}
-.ct-eview{flex-direction:column}
-.ct-playbar{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid #393240;flex:none}
-.ct-playbar output{color:#f5c7dc;font-size:13px}
-#ctAudition,#ctInsertChord,#ctInsertNote{border-radius:7px;padding:7px 12px;font:inherit;cursor:pointer}
-#ctAudition{background:#efadcc;color:#211723;border:0;font-weight:650}
-#ctInsertChord,#ctInsertNote{background:#37303f;color:#f1e9f4;border:1px solid #5d5065}
-.ct-eside label,.ct-fields summary,.ct-eside .ct-fld label,.ct-eside .ct-sttl,.ct-tbar .ct-autoind{color:#cbbfd3}
-.ct-fields{width:100%}.ct-fields summary{cursor:pointer;padding:6px 0}.ct-fields[open] summary{margin-bottom:6px}
-.ct-eside select,.ct-eside input{max-width:100%;color-scheme:dark}
-.ct-tbar button{color:#d1c4d9}
 .vwr button:focus-visible,.ct-ovl :focus-visible{outline:2px solid #a8d8ea;outline-offset:2px}
 @media(max-width:650px){
- .ct-top .ct-tbtns{flex-wrap:wrap;justify-content:flex-end;gap:4px}
- .ct-ovl .ct-top{padding:6px 8px}
- .ct-ebody{min-height:0}
- .ct-eside{max-height:32vh;align-items:center}
- .ct-emid,.ct-eprev{min-height:180px}
- .ct-tbar{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto}
- .ct-tbar>*{flex:none}
  .vwr .bot{gap:6px}
- #introPlay,#vRoll,#readerToggle,#ctAudition,#ctSave,#ctInsertChord,#ctInsertNote{min-height:44px}
- #readerSettings button,.ct-tbar button{min-width:28px;min-height:28px}
+ #introPlay,#vRoll,#readerToggle{min-height:44px}
+ #readerSettings button{min-width:28px;min-height:28px}
  #readerSettings label{display:inline-flex;align-items:center;min-height:32px}
 }
 /* Keep native keyboard and touch behavior while matching the score controls. */
@@ -480,7 +395,7 @@
 #rhythmPlay,#ctBackup{background:#e7c0dc;color:#291f30;border:0;border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer}
 #readerSettings label:has(input[type=checkbox]){border-radius:12px;background:#302839;padding:5px 9px}
 input[type=checkbox]{accent-color:#c497d5}
-@media(max-width:650px){#rhythmPanel label{max-width:100%}#rhythmPlay,#rhythmSelect,#ctPitch,#ctLength,#ctPattern{min-height:42px}}
+@media(max-width:650px){#rhythmPanel label{max-width:100%}#rhythmPlay,#rhythmSelect{min-height:42px}}
 /* Score reader */
 .vwr{background:#17151a;color-scheme:dark}
 .vwr .top{background:#201d24;border-bottom:1px solid #3c3540;gap:8px;padding:8px 12px}
@@ -504,6 +419,8 @@ input[type=checkbox]{accent-color:#c497d5}
 #introPlay{background:#86dbc1;color:#142e26}
 @media(max-width:500px){.vwr .top{gap:5px;padding:6px 8px}.vwr .top .t{font-size:14px}.vwr .top #readerToggle,.vwr .top #rhythmToggle{padding:0 9px}}
 </style>
+<link rel="stylesheet" href="guitar-arranger.css?v=20261213">
+<link rel="stylesheet" href="guitar-workbench.css?v=20261213">
 </head>
 <body>
 
@@ -524,11 +441,16 @@ input[type=checkbox]{accent-color:#c497d5}
     <div class="n"><h3>智能扒谱</h3><p>上传音频 / 录音 → AI 自动生成吉他谱</p></div>
     <span class="arr">→</span>
   </div>
-  <div class="cts-card" id="ctsCard">
+  <div class="cts-card" id="ctsCard" role="button" tabindex="0">
     <div class="ico">✏️</div>
-    <div class="n"><h3>自编曲谱</h3><p>创建和编辑自己的吉他谱</p></div>
+    <div class="n"><h3>自编曲谱</h3><p>点选和弦编曲，给歌词配伴奏</p></div>
     <span class="arr">→</span>
   </div>
+  <button class="cts-card" id="workbenchCard" aria-haspopup="dialog">
+    <span class="ico" aria-hidden="true">♫</span>
+    <span class="n"><strong>节奏工作台</strong><small id="workbenchSummary" role="status">点拍格，编扫弦与指弹</small></span>
+    <span class="arr" aria-hidden="true">→</span>
+  </button>
 </div>
 
 <div class="srch"><input type="text" id="sInp" placeholder="搜索歌曲或艺人..." autocomplete="off" aria-label="搜索吉他谱"><button class="clr" id="sClr" aria-label="清除搜索">✕</button></div>
@@ -556,15 +478,18 @@ input[type=checkbox]{accent-color:#c497d5}
   </div>
   <details id="rhythmPanel">
     <summary>扫弦与指弹节奏</summary>
-    <label id="songPatternLabel" hidden>伴奏节奏（前奏后生效） <select id="songPattern"></select></label>
     <div class="rhythm-controls">
+      <label id="songPatternLabel" hidden>伴奏节奏（第 9 小节起） <select id="songPattern"></select></label>
       <label>示例节奏 <select id="rhythmSelect"></select></label>
-      <label>示例和弦（每小节一个） <input id="rhythmChords" value="C G Am F" size="14"></label>
+      <label>示例和弦（可写 Em:2 C:2） <input id="rhythmChords" value="C G Am F" size="16"></label>
       <button id="rhythmPlay">▶ 试听示例</button>
+      <button id="readerWorkbench" aria-haspopup="dialog">节奏工作台</button>
+      <button id="useRhythm" hidden>用于伴奏</button>
       <output id="rhythmStatus"></output>
     </div>
     <div id="rhythmGrid"></div>
-    <small>↓ 下扫　↑ 上扫　· 空挥　低 拨低音　合 高低音同拨　交 交替低音　1/2/3 从最高发声弦往下数　× 短促止音。速度跟随下方 BPM。</small>
+    <small id="rhythmLegend"></small>
+    <small id="rhythmHint"></small>
   </details>
   <div class="bot">
     <button class="btr" id="introPlay" hidden>▶ 播放《后来》</button>
@@ -700,91 +625,126 @@ input[type=checkbox]{accent-color:#c497d5}
 <!-- ===== 自编谱 Overlay ===== -->
 <div class="ct-ovl" id="ctOvl">
   <div class="ct-top">
-    <span class="ct-ttl" id="ctTopTitle">✏️ 自编曲谱</span>
-    <div class="ct-tbtns">
-      <button class="ct-btn-sv" id="ctSave" style="display:none">💾 保存</button>
-      <button class="ct-back-btn" id="ctBack" style="display:none">← 返回列表</button>
-      <button class="ct-btn-ex" id="ctClose">✕ 关闭</button>
-    </div>
+    <span class="ct-ttl" id="ctTopTitle">自编曲谱</span>
+    <button id="ctBack" style="display:none">‹ 曲谱库</button>
+    <input id="ctETitle" class="editor-only" aria-label="曲谱标题" placeholder="未命名曲谱" maxlength="100">
+    <span class="editor-only" role="status" id="ctAutoInd"></span>
+    <button id="ctBackup" hidden>导出当前草稿</button>
+    <button id="ctSave" style="display:none">保存</button>
+    <button class="editor-only" id="ctMore" aria-haspopup="dialog">更多</button>
+    <button id="ctClose" aria-label="关闭自编曲谱" title="关闭">×</button>
   </div>
 
   <!-- List View -->
   <div class="ct-lview" id="ctLView">
     <div class="ct-lsrch"><input type="text" id="ctLSearch" placeholder="搜索标题或艺人..." autocomplete="off"><button class="ct-lclr" id="ctLClr">✕</button></div>
     <div class="ct-llist" id="ctLList"></div>
-    <button class="ct-lnew-btn" id="ctLNew">✏️ ＋ 新建曲谱</button>
-    <label class="ct-limport"><input type="file" id="ctLImport" accept=".json">📥 导入 JSON 备份</label>
+    <button class="ct-lnew-btn" id="ctLNew">＋ 新建曲谱</button>
+    <label class="ct-limport"><input type="file" id="ctLImport" accept=".json">导入 JSON 备份</label>
   </div>
 
-  <!-- Editor View -->
   <div class="ct-eview" id="ctEView">
-    <div class="ct-playbar"><button id="ctAudition">▶ 试听草稿</button><output id="ctAudioStatus" role="status"></output></div>
-    <div class="ct-ebody">
-      <div class="ct-eside">
-        <details class="ct-fields"><summary>曲谱信息与伴奏设置</summary>
-        <div class="ct-fld"><label>标题</label><input type="text" id="ctETitle" placeholder="歌曲名" maxlength="100"></div>
-        <div class="ct-fld"><label>艺人</label><input type="text" id="ctEArtist" placeholder="原唱/艺人" maxlength="60"></div>
-        <div class="ct-fld"><label>原调</label><select id="ctEKey"><option value="">未指定</option><option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option><option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option></select></div>
-        <div class="ct-fld"><label>变调夹</label><select id="ctECapo"><option value="0">无 (0)</option><option value="1">1品</option><option value="2">2品</option><option value="3">3品</option><option value="4">4品</option><option value="5">5品</option><option value="6">6品</option><option value="7">7品</option><option value="8">8品</option><option value="9">9品</option><option value="10">10品</option><option value="11">11品</option><option value="12">12品</option></select></div>
-        <div class="ct-fld"><label>速度 BPM</label><input type="number" id="ctETempo" placeholder="如 120" min="20" max="300" step="1"></div>
-        <label>伴奏节奏 <select id="ctPattern"></select></label>
-        </details>
-        <div class="ct-sttl">插入到光标位置</div>
-
-        <label>和弦名 <input id="ctChordName" value="C" placeholder="例如 Bbmaj7、G/B" size="10"></label>
-        <button id="ctInsertChord">插入和弦</button>
-        <label>单音 <select id="ctPitch"></select></label>
-        <label>拍数 <select id="ctLength"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option></select></label>
-        <button id="ctInsertNote">插入单音或休止</button>
-
-        <small>和弦按一小节演奏，单音和休止按所选拍数演奏。音名按未夹变调夹的音高填写。</small>
-        <details class="ct-fields"><summary>常用和弦指法</summary><div class="ct-cgrid" id="ctCGrid"></div></details>
-      </div>
-      <div class="ct-emid">
-        <textarea id="ctEText" placeholder="在此输入 ChordPro 格式的吉他谱...
-格式说明：
-[Am]和弦名用方括号括起来
-{title: 歌曲名}  定义曲谱信息
-{start_of_verse}  开始主歌
-{start_of_chorus}  开始副歌
-
-示例：
-{title: 后来}
-{artist: 刘若英}
-{key: C}
-
-{start_of_verse: 主歌}
-[C]后来 我总算[G]学会了如何去[Am]爱
-[F]可惜你早已[G]远去消失在[C]人海
-{end_of_verse}
-
-💡 点击左侧和弦按钮快速插入
-💡 在预览区 hover 和弦名查看指法图"></textarea>
-        <div class="ct-hint">ChordPro 格式 · [和弦]歌词 · 实时预览 →</div>
-      </div>
-      <div class="ct-eprev" id="ctEPrev">
-        <div class="ct-pempty">在左侧输入内容<br>这里会实时显示预览效果 🎵</div>
-      </div>
+    <div class="arr-transport">
+      <button class="arr-play" id="ctAudition">▶ 播放</button>
+      <label class="arr-tempo"><input id="ctETempo" aria-label="速度 BPM" type="number" min="20" max="300" inputmode="numeric" value="90"> BPM</label>
+      <label>变调夹 <select id="ctECapo"><option value="0">无</option><option value="1">1品</option><option value="2">2品</option><option value="3">3品</option><option value="4">4品</option><option value="5">5品</option><option value="6">6品</option><option value="7">7品</option><option value="8">8品</option><option value="9">9品</option><option value="10">10品</option><option value="11">11品</option><option value="12">12品</option></select></label>
+      <label class="arr-style">节奏 <select id="ctPattern" aria-label="全曲节奏"></select></label>
+      <button id="arrWorkbench" aria-label="节奏工作台" aria-haspopup="dialog">工作台</button>
+      <output id="ctAudioStatus" role="status"></output>
+      <span id="arrTip" class="arr-tip" hidden>点和弦块可修改</span>
     </div>
-    <div class="ct-tbar">
-      <span class="ct-autoind" role="status" id="ctAutoInd">—</span>
-      <button id="ctBackup" hidden>导出当前草稿</button>
-      <div class="ct-sep"></div>
-      <div class="ct-tpg"><button id="ctTpDown">♭−</button><span class="ct-tpv" id="ctTpVal">0</span><button id="ctTpUp">♯+</button></div>
-      <div class="ct-sep"></div>
-      <button id="ctExportTxt">📄 导出文本</button>
-      <button id="ctExportImg">🖼️ 导出图片</button>
-      <button id="ctExportJson">📦 导出 JSON</button>
-      <div class="ct-sep"></div>
-      <button id="ctDelete" style="color:#e74c3c">🗑️ 删除</button>
+    <div class="arr-workspace">
+      <main class="arr-desk">
+        <div class="arr-tools">
+          <div class="arr-tabs" id="arrViews" aria-label="编曲视图">
+            <button data-view="blocks" aria-pressed="true">编曲</button>
+            <button data-view="lyrics" aria-pressed="false">歌词谱</button>
+            <button data-view="source" aria-pressed="false">文本</button>
+          </div>
+          <div class="arr-history">
+            <button id="arrUndo" title="撤销 (Ctrl+Z)" aria-label="撤销">↶</button>
+            <button id="arrRedo" title="重做 (Ctrl+Shift+Z)" aria-label="重做">↷</button>
+          </div>
+        </div>
+        <div id="arrScroll">
+          <div id="arrSheet"></div>
+          <div id="arrSource" hidden>
+            <label for="ctEText">ChordPro 文本</label>
+            <p>用 [C] 标记和弦，[G:2] 表示两拍，[@E4:1] 表示一拍单音。切回编曲即可点选编辑。</p>
+            <textarea id="ctEText" spellcheck="false" placeholder="在这里粘贴或编辑已有曲谱"></textarea>
+          </div>
+        </div>
+        <div id="arrSelection" hidden></div>
+      </main>
+      <aside class="arr-palette" aria-label="编曲工具">
+        <div id="arrTarget"></div>
+        <div class="arr-tabs" id="arrInstruments">
+          <button data-tool="pads" aria-pressed="true">常用和弦</button>
+          <button data-tool="library" aria-pressed="false">和弦库</button>
+          <button data-tool="notes" aria-pressed="false">单音与休止</button>
+        </div>
+        <div class="arr-palette-body">
+          <div id="arrPads"></div>
+          <div id="arrLibrary" hidden>
+            <div class="arr-custom">
+              <label>根音<select id="arrRoot"></select></label>
+              <label>类型<select id="arrQuality"></select></label>
+              <label>低音<select id="arrBass"></select></label>
+            </div>
+            <div class="arr-chord-choice">
+              <canvas id="arrDiagram" width="90" height="110"></canvas>
+              <div>
+                <label for="ctChordName">和弦名</label>
+                <input id="ctChordName" value="C" placeholder="如 Bbmaj7、G/B" autocomplete="off">
+                <button id="ctInsertChord">添加和弦</button>
+              </div>
+            </div>
+          </div>
+          <div id="arrNotes" hidden>
+            <div class="arr-note-options">
+              <label>音区 <select id="arrOctave" aria-label="音区"></select></label>
+              <label>时值 <select id="ctLength" aria-label="单音或休止时值"></select></label>
+              <button id="arrRest">休止</button>
+            </div>
+            <div id="arrKeys" aria-label="点音名添加单音"></div>
+            <small>音名按未夹变调夹时的音高显示。</small>
+          </div>
+          <label class="arr-monitor"><input type="checkbox" id="arrMonitor" checked> 点选时听音</label>
+        </div>
+      </aside>
     </div>
   </div>
+
+  <dialog id="arrOptions">
+    <form method="dialog">
+      <div class="arr-dialog-title"><h2>曲谱设置</h2><button aria-label="关闭设置">×</button></div>
+      <div class="arr-fields">
+        <label>艺人<input id="ctEArtist" placeholder="原唱或作者" maxlength="60"></label>
+        <label>原调<select id="ctEKey"><option value="">未指定</option><option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option><option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option></select></label>
+      </div>
+      <div class="arr-transpose">
+        <span>整体移调</span><button type="button" id="ctTpDown" aria-label="降半音">−</button>
+        <output id="ctTpVal">0</output><button type="button" id="ctTpUp" aria-label="升半音">＋</button><span>半音</span>
+      </div>
+      <h3>导出曲谱</h3>
+      <div class="arr-exports">
+        <button type="button" id="ctExportImg">图片</button>
+        <button type="button" id="ctExportTxt">文本</button>
+        <button type="button" id="ctExportJson">JSON 备份</button>
+      </div>
+      <button type="button" id="ctDelete">删除曲谱</button>
+    </form>
+  </dialog>
+  <dialog id="arrPaste">
+    <form method="dialog">
+      <div class="arr-dialog-title"><h2>添加歌词或和弦</h2><button aria-label="关闭歌词窗口">×</button></div>
+      <p>粘贴歌词后，点字配和弦。也可以直接粘贴用空格分开的和弦，例如 C G Am F。</p>
+      <textarea id="arrWords" aria-label="歌词或和弦" placeholder="输入或粘贴到这里"></textarea>
+      <button id="arrAddWords" value="add">加入当前段落</button>
+    </form>
+  </dialog>
 </div>
 
-<!-- Chord tooltip -->
-<div class="ct-chtip" id="ctChTip"><div class="ct-chname" id="ctChName"></div><canvas id="ctChCanvas" width="90" height="110"></canvas></div>
-
-<!-- Delete confirm -->
 <div class="ct-delovl" id="ctDelOvl">
   <div class="ct-deldlg">
     <h3>确认删除</h3>
@@ -796,9 +756,60 @@ input[type=checkbox]{accent-color:#c497d5}
   </div>
 </div>
 
-<script src="guitar-parts.js"></script>
+<dialog id="rhythmWorkbench" aria-labelledby="rwTitle">
+  <header>
+    <h2 id="rwTitle">节奏工作台</h2>
+    <button id="rwClose" aria-label="关闭节奏工作台">×</button>
+  </header>
+  <div class="rw-body">
+    <div class="rw-fields">
+      <label>起始节奏<select id="rwTemplate"></select></label>
+      <label>拍号<select id="rwMeter">
+        <option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>12/8</option>
+      </select></label>
+      <label>每拍分格<select id="rwDivision"></select></label>
+    </div>
+    <div class="rw-tools">
+      <strong>一小节</strong>
+      <button id="rwUndo" aria-label="撤销上一步" title="撤销">↶</button>
+      <button id="rwRedo" aria-label="重做上一步" title="重做">↷</button>
+      <button id="rwRepeat">重复前半</button>
+      <button id="rwClear">清空</button>
+    </div>
+    <div id="rwGrid" role="group" aria-label="一小节的拍格"></div>
+    <p id="rwHelp">先选动作，再点拍格。再点同一格可清空。</p>
+    <div class="rw-modes" role="group" aria-label="右手动作">
+      <button data-palette="strum">扫弦</button>
+      <button data-palette="pick">指弹</button>
+      <button data-palette="pinch">同拨</button>
+    </div>
+    <div id="rwPalette" role="group" aria-label="选择要填入的动作"></div>
+    <div class="rw-preview">
+      <label>试听和弦<input id="rwChords" autocomplete="off" value="C G Am F" placeholder="C G Am F"></label>
+      <label>速度 BPM<input id="rwTempo" type="number" inputmode="numeric" min="20" max="300" value="90"></label>
+      <button id="rwPlay" aria-pressed="false">▶ 循环试听</button>
+    </div>
+    <p id="rwInfo"></p>
+  </div>
+  <footer>
+    <div class="rw-save">
+      <label>节奏名称<input id="rwName" maxlength="24" placeholder="给节奏起个名字" autocomplete="off"></label>
+      <button id="rwDelete" hidden>移除</button>
+      <button id="rwSave">保存节奏</button>
+    </div>
+    <p id="rwStatus" role="status"></p>
+    <div id="rwConfirm" hidden>
+      <span></span><button id="rwCancel">取消</button><button id="rwOk">确认</button>
+    </div>
+  </footer>
+</dialog>
+
+<script src="guitar-rhythms.js?v=20261213"></script>
+<script src="guitar-parts.js?v=20261213"></script>
+<script src="guitar-arranger.js?v=20261213"></script>
+<script src="guitar-workbench.js?v=20261213"></script>
 <script src="angel-score.js"></script>
-<script src="hourai-score.js"></script>
+<script src="hourai-score.js?v=20261213"></script>
 <script>
 (function(){
 'use strict';
@@ -1039,9 +1050,10 @@ function scoreBeatX(events,box,beat){
 }
 function playAngel(fromBeat){
   stopRoll();stopMetro();
+  var pattern=GuitarRhythms.byId(songPattern.value),capo=getMeta('tianshi').capo;
   var bars=angelChords.map(function(c,i){
-    if(i<8)return {notes:angelIntro(i,getMeta('tianshi').capo)};
-    return {notes:GuitarParts.patternNotes(rhythms[Number(songPattern.value)],GuitarParts.chord(c.name,CHORD_DEFS).strings,getMeta('tianshi').capo,mBpmV_)};
+    if(i<8)return {notes:angelIntro(i,capo)};
+    return {notes:GuitarParts.patternNotes(pattern,GuitarParts.chord(c.name,CHORD_DEFS).strings,capo,mBpmV_)};
   });
   playTab({angel:true,tempo:mBpmV_,fromBeat:fromBeat||0,bars:bars});
 }
@@ -1124,7 +1136,7 @@ function openViewer(song){
   currentSongId = song.id;
   scoreOptions.hidden=introPlay.hidden=!['hourai','tianshi'].includes(song.id);
   document.getElementById('songPatternLabel').hidden=song.id!=='tianshi';
-  if(song.id==='tianshi') songPattern.value=getMeta(song.id).patternIndex ?? 2;
+  refreshRhythms(song.id==='tianshi' ? songRhythm() : GuitarRhythms.byId(rhythmSelect.value));
   scorePosition=0; document.getElementById('scorePosition').value='';
   if(!introPlay.hidden){
     introPlay.textContent='▶ 播放伴奏';
@@ -1151,7 +1163,7 @@ vClose.addEventListener('click', closeViewer);
 
 // keyboard
 document.addEventListener('keydown', function(e){
-  if(!vwr.classList.contains('on')) return;
+  if(!vwr.classList.contains('on') || workbench.isOpen()) return;
   if(e.key === 'Escape'){
     if(rhythmPanel.open || !readerSettings.hidden){
       var trigger=rhythmPanel.open?rhythmToggle:readerToggle;
@@ -1863,11 +1875,27 @@ function loadBank(ctx,instrument,roots){
   return banks[instrument];
 }
 
+function setGuitarSample(source,bank,pitch){
+  var index=0;
+  sampleRoots.forEach(function(root,i){
+    if(Math.abs(root[0]-pitch)<Math.abs(sampleRoots[index][0]-pitch))index=i;
+  });
+  source.buffer=bank[index];
+  source.playbackRate.value=Math.pow(2,(pitch-sampleRoots[index][0])/12);
+  return guitarLeadIn[index];
+}
 var releaseScale=1.44;
-var scheduleTimer=null;
+var scheduleTimer=null, activeLoop=null;
 async function playTab(data) {
   stopPlayback();
-  if(data.draft){draftActive=true;ctAudition.textContent="■ 停止试听";}
+  if(data.loop){
+    activeLoop=data.loop;
+    activeLoop.onStart();
+  }
+  if(data.draft){
+    draftActive=true; ctAudition.textContent='■ 停止';
+    ctAudioStatus.textContent='加载中…';
+  }
   if(data.rhythm){rhythmActive=true;rhythmPlay.textContent='■ 停止示例';rhythmStatus.textContent='加载中…';}
   if(data.intro || data.angel){
     introActive=true; introPlay.textContent='■ 停止播放';
@@ -1882,9 +1910,14 @@ async function playTab(data) {
   try {
     await ctx.resume();
     if(data.intro) [samples,piano]=await Promise.all([loadBank(ctx,'guitar',sampleRoots),loadBank(ctx,'piano',pianoRoots)]);
-    else if(data.angel || data.draft || data.rhythm || document.getElementById('tscTone').value==='sample') samples=await loadBank(ctx,'guitar',sampleRoots);
+    else if(data.angel || data.draft || data.rhythm || data.loop || document.getElementById('tscTone').value==='sample') samples=await loadBank(ctx,'guitar',sampleRoots);
   } catch(error){
-    if(ctx === _pbCtx){ stopPlayback(); alert('音频加载失败，可重试或选择原合成音色。'); }
+    if(ctx === _pbCtx){
+      stopPlayback();
+      if(data.draft)ctAudioStatus.textContent='吉他采样加载失败，请重新播放';
+      else if(data.loop)data.loop.onError('吉他采样加载失败，请重试。');
+      else alert('音频加载失败，可重试或选择原合成音色。');
+    }
     return;
   }
   if(ctx !== _pbCtx) return;
@@ -1896,34 +1929,35 @@ async function playTab(data) {
   var now = ctx.currentTime + 0.1-offset*spb;
 
   var bars = data.bars || [];
-  if (!bars.length) { stopPlayback(); return; }
+  if (!bars.length && !data.loop) { stopPlayback(); return; }
 
   var meter=data.meter||4;
-  var events = [];
-  bars.forEach(function(bar,i){
-    bar.notes.forEach(function(note){ events.push({note:note, beat:i*meter+note.beat}); });
-  });
-  events.sort(function(a,b){ return a.beat-b.beat; });
-  var nextBeat = {};
   var queue=[];
-  events.reverse().forEach(function(event){
-    if(event.beat<offset)return;
-    var n = event.note;
-    var nextStringGap = (nextBeat[n.string] ?? Infinity) - event.beat;
-    var length = Math.min(n.duration, nextStringGap);
-    nextBeat[n.string] = event.beat;
-    if(length <= 0) return;
-    queue.push({beat:event.beat,startVoice:function(){
+  function queueGuitar(sourceBars, startBar){
+    var events = [];
+    sourceBars.forEach(function(bar,i){
+      bar.notes.forEach(function(note){ events.push({note:note, beat:(startBar+i)*meter+note.beat}); });
+    });
+    events.sort(function(a,b){return b.beat-a.beat;});
+    var nextBeat = {};
+    events.forEach(function(event){
+      if(event.beat<offset)return;
+      var note=event.note;
+      var gap=(nextBeat[note.string] ?? Infinity)-event.beat;
+      nextBeat[note.string]=event.beat;
+      if(gap>0 && note.duration>0){
+        queue.push({beat:event.beat,startVoice:function(){startGuitar(event, gap);}});
+      }
+    });
+  }
+  function startGuitar(event, nextStringGap){
+    var n=event.note, length=Math.min(n.duration, nextStringGap);
     var start = now + event.beat*spb, duration = Math.max(0.01,length*spb);
     var src = ctx.createBufferSource();
     var pitch = n.pitch + (data.demo ? window._tscCapo : 0);
+    var leadIn=0;
     if(samples){
-      var index = 0;
-      sampleRoots.forEach(function(root,i){
-        if(Math.abs(root[0]-pitch) < Math.abs(sampleRoots[index][0]-pitch)) index=i;
-      });
-      src.buffer = samples[index];
-      src.playbackRate.value = Math.pow(2,(pitch-sampleRoots[index][0])/12);
+      leadIn=setGuitarSample(src,samples,pitch);
     } else {
       src.buffer = createKSBuffer(ctx,440*Math.pow(2,(pitch-69)/12),duration,n.velocity);
     }
@@ -1948,11 +1982,19 @@ async function playTab(data) {
     gain.gain.setValueAtTime(volume, fadeStart);
     gain.gain.exponentialRampToValueAtTime(volume*0.012, end-silentRamp);
     gain.gain.linearRampToValueAtTime(0, end);
-    src.connect(gain); gain.connect(graph.dry); gain.connect(graph.reverb);
-    src.start(start,samples ? guitarLeadIn[index] : 0); src.stop(end);
-    src.onended=function(){src.disconnect();gain.disconnect();};
-    }});
-  });
+    if(n.muted){
+      // A palm chop keeps the pick transient but damps the pitched tail.
+      var damp=ctx.createBiquadFilter();
+      damp.type='lowpass';
+      damp.frequency.setValueAtTime(1800,start);
+      damp.frequency.exponentialRampToValueAtTime(340,start+.035);
+      src.connect(damp); damp.connect(gain);
+    }else src.connect(gain);
+    gain.connect(graph.dry); gain.connect(graph.reverb);
+    src.start(start,leadIn); src.stop(end);
+    src.onended=function(){src.disconnect();if(damp)damp.disconnect();gain.disconnect();};
+  }
+  queueGuitar(bars,0);
 
   if(data.intro){
     pianoBus=ctx.createGain(); pianoBus.gain.value=vocalTrack.checked?0.32:0;
@@ -1988,9 +2030,24 @@ async function playTab(data) {
   }
 
   queue.sort(function(a,b){return a.beat-b.beat;});
-  var cursor=0;
+  var cursor=0, loopBar=0;
   now=ctx.currentTime+.10-offset*spb;
   function schedule(){
+    if(data.loop){
+      // Schedule the next bar against the audio clock, without restarting
+      // the samples, reverb or timer when a cell is edited.
+      var through=(ctx.currentTime+.15-now)/spb;
+      loopBar=Math.max(loopBar,Math.floor(through/meter));
+      if(loopBar*meter<=through){
+        queueGuitar([data.loop.bar(loopBar)],loopBar);
+        loopBar++;
+        for(var voice of queue){
+          if(now+voice.beat*spb>=ctx.currentTime-.035)voice.startVoice();
+        }
+        queue.length=0;
+      }
+      return;
+    }
     var until=(ctx.currentTime+1.5-now)/spb;
     while(cursor<queue.length && queue[cursor].beat<=until){
       var voice=queue[cursor++];
@@ -2005,6 +2062,7 @@ async function playTab(data) {
   var totalBars = bars.length;
   var totalBeats = data.totalBeats ?? totalBars * meter;
   var endTime = now + totalBeats * spb;
+  var activeChange;
 
   function updateHighlight() {
     if (!_pbPlaying) return;
@@ -2012,12 +2070,22 @@ async function playTab(data) {
     if (elapsed < 0) { _pbTimer = requestAnimationFrame(updateHighlight); return; }
     var beat = elapsed / spb;
     var barIdx = Math.floor(beat / meter);
+    if(data.loop){
+      data.loop.onBeat(barIdx,beat%meter);
+      _pbTimer=requestAnimationFrame(updateHighlight);
+      return;
+    }
+    if(data.draft && beat>=offset) data.onBeat(beat);
     if(data.rhythm && barIdx<totalBars){
-      var slot=Math.min(data.slots-1,Math.floor((beat%meter)*data.slots/meter));
-      if(lastRhythmCell!==barIdx*data.slots+slot){
-        lastRhythmCell=barIdx*data.slots+slot;
+      var slot=data.steps.findLastIndex(function(step){return step.beat<=beat%meter;});
+      if(lastRhythmCell!==barIdx*data.steps.length+slot){
+        lastRhythmCell=barIdx*data.steps.length+slot;
         Array.from(rhythmGrid.children).forEach(function(cell,i){cell.classList.toggle('current',i===slot);});
-        rhythmStatus.textContent=data.names[barIdx]+' · 第 '+(barIdx+1)+' 小节';
+      }
+      var change=bars[barIdx].changes.findLast(function(c){return c.beat<=beat%meter;});
+      if(change!==activeChange){
+        activeChange=change;
+        rhythmStatus.textContent=change.name+' · 第 '+(barIdx+1)+' 小节';
       }
     }
     if(data.angel && beat>=offset && barIdx<angelChords.length){
@@ -2054,7 +2122,8 @@ async function playTab(data) {
       }
     }
 
-    if (ctx.currentTime < endTime + (data.intro ? 0.32 * releaseScale + graph.reverb.buffer.duration : 2)) {
+    var tail=data.draft?0.55:(data.intro?0.32*releaseScale+graph.reverb.buffer.duration:2);
+    if (ctx.currentTime < endTime + tail) {
       _pbTimer = requestAnimationFrame(updateHighlight);
     } else {
       stopPlayback();
@@ -2067,7 +2136,11 @@ async function playTab(data) {
 }
 
 function stopPlayback() {
-  if(draftActive){draftActive=false;ctAudition.textContent="▶ 试听草稿";}
+  if(activeLoop){activeLoop.onStop();activeLoop=null;}
+  if(draftActive){
+    draftActive=false; ctAudition.textContent='▶ 播放';
+    ctAudioStatus.textContent=''; arranger.mark(-1);
+  }
   clearInterval(scheduleTimer);scheduleTimer=null;
   if(rhythmActive){
     rhythmActive=false;lastRhythmCell=-1;rhythmPlay.textContent='▶ 试听示例';rhythmStatus.textContent='';
@@ -2120,62 +2193,57 @@ var CHORD_DEFS = {
   'Emaj7':{name:'Emaj7',strings:[0,2,1,1,0,0],baseFret:1},'Fmaj7':{name:'Fmaj7',strings:[-1,-1,3,2,1,0],baseFret:1},
   'Gmaj7':{name:'Gmaj7',strings:[3,2,0,0,0,2],baseFret:1},'Amaj7':{name:'Amaj7',strings:[-1,0,2,1,2,0],baseFret:1}
 };
-var CHORD_LIST = Object.keys(CHORD_DEFS);
 
-// Each symbol is one grid subdivision. A dot keeps the hand moving without striking.
-var rhythms=[
-  ['4/4 · 四拍下扫','1 & 2 & 3 & 4 &','↓·↓·↓·↓·',4],
-  ['4/4 · 八分交替','1 & 2 & 3 & 4 &','↓↑↓↑↓↑↓↑',4],
-  ['4/4 · 民谣切分','1 & 2 & 3 & 4 &','↓·↓↑·↑↓↑',4],
-  ['4/4 · 低音和弦交替','1 & 2 & 3 & 4 &','低·↓↑低·↓↑',4],
-  ['3/4 · 圆舞曲','1 & 2 & 3 &','低·↓·↓·',3],
-  ['6/8 · 两大拍','1 2 3 4 5 6','↓·↑↓·↑',2],
-  ['2/4 · 进行曲','1 & 2 &','低↓交↓',2],
-  ['4/4 · 十六分切分','1 e & a 2 e & a 3 e & a 4 e & a','↓··↑↓·↓↑·↑↓·↓↑↓↑',4],
-  ['4/4 · 反拍止音','1 & 2 & 3 & 4 &','·↑×↑·↑×↑',4],
-  ['4/4 · 摇摆八分','1 & 2 & 3 & 4 &','低↑↓↑交↑↓↑',4,'swing'],
-  ['4/4 · 指弹分解','1 & 2 & 3 & 4 &','低3212321',4],
-  ['4/4 · 指弹交替低音','1 & 2 & 3 & 4 &','低2交1低3交2',4],
-  ['3/4 · 指弹圆舞曲','1 & 2 & 3 &','低32123',3],
-  ['6/8 · 指弹分解','1 2 3 4 5 6','低32123',2],
-  ['4/4 · 同拨与交替低音','1 & 2 & 3 & 4 &','合2交1低2交1',4],
-  ['4/4 · 慢速十六分指弹','1 e & a 2 e & a 3 e & a 4 e & a','低3212321交3212321',4],
-  ['12/8 · 四组三连音','1 & a 2 & a 3 & a 4 & a','低32交32低32交32',4],
-  ['4/4 · 下－下下上下上下下下上','1 e & a 2 e & a 3 e & a 4 e & a','↓···↓·↓↑↓↑↓·↓·↓↑',4],
-  ['4/4 · 下－下下上','1 & 2 & 3 & 4 &','↓···↓·↓↑',4],
-  ['4/4 · 下--下-下下上','1 & 2 & 3 & 4 &','↓··↓·↓↓↑',4]
-];
+
 var rhythmSelect=document.getElementById('rhythmSelect'), rhythmGrid=document.getElementById('rhythmGrid');
 var rhythmPlay=document.getElementById('rhythmPlay'), rhythmStatus=document.getElementById('rhythmStatus');
+var songPattern=document.getElementById('songPattern'),useRhythm=document.getElementById('useRhythm');
 var rhythmActive=false, lastRhythmCell=-1;
-rhythms.forEach(function(r,i){rhythmSelect.add(new Option(r[0],i));});
-var songPattern=document.getElementById('songPattern');
-rhythms.forEach(function(pattern,index){
-  if(pattern[3]===4 && pattern[0].startsWith('4/4')) songPattern.add(new Option(pattern[0],index));
-});
-songPattern.onchange=function(){
-  setMeta('tianshi',{patternIndex:Number(songPattern.value)});
-  if(introActive && currentSongId==='tianshi') playAngel(scorePosition);
-};
+function songRhythm(){
+  var pattern=GuitarRhythms.byId(getMeta('tianshi').patternIndex ?? 2);
+  return pattern.signature==='4/4'?pattern:GuitarRhythms.byId(2);
+}
+function refreshRhythms(preview){
+  GuitarRhythms.fill(songPattern,songRhythm(),{signature:'4/4'});
+  GuitarRhythms.fill(rhythmSelect,preview);
+  drawRhythm();
+}
+function setSongRhythm(pattern){
+  if(currentSongId!=='tianshi' || pattern.signature!=='4/4')return;
+  setMeta('tianshi',{patternIndex:pattern.id});
+  refreshRhythms(pattern);
+  if(introActive)playAngel(scorePosition);
+  else if(rhythmActive)previewRhythm();
+}
+songPattern.onchange=function(){setSongRhythm(GuitarRhythms.byId(songPattern.value));};
+useRhythm.onclick=function(){setSongRhythm(GuitarRhythms.byId(rhythmSelect.value));};
 function drawRhythm(){
-  var r=rhythms[rhythmSelect.selectedIndex];
+  var pattern=GuitarRhythms.byId(rhythmSelect.value);
+  var incompatible=currentSongId==='tianshi' && pattern.signature!=='4/4';
+  useRhythm.hidden=currentSongId!=='tianshi' || incompatible || rhythmSelect.value===songPattern.value;
   rhythmGrid.replaceChildren();
-  r[1].split(' ').forEach(function(count,i){
+  rhythmGrid.style.setProperty('--slots',pattern.steps.length);
+  var columns=pattern.steps.length<=9?pattern.steps.length:pattern.meter===3?pattern.divisions:pattern.steps.length/2;
+  rhythmGrid.style.setProperty('--short-row',columns);
+  pattern.steps.forEach(function(step,i){
     var cell=document.createElement('span');
-    cell.append(count,document.createElement('br'),r[2][i]); rhythmGrid.append(cell);
+    if(i%pattern.divisions===0)cell.className='strong';
+    cell.append(step.count,document.createElement('br'),step.symbol);
+    rhythmGrid.append(cell);
   });
+  document.getElementById('rhythmLegend').textContent=GuitarRhythms.describe(pattern);
+  document.getElementById('rhythmHint').textContent=[pattern.hint,incompatible?'这首歌是 4/4 拍，其他拍号可单独试听。':''].filter(Boolean).join(' ');
+  rhythmStatus.textContent='';
 }
 function previewRhythm(){
-  var names=document.getElementById('rhythmChords').value.trim().split(/[ ,，|]+/);
-  var missing=names.find(function(name){return !GuitarParts.chord(name,CHORD_DEFS);});
-  if(!names[0] || missing){rhythmStatus.textContent=missing?'暂不支持和弦 '+missing:'请输入和弦，例如 C G Am F';return;}
-  var r=rhythms[rhythmSelect.selectedIndex], meter=r[3], capo=getMeta(currentSongId).capo;
-  var bars=names.map(function(name){
-    return {notes:GuitarParts.patternNotes(r,GuitarParts.chord(name,CHORD_DEFS).strings,capo,mBpmV_)};
-  });
-  playTab({rhythm:true,tempo:mBpmV_,meter:meter,bars:bars,names:names,slots:r[2].length});
+  var pattern=GuitarRhythms.byId(rhythmSelect.value), capo=getMeta(currentSongId).capo;
+  try{
+    var bars=GuitarArranger.chordBars(document.getElementById('rhythmChords').value,pattern,resolveChord,capo,mBpmV_);
+  }catch(error){rhythmStatus.textContent=error.message;return;}
+  stopMetro();
+  playTab({rhythm:true,tempo:mBpmV_,meter:pattern.meter,bars:bars,steps:pattern.steps});
 }
-drawRhythm();
+refreshRhythms(GuitarRhythms.byId(0));
 rhythmSelect.onchange=function(){var playing=rhythmActive;if(playing)stopPlayback();drawRhythm();if(playing)previewRhythm();};
 rhythmPlay.onclick=function(){if(rhythmActive)stopPlayback();else previewRhythm();};
 document.getElementById('rhythmChords').onchange=function(){if(rhythmActive){stopPlayback();previewRhythm();}};
@@ -2190,8 +2258,8 @@ function drawChordDiagram(canvas, chordDef){
     canvas.setAttribute('data-init', '1');
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  var W = 90, H = 110, left = 18, top = 28, right = 12, bottom = 20;
-  var ss = (W - left - right) / 5, fs = (H - top - bottom) / 4, nf = 5;
+  var W = 90, H = 110, left = chordDef.baseFret > 1 ? 22 : 11, top = 24, right = 11, bottom = 10;
+  var nf = 5, ss = (W - left - right) / 5, fs = (H - top - bottom) / nf;
   ctx.clearRect(0, 0, W*2, H*2);
 
   for(var s = 0; s < 6; s++){
@@ -2208,7 +2276,7 @@ function drawChordDiagram(canvas, chordDef){
   }
   if(chordDef.baseFret > 1){
     ctx.fillStyle = '#a8d8ea'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'right';
-    ctx.fillText(chordDef.baseFret + 'fr', left - 3, top + fs * 0.5 + 3);
+    ctx.fillText(chordDef.baseFret + '品', left - 3, top + fs * 0.5 + 3);
   }
   var def = chordDef.strings;
   for(var s = 0; s < 6; s++){
@@ -2223,99 +2291,9 @@ function drawChordDiagram(canvas, chordDef){
       ctx.strokeStyle = 'rgba(244,143,177,0.4)'; ctx.lineWidth = 0.8; ctx.stroke();
     }
   }
-  ctx.fillStyle = '#f48fb1'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
-  ctx.fillText(chordDef.name, W/2, H - 4);
-}
-
-function parseChordPro(text){
-  if(!text || !text.trim()) return { meta:{}, sections:[] };
-  var meta = {}, sections = [], lines = text.split(/\r?\n/), cur = null;
-  function startSec(type, label){
-    if(cur && cur.lines.length > 0) sections.push(cur);
-    cur = { type: type, label: label || type, lines: [] };
-  }
-  for(var i = 0; i < lines.length; i++){
-    var line = lines[i], trimmed = line.trim();
-    if(!trimmed){ if(cur) cur.lines.push({type:'blank'}); continue; }
-    var mm = trimmed.match(/^\{([a-z_]+)(?::\s*(.*))?\}$/i);
-    if(mm){
-      var key = mm[1].toLowerCase(), val = (mm[2] || '').trim();
-      if(key === 'start_of_verse' || key === 'sov'){ startSec('verse', val || '主歌'); continue; }
-      if(key === 'start_of_chorus' || key === 'soc'){ startSec('chorus', val || '副歌'); continue; }
-      if(key === 'start_of_bridge' || key === 'sob'){ startSec('bridge', val || '桥段'); continue; }
-      if(key === 'end_of_verse' || key === 'eov' || key === 'end_of_chorus' || key === 'eoc' || key === 'end_of_bridge' || key === 'eob'){
-        if(cur && cur.lines.length > 0) sections.push(cur); cur = null; continue;
-      }
-      if(key === 'comment' || key === 'c'){ if(cur) cur.lines.push({type:'comment', text: val}); continue; }
-      meta[key] = val; continue;
-    }
-    if(!cur) cur = { type: 'verse', label: '', lines: [] };
-    var raw = line.split(/(\[[^\]]+\])/), tokens = [];
-    for(var ti = 0; ti < raw.length; ti++){ if(raw[ti] !== '') tokens.push(raw[ti]); }
-    if(!tokens.length) continue;
-    var segs = [];
-    for(var ti = 0; ti < tokens.length; ti++){
-      var tok = tokens[ti];
-      if(/^\[.+\]$/.test(tok)){
-        var cn = tok.slice(1, -1).trim(), nt = '';
-        if(ti + 1 < tokens.length && !/^\[.+\]$/.test(tokens[ti + 1])){ nt = tokens[ti + 1]; ti++; }
-        segs.push({ chord: cn, text: nt });
-      } else { segs.push({ chord: null, text: tok }); }
-    }
-    cur.lines.push({type:'chordline', segments: segs});
-  }
-  if(cur && cur.lines.length > 0) sections.push(cur);
-  return { meta: meta, sections: sections };
 }
 
 function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-
-function renderCtPreview(parsed, container){
-  container.innerHTML = '';
-  var meta = parsed.meta || {}, sections = parsed.sections || [];
-  if(meta.title || meta.artist || meta.key || meta.capo || meta.tempo){
-    var h = '';
-    if(meta.title) h += '<div class="ct-pmt">' + escHtml(meta.title) + '</div>';
-    if(meta.artist) h += '<div class="ct-pms">' + escHtml(meta.artist) + '</div>';
-    var tags = [];
-    if(meta.key) tags.push('原调: ' + escHtml(meta.key));
-    if(meta.capo && meta.capo !== '0') tags.push('Capo: ' + escHtml(meta.capo));
-    if(meta.tempo) tags.push('BPM: ' + escHtml(meta.tempo));
-    if(tags.length) h += '<div class="ct-pmi">' + tags.map(function(t){ return '<span>' + t + '</span>'; }).join('') + '</div>';
-    var md = document.createElement('div'); md.className = 'ct-pmeta'; md.innerHTML = h;
-    container.appendChild(md);
-  }
-  if(!sections.length){ container.innerHTML += '<div class="ct-pempty">等待输入内容...</div>'; return; }
-  sections.forEach(function(sec){
-    if(sec.label){
-      var ld = document.createElement('div'); ld.className = 'ct-secl'; ld.textContent = sec.label;
-      container.appendChild(ld);
-    }
-    sec.lines.forEach(function(line){
-      if(line.type === 'blank'){ var br = document.createElement('div'); br.style.height = '8px'; container.appendChild(br); return; }
-      if(line.type === 'comment'){
-        var cm = document.createElement('div');
-        cm.style.cssText = 'text-align:center;color:#5a4a70;font-size:11px;letter-spacing:1px;padding:3px 0';
-        cm.textContent = line.text; container.appendChild(cm); return;
-      }
-      if(line.type === 'chordline'){
-        var ld = document.createElement('div'); ld.className = 'ct-tline';
-        line.segments.forEach(function(seg){
-          var col = document.createElement('span'); col.className = 'ct-tcol';
-          var ch = document.createElement('span'); ch.className = 'ct-tch';
-          ch.textContent = seg.chord || '';
-          if(seg.chord){ ch.title = seg.chord;
-            ch.addEventListener('mouseenter', function(e){ showCtChordTip(e, seg.chord); });
-            ch.addEventListener('mouseleave', hideCtChordTip);
-          }
-          var ly = document.createElement('span'); ly.className = 'ct-tly'; ly.textContent = seg.text;
-          col.appendChild(ch); col.appendChild(ly); ld.appendChild(col);
-        });
-        container.appendChild(ld);
-      }
-    });
-  });
-}
 
 var NOTES_SHARP = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 var NOTES_FLAT = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
@@ -2378,40 +2356,39 @@ var ctOvl = document.getElementById('ctOvl'), ctLView = document.getElementById(
     ctEText = document.getElementById('ctEText'), ctETitle = document.getElementById('ctETitle'),
     ctEArtist = document.getElementById('ctEArtist'), ctEKey = document.getElementById('ctEKey'),
     ctECapo = document.getElementById('ctECapo'), ctETempo = document.getElementById('ctETempo'),
-    ctEPrev = document.getElementById('ctEPrev'), ctSave = document.getElementById('ctSave'),
-    ctBack = document.getElementById('ctBack'), ctTopTitle = document.getElementById('ctTopTitle'),
+    ctSave = document.getElementById('ctSave'),
+    ctBack = document.getElementById('ctBack'),
     ctAutoInd = document.getElementById('ctAutoInd'), ctTpVal = document.getElementById('ctTpVal'),
-    ctChTip = document.getElementById('ctChTip'), ctChName = document.getElementById('ctChName'),
-    ctChCanvas = document.getElementById('ctChCanvas'), ctDelOvl = document.getElementById('ctDelOvl'),
+    ctDelOvl = document.getElementById('ctDelOvl'),
     ctDelMsg = document.getElementById('ctDelMsg');
 
 var ctEditingId = null, ctAutoTimer = null, ctTpOffset = 0, ctOrigContent = '', ctFilter = '',
     ctPendingDel = null;
 
-function ctUpdatePreview(){
-  renderCtPreview(parseChordPro(ctEText.value), ctEPrev);
-}
 function ctUpdateAutoInd(msg){ ctAutoInd.textContent = msg || ''; }
 
 function ctDoSave(showFb){
   var tab = {
     id: ctEditingId, title: ctETitle.value.trim() || '未命名曲谱',
     artist: ctEArtist.value.trim(), key: ctEKey.value, capo: ctECapo.value,
-    pattern:ctPattern.selectedIndex, tempo: ctETempo.value, content: ctEText.value
+    pattern:GuitarRhythms.byId(ctPattern.value).id, tempo: ctETempo.value, content: ctEText.value
   };
   clearTimeout(ctAutoTimer);
   var sid = ctSaveTab(tab);
   document.getElementById('ctBackup').hidden = !!sid;
   if(!sid){
-    ctSave.textContent = '重试保存'; ctSave.classList.remove('sv-ok');
+    ctSave.textContent='重试保存';
     ctUpdateAutoInd('未保存 · 浏览器存储不可用，可导出草稿');
     return false;
   }
   ctUpdateAutoInd('已保存到本机');
+  ctSave.textContent='保存';
   ctEditingId = sid;
+  document.getElementById('ctDelete').disabled=false;
+  ctAutoTimer=null;
   if(showFb !== false){
-    ctSave.textContent = '✓ 已保存'; ctSave.classList.add('sv-ok'); ctUpdateAutoInd('已保存到本机');
-    setTimeout(function(){ ctSave.textContent = '💾 保存'; ctSave.classList.remove('sv-ok'); }, 1500);
+    ctSave.textContent='✓ 已保存';
+    setTimeout(function(){ if(ctSave.textContent==='✓ 已保存')ctSave.textContent='保存'; }, 1500);
   }
   return true;
 }
@@ -2443,42 +2420,45 @@ function ctRenderList(filter){
 function ctShowList(){
   ctLView.style.display = ''; ctEView.classList.remove('on');
   ctSave.style.display = 'none'; ctBack.style.display = 'none';
-  ctTopTitle.textContent = '✏️ 自编曲谱';
+  ctOvl.classList.remove('editing');
   ctRenderList(ctFilter); ctLSearch.value = ctFilter;
   ctLClr.classList.toggle('on', ctFilter.length > 0);
 }
 
 function ctOpenEditor(tabId){
   document.getElementById('ctBackup').hidden = true;
-  ctSave.textContent = '💾 保存';
-  ctPattern.selectedIndex=0; ctAudioStatus.textContent="";
+  ctSave.textContent = '保存';
+  ctAudioStatus.textContent="";
   ctEditingId = tabId || null; ctTpOffset = 0; ctTpVal.textContent = '0';
   if(tabId){
     var tab = ctGetTab(tabId);
     if(tab){
-      ctPattern.selectedIndex=rhythms[tab.pattern]?Number(tab.pattern):0;
       ctETitle.value = tab.title || ''; ctEArtist.value = tab.artist || '';
       ctEKey.value = tab.key || ''; ctECapo.value = tab.capo || '0';
-      ctETempo.value = tab.tempo || ''; ctOrigContent = tab.content || ''; ctEText.value = ctOrigContent;
+      ctETempo.value = tab.tempo || '90'; ctOrigContent = tab.content || ''; ctEText.value = ctOrigContent;
     }
   } else {
     ctETitle.value = ''; ctEArtist.value = ''; ctEKey.value = ''; ctECapo.value = '0';
-    ctETempo.value = ''; ctOrigContent = ''; ctEText.value = '';
+    ctETempo.value = '90'; ctOrigContent = ''; ctEText.value = '';
   }
+  GuitarRhythms.fill(ctPattern, GuitarRhythms.byId(tab?.pattern));
   ctLView.style.display = 'none'; ctEView.classList.add('on');
   ctSave.style.display = ''; ctBack.style.display = '';
-  ctTopTitle.textContent = '✏️ 编辑曲谱';
-  ctUpdatePreview(); ctUpdateAutoInd('');
-  ctEText.focus();
+  ctOvl.classList.add('editing');
+  document.getElementById('ctDelete').disabled=!tabId;
+  ctAutoTimer=null;
+  arranger.open();
+  ctUpdateAutoInd(tabId?'已保存到本机':'');
 }
 
 function ctCloseEditor(deleted){
-  if(draftActive)stopPlayback();
+  stopDraftAudio();
   clearTimeout(ctAutoTimer);
-  if(!deleted && !ctDoSave(false)) return false;
+  if(!deleted && ctAutoTimer && !ctDoSave(false)) return false;
+  ctAutoTimer=null;
   ctLView.style.display = ''; ctEView.classList.remove('on');
   ctSave.style.display = 'none'; ctBack.style.display = 'none';
-  ctTopTitle.textContent = '✏️ 自编曲谱';
+  ctOvl.classList.remove('editing');
   ctEditingId = null; ctTpOffset = 0; ctOrigContent = '';
   ctRenderList(ctFilter);
   return true;
@@ -2487,26 +2467,12 @@ function ctCloseEditor(deleted){
 function ctAutoSave(){
   ctUpdateAutoInd('编辑中...');
   if(ctAutoTimer) clearTimeout(ctAutoTimer);
-  ctAutoTimer = setTimeout(function(){ ctDoSave(false); }, 2000);
+  ctAutoTimer = setTimeout(function(){ ctDoSave(false); }, 550);
 }
 
-function ctInsertAtCursor(ta, text){
-  var s = ta.selectionStart, e = ta.selectionEnd;
-  ta.value = ta.value.substring(0, s) + text + ta.value.substring(e);
-  ta.selectionStart = ta.selectionEnd = s + text.length;
-  ta.focus(); ta.dispatchEvent(new Event('input', {bubbles:true}));
-}
-
-function showCtChordTip(e, name){
-  var def = GuitarParts.chord(name,CHORD_DEFS); if(!def) return;
-  ctChName.textContent = name; drawChordDiagram(ctChCanvas, def);
-  ctChTip.classList.add('on');
-  var x = e.clientX + 16, y = e.clientY - 130;
-  if(x + 110 > window.innerWidth) x = e.clientX - 120;
-  if(y < 10) y = e.clientY + 20;
-  ctChTip.style.left = x + 'px'; ctChTip.style.top = y + 'px';
-}
-function hideCtChordTip(){ ctChTip.classList.remove('on'); }
+window.addEventListener('pagehide',function(){
+  if(ctEView.classList.contains('on') && ctAutoTimer) ctDoSave(false);
+});
 
 function ctConfirmDelete(id){
   ctPendingDel = id;
@@ -2518,78 +2484,103 @@ function ctConfirmDelete(id){
 // Export
 function ctExportTxt(){
   var c = ctEText.value; if(!c.trim()){ alert('没有内容可导出'); return; }
+  var pattern=GuitarRhythms.byId(ctPattern.value);
+  if(pattern.custom){
+    for(var section of GuitarArranger.parse(c).sections.reverse()){
+      if(section.style)continue;
+      var prefix=section.body && c[section.body-1]!=='\n'?'\n':'';
+      c=c.slice(0,section.body)+prefix+'{rhythm: '+pattern.id+'}\n'+c.slice(section.body);
+    }
+  }
   var b = new Blob([c], {type:'text/plain;charset=utf-8'});
   ctDownload(b, (ctETitle.value.trim()||'guitar_tab')+'.txt');
 }
 function ctExportJson(){
-  var tab = { title: ctETitle.value.trim(), artist: ctEArtist.value.trim(), key: ctEKey.value, capo: ctECapo.value, pattern:ctPattern.selectedIndex, tempo: ctETempo.value, content: ctEText.value, exportedAt: new Date().toISOString() };
+  var tab = { title: ctETitle.value.trim(), artist: ctEArtist.value.trim(), key: ctEKey.value, capo: ctECapo.value, pattern:GuitarRhythms.byId(ctPattern.value).id, tempo: ctETempo.value, content: ctEText.value, exportedAt: new Date().toISOString() };
   var b = new Blob([JSON.stringify(tab, null, 2)], {type:'application/json;charset=utf-8'});
   ctDownload(b, (ctETitle.value.trim()||'guitar_tab')+'.json');
 }
 function ctExportImg(){
-  var parsed = parseChordPro(ctEText.value);
-  if(!parsed.sections.length && !parsed.meta.title){ alert('没有内容可导出'); return; }
-  var pad = 30, lh = 34, sg = 24, cw = 700, dpr = 2, y = pad, cx = cw/2;
-  var mh = 0, meta = parsed.meta || {};
-  if(meta.title) mh += 36; if(meta.artist) mh += 22;
-  if(meta.key || meta.capo || meta.tempo) mh += 28;
-  if(mh > 0) mh += 20; y += mh;
-  (parsed.sections||[]).forEach(function(sec){
-    if(sec.label) y += lh + 4;
-    sec.lines.forEach(function(line){
-      if(line.type==='blank'){ y += 10; return; }
-      if(line.type==='comment'){ y += lh; return; }
-      y += lh + 4;
-    });
-    y += sg;
-  });
-  y += pad;
-  var canvas = document.createElement('canvas');
-  canvas.width = cw * dpr; canvas.height = Math.max(200, y) * dpr;
-  var ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
-  ctx.fillStyle = '#1a1d4e'; ctx.fillRect(0, 0, cw, y);
-  y = pad;
-  if(meta.title){ ctx.fillStyle='#f48fb1'; ctx.font='bold 22px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.fillText(meta.title, cx, y); y += 36; }
-  if(meta.artist){ ctx.fillStyle='#8a7aaa'; ctx.font='14px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.fillText(meta.artist, cx, y); y += 22; }
-  var tags = [];
-  if(meta.key) tags.push('Key: '+meta.key);
-  if(meta.capo && meta.capo!=='0') tags.push('Capo: '+meta.capo);
-  if(meta.tempo) tags.push('BPM: '+meta.tempo);
-  if(tags.length){ ctx.fillStyle='#6a5a80'; ctx.font='12px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.fillText(tags.join('  ·  '), cx, y); y += 28; }
-  if(mh > 0){ y += 12; ctx.beginPath(); ctx.moveTo(cx-80, y); ctx.lineTo(cx+80, y); ctx.strokeStyle='rgba(244,143,177,0.15)'; ctx.lineWidth=1; ctx.stroke(); y += 16; }
-  (parsed.sections||[]).forEach(function(sec){
-    if(sec.label){
-      ctx.fillStyle='#a8d8ea'; ctx.font='bold 14px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center';
-      var lw = ctx.measureText(sec.label).width;
-      ctx.beginPath(); ctx.moveTo(cx-lw/2-50, y+7); ctx.lineTo(cx-lw/2-8, y+7);
-      ctx.moveTo(cx+lw/2+8, y+7); ctx.lineTo(cx+lw/2+50, y+7);
-      ctx.strokeStyle='rgba(168,216,234,0.2)'; ctx.lineWidth=1; ctx.stroke();
-      ctx.fillText(sec.label, cx, y); y += lh + 4;
-    }
-    sec.lines.forEach(function(line){
-      if(line.type==='blank'){ y += 10; return; }
-      if(line.type==='comment'){ ctx.fillStyle='#5a4a70'; ctx.font='12px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.fillText(line.text, cx, y); y += lh; return; }
-      if(line.type==='chordline'){
-        var tw = 0, sws = [];
-        line.segments.forEach(function(seg){
-          ctx.font='bold 13px "Cascadia Code","Courier New",monospace';
-          var cw2 = seg.chord ? ctx.measureText(seg.chord).width : 0;
-          ctx.font='16px "PingFang SC","Microsoft YaHei",sans-serif';
-          var lw2 = ctx.measureText(seg.text).width;
-          var w = Math.max(cw2, lw2) + 8; sws.push(w); tw += w;
-        });
-        var sx = cx - tw/2;
-        line.segments.forEach(function(seg, i){ var w = sws[i], mx = sx + w/2;
-          if(seg.chord){ ctx.fillStyle='#a8d8ea'; ctx.font='bold 13px "Cascadia Code","Courier New",monospace'; ctx.textAlign='center'; ctx.fillText(seg.chord, mx, y); }
-          ctx.fillStyle='#d0c8e0'; ctx.font='16px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.fillText(seg.text, mx, y + 22);
-          sx += w;
-        });
-        y += lh + 8;
+  const parsed=GuitarArranger.parse(ctEText.value);
+  if(!parsed.sections.length && !parsed.meta.title && !ctETitle.value){
+    ctAudioStatus.textContent='请先添加曲谱内容';
+    return;
+  }
+  const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+  const width=760, margin=36, maxWidth=width-2*margin;
+  const textFont='17px "Microsoft YaHei",sans-serif';
+  const chordFont='bold 15px "Segoe UI","Microsoft YaHei",sans-serif';
+  const rows=[];
+  function heading(text,size,color){
+    if(text) rows.push({text,font:'600 '+size+'px "Microsoft YaHei",sans-serif',color,height:size+18});
+  }
+  heading(ctETitle.value || parsed.meta.title,24,'#f5f3fa');
+  heading(ctEArtist.value || parsed.meta.artist,16,'#ccd0e0');
+  const key=ctEKey.value || parsed.meta.key;
+  const tags=[key && '原调 '+key,Number(ctECapo.value)?'变调夹 '+ctECapo.value+' 品':'',ctETempo.value+' BPM'];
+  heading(tags.filter(Boolean).join('  ·  '),14,'#aeb2c8');
+  for(const sec of parsed.sections){
+    const pattern=GuitarRhythms.byName(sec.style?.value) || GuitarRhythms.byId(ctPattern.value);
+    heading((sec.label || '主歌')+'    '+pattern.name,16,'#92dfc5');
+    heading(pattern.symbols.split('').join('  '),14,'#c6b6df');
+    for(const line of sec.lines){
+      if(line.type==='blank'){rows.push({height:12});continue;}
+      if(line.type==='comment'){heading(line.text,14,'#b7b9c9');continue;}
+      let cells=[],x=0;
+      function nextLine(){
+        if(cells.length) rows.push({cells,height:60});
+        cells=[]; x=0;
       }
-    });
-    y += sg;
-  });
-  canvas.toBlob(function(blob){ ctDownload(blob, (ctETitle.value.trim()||'guitar_tab')+'.png'); }, 'image/png');
+      for(const seg of line.segments){
+        const single=seg.chord && GuitarParts.eventToken(seg.chord);
+        let label=seg.chord || '';
+        if(single)label=(single.rest?'休止':seg.chord.slice(1).split(':')[0])+' · '+single.duration+'拍';
+        else if(seg.length)label+=' · '+seg.length+'拍';
+        ctx.font=chordFont;
+        const chordWidth=ctx.measureText(label).width;
+        ctx.font=textFont;
+        const words=Array.from(seg.text);
+        // Align the chord with the first lyric character, including across wraps.
+        if(x+Math.max(chordWidth,ctx.measureText(seg.text).width)>maxWidth)nextLine();
+        let text='',textWidth=0;
+        for(const word of words){
+          const advance=ctx.measureText(word).width;
+          if(x+textWidth+advance>maxWidth){
+            cells.push({x,label,text}); nextLine();
+            label=''; text=''; textWidth=0;
+          }
+          text+=word; textWidth+=advance;
+        }
+        cells.push({x,label,text});
+        x+=Math.max(chordWidth,textWidth,42)+14;
+      }
+      nextLine();
+    }
+  }
+  const height=rows.reduce((sum,row)=>sum+row.height,margin*2);
+  const scale=Math.min(2,Math.sqrt(15000000/(width*height)),16000/height);
+  canvas.width=Math.ceil(width*scale); canvas.height=Math.ceil(height*scale);
+  ctx.scale(scale,scale);
+  ctx.fillStyle='#191b26';ctx.fillRect(0,0,width,height);
+  ctx.textBaseline='top';
+  let y=margin;
+  for(const row of rows){
+    if(row.text){
+      ctx.fillStyle=row.color;ctx.font=row.font;
+      ctx.fillText(row.text,margin,y,maxWidth);
+    }
+    for(const cell of row.cells||[]){
+      ctx.fillStyle='#d1bdfd';ctx.font=chordFont;
+      ctx.fillText(cell.label,margin+cell.x,y,maxWidth-cell.x);
+      ctx.fillStyle='#f5f3fa';ctx.font=textFont;
+      ctx.fillText(cell.text,margin+cell.x,y+23);
+    }
+    y+=row.height;
+  }
+  canvas.toBlob(function(blob){
+    if(blob)ctDownload(blob,(ctETitle.value.trim()||'guitar_tab')+'.png');
+    else ctAudioStatus.textContent='图片导出失败，请尝试导出备份';
+  },'image/png');
 }
 function ctDownload(blob, filename){
   var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -2599,7 +2590,12 @@ function ctDownload(blob, filename){
 
 // Event Bindings
 document.getElementById('ctsCard').addEventListener('click', function(){
-  ctOvl.classList.add('on'); ctShowList();
+  ctOvl.classList.add('on');
+  ctShowList();
+  if(!Object.keys(ctLoadAll()).length) ctOpenEditor(null);
+});
+document.getElementById('ctsCard').addEventListener('keydown',function(event){
+  if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}
 });
 document.getElementById('ctClose').addEventListener('click', function(){
   if(ctEView.classList.contains('on') && !ctCloseEditor()) return;
@@ -2644,25 +2640,25 @@ document.getElementById('ctLImport').addEventListener('change', function(){
   reader.readAsText(file); this.value = '';
 });
 
-// Editor autosave
-ctEText.addEventListener('input', function(){
-  ctOrigContent=ctEText.value; ctTpOffset=0; ctTpVal.textContent='0';
-  ctUpdatePreview(); ctAutoSave();
-});
-[ctETitle, ctEArtist, ctEKey, ctECapo, ctETempo].forEach(function(el){
-  el.addEventListener('input', function(){ ctUpdatePreview(); ctAutoSave(); });
-  el.addEventListener('change', function(){ ctUpdatePreview(); ctAutoSave(); });
+// The visual editor and text editor write the same ChordPro document.
+function draftChanged(){
+  ctOrigContent=ctEText.value;
+  ctTpOffset=0;
+  ctTpVal.textContent='0';
+  ctAutoSave();
+}
+[ctETitle,ctEArtist,ctEKey,ctECapo,ctETempo].forEach(function(el){
+  el.addEventListener('input',ctAutoSave);
 });
 
-// Transpose
-document.getElementById('ctTpUp').addEventListener('click', function(){
-  ctTpOffset++; ctTpVal.textContent = ctTpOffset > 0 ? '+' + ctTpOffset : ctTpOffset;
-  ctEText.value = transposeChordPro(ctOrigContent, ctTpOffset); ctUpdatePreview(); ctAutoSave();
-});
-document.getElementById('ctTpDown').addEventListener('click', function(){
-  ctTpOffset--; ctTpVal.textContent = ctTpOffset > 0 ? '+' + ctTpOffset : ctTpOffset;
-  ctEText.value = transposeChordPro(ctOrigContent, ctTpOffset); ctUpdatePreview(); ctAutoSave();
-});
+function shiftDraft(amount){
+  ctTpOffset+=amount;
+  ctTpVal.textContent=ctTpOffset>0?'+'+ctTpOffset:ctTpOffset;
+  arranger.transpose(transposeChordPro(ctOrigContent,ctTpOffset));
+  ctAutoSave();
+}
+document.getElementById('ctTpUp').onclick=function(){shiftDraft(1);};
+document.getElementById('ctTpDown').onclick=function(){shiftDraft(-1);};
 
 document.getElementById('ctBackup').addEventListener('click', ctExportJson);
 
@@ -2673,7 +2669,10 @@ document.getElementById('ctExportImg').addEventListener('click', ctExportImg);
 
 // Delete
 document.getElementById('ctDelete').addEventListener('click', function(){
-  if(ctEditingId) ctConfirmDelete(ctEditingId);
+  if(ctEditingId){
+    document.getElementById('arrOptions').close();
+    ctConfirmDelete(ctEditingId);
+  }
 });
 document.getElementById('ctDelCancel').addEventListener('click', function(){ ctDelOvl.classList.remove('on'); ctPendingDel = null; });
 document.getElementById('ctDelConfirm').addEventListener('click', function(){
@@ -2685,63 +2684,148 @@ document.getElementById('ctDelConfirm').addEventListener('click', function(){
   ctDelOvl.classList.remove('on'); ctPendingDel = null;
 });
 
-// Chord button grid
-var ctPattern=document.getElementById('ctPattern'),ctPitch=document.getElementById('ctPitch');
-var ctAudition=document.getElementById('ctAudition'),ctAudioStatus=document.getElementById('ctAudioStatus'),draftActive=false;
-rhythms.forEach(function(r,i){ctPattern.add(new Option(r[0],i));});
-ctPitch.add(new Option('休止','R'));
-for(var midi=40;midi<=88;midi++){
-  var label=GuitarParts.names[midi%12]+(Math.floor(midi/12)-1);
-  ctPitch.add(new Option(label,label));
-}
-ctPitch.value='C4';
-document.getElementById('ctInsertChord').onclick=function(){
-  var name=document.getElementById('ctChordName').value.trim();
-  if(!GuitarParts.chord(name,CHORD_DEFS)){ctAudioStatus.textContent='暂无可弹指法：'+name;return;}
-  ctAudioStatus.textContent='';ctInsertAtCursor(ctEText,'['+name+']');
-};
-document.getElementById('ctInsertNote').onclick=function(){
-  ctInsertAtCursor(ctEText,'[@'+ctPitch.value+':'+document.getElementById('ctLength').value+']');
-};
-ctPattern.onchange=function(){ctAutoSave();if(draftActive)previewDraft();};
-ctECapo.addEventListener('change',function(){if(draftActive)previewDraft();});
-ctAudition.onclick=function(){if(draftActive)stopPlayback();else previewDraft();};
-function previewDraft(){
-  var pattern=rhythms[ctPattern.selectedIndex],tempo=Math.max(20,Math.min(300,Number(ctETempo.value)||90));
-  var capo=Number(ctECapo.value)||0, notes=[], elapsed=0, tokens=[];
-  parseChordPro(ctEText.value).sections.forEach(function(section){
-    section.lines.forEach(function(line){(line.segments||[]).forEach(function(seg){if(seg.chord)tokens.push(seg.chord);});});
-  });
-  for(var token of tokens){
-    var single=GuitarParts.eventToken(token);
-    if(single){
-      if(!single.rest)notes.push({pitch:single.pitch+capo,beat:elapsed,duration:single.duration,string:0,velocity:90});
-      elapsed+=single.duration;
-    }else{
-      var def=GuitarParts.chord(token,CHORD_DEFS);
-      if(!def){if(draftActive)stopPlayback();ctAudioStatus.textContent='无法演奏：'+token;return;}
-      GuitarParts.patternNotes(pattern,def.strings,capo,tempo).forEach(function(n){n.beat+=elapsed;notes.push(n);});
-      elapsed+=pattern[3];
-    }
-  }
-  if(!elapsed){ctAudioStatus.textContent='请先插入和弦或单音';return;}
-  ctAudioStatus.textContent='';playTab({draft:true,tempo:tempo,totalBeats:elapsed,bars:[{notes:notes}]});
-}
-document.getElementById('ctChordName').title='大、小、5、6、m6、7、m7、maj7、9、add9、sus2、sus4、dim、dim7、aug、m7b5，以及可弹的斜杠低音';
-var ctCGrid = document.getElementById('ctCGrid');
-CHORD_LIST.forEach(function(name){
-  var btn = document.createElement('button'); btn.className = 'ct-cbtn'; btn.textContent = name;
-  btn.title = '插入 [' + name + ']';
-  btn.addEventListener('click', function(){ ctInsertAtCursor(ctEText, '[' + name + ']'); });
-  btn.addEventListener('mouseenter', function(ev){ showCtChordTip(ev, name); });
-  btn.addEventListener('mouseleave', hideCtChordTip);
-  ctCGrid.appendChild(btn);
+var ctPattern=document.getElementById('ctPattern'),ctAudition=document.getElementById('ctAudition');
+var ctAudioStatus=document.getElementById('ctAudioStatus'),draftActive=false,draftCursor=0;
+GuitarRhythms.fill(ctPattern);
+
+function resolveChord(name){return GuitarParts.chord(name,CHORD_DEFS);}
+var arranger=GuitarArranger.mount({
+  chord:resolveChord,
+  onWorkbench:function(index,section){openWorkbench('section',index,section);},
+  drawDiagram:drawChordDiagram, onEdit:draftChanged, onPlay:previewDraft,
+  onStop:function(){if(draftActive)stopPlayback();},
+  onHear:hearDraftNote, isPlaying:function(){return draftActive;}
 });
+ctPattern.onchange=function(){
+  arranger.refresh();
+  ctAutoSave();
+  if(draftActive)previewDraft(draftCursor);
+};
+ctETempo.onchange=function(){
+  ctETempo.value=Math.min(300,Math.max(20,Math.round(Number(ctETempo.value)||90)));
+  ctAutoSave();
+  if(draftActive)previewDraft(draftCursor);
+};
+ctECapo.addEventListener('change',function(){if(draftActive)previewDraft(draftCursor);});
+ctAudition.onclick=function(){if(draftActive)stopPlayback();else previewDraft(0);};
+
+var monitorCtx, monitorGraph, monitorRequest=0;
+function stopDraftAudio(){
+  if(draftActive) stopPlayback();
+  monitorRequest++;
+  if(monitorCtx && monitorCtx.state!=='closed') monitorCtx.close();
+  monitorCtx=monitorGraph=null;
+}
+async function hearDraftNote(single,shape){
+  if(single?.rest || (!single && !shape))return;
+  var request=++monitorRequest;
+  try{
+    if(!monitorCtx){
+      monitorCtx=new (window.AudioContext||window.webkitAudioContext)();
+      monitorGraph=_ensurePlaybackGraph(monitorCtx);
+    }
+    var ctx=monitorCtx;
+    await ctx.resume();
+    var bank=await loadBank(ctx,'guitar',sampleRoots);
+    if(request!==monitorRequest)return;
+    var capo=Number(ctECapo.value);
+    var notes=single?[{pitch:single.pitch+capo,beat:0}]:
+      GuitarParts.strokeNotes([{symbol:'↓',beat:0}],1,shape.strings,capo,60);
+    notes.forEach(function(note){
+      var source=ctx.createBufferSource(),env=ctx.createGain();
+      var skip=setGuitarSample(source,bank,note.pitch);
+      var start=ctx.currentTime+note.beat;
+      env.gain.setValueAtTime(.44,start);
+      env.gain.setValueAtTime(.44,start+.28);
+      env.gain.exponentialRampToValueAtTime(.001,start+.90);
+      source.connect(env); env.connect(monitorGraph.dry); env.connect(monitorGraph.reverb);
+      source.start(start,skip);source.stop(start+.92);
+      source.onended=function(){source.disconnect();env.disconnect();};
+    });
+  }catch(error){
+    if(request===monitorRequest)ctAudioStatus.textContent='试听采样加载失败，请重试';
+  }
+}
+function previewDraft(fromIndex){
+  stopDraftAudio();
+  var track=arranger.track(),items=track.items,notes=[];
+  if(!items.length){ctAudioStatus.textContent='先添加和弦或单音';return;}
+  var tempo=Math.max(20,Math.min(300,Number(ctETempo.value)||90));
+  var capo=Number(ctECapo.value);
+  draftCursor=items[fromIndex]?fromIndex:0;
+  for(var item of items.slice(draftCursor)){
+    var shape=item.single?null:GuitarParts.chord(item.chord,CHORD_DEFS);
+    if(!shape && !item.single){ctAudioStatus.textContent='第 '+(item.index+1)+' 个和弦无法演奏：'+item.chord;return;}
+    GuitarArranger.notesFor(item,shape?.strings,capo,tempo).forEach(function(n){
+      n.beat+=item.beat;
+      notes.push(n);
+    });
+  }
+  var last=-1;
+  playTab({draft:true,tempo:tempo,fromBeat:items[draftCursor].beat,totalBeats:track.beats,bars:[{notes:notes}],
+    onBeat:function(beat){
+      while(draftCursor+1<items.length && beat>=items[draftCursor+1].beat)draftCursor++;
+      if(last===draftCursor)return;
+      last=draftCursor;
+      ctAudioStatus.textContent=(draftCursor+1)+' / '+items.length;
+      arranger.mark(draftCursor);
+    }
+  });
+}
+
+var workbench=GuitarWorkbench.mount({
+  chord:resolveChord,
+  play:playTab,stop:stopPlayback,
+  onChange:function(origin,pattern,sectionIndex){
+    if(origin==='song' && pattern?.signature==='4/4')setSongRhythm(pattern);
+    else refreshRhythms(pattern || GuitarRhythms.byId(0));
+    var draftPattern=origin==='draft' && pattern ? pattern : GuitarRhythms.byId(ctPattern.value);
+    GuitarRhythms.fill(ctPattern,draftPattern);
+    if(origin==='section' && pattern)arranger.setSectionPattern(sectionIndex,pattern);
+    else if(origin==='draft' || origin==='section'){
+      arranger.refresh();
+      if(pattern)ctAutoSave();
+    }
+    updateWorkbenchSummary();
+  }
+});
+function updateWorkbenchSummary(){
+  var count=GuitarRhythms.library().length;
+  document.getElementById('workbenchSummary').textContent=count?'我的节奏 · '+count+' 种':'点拍格，编扫弦与指弹';
+}
+function openWorkbench(origin,sectionIndex,section){
+  stopRoll();stopMetro();stopDraftAudio();stopPlayback();
+  if(origin==='draft' || origin==='section'){
+    var chords=(section || arranger.track()).items.filter(item=>!item.single && resolveChord(item.chord));
+    workbench.open(origin,section?.pattern || GuitarRhythms.byId(ctPattern.value),{
+      chords:chords.slice(0,8).map(item=>item.chord+(item.length?':'+item.length:'')).join(' '),
+      tempo:ctETempo.value,capo:ctECapo.value,sectionIndex:sectionIndex
+    });
+  }else if(origin==='home'){
+    workbench.open(origin,null,{});
+  }else{
+    workbench.open(origin,GuitarRhythms.byId(rhythmSelect.value),{
+      tempo:mBpmV_,capo:getMeta(currentSongId).capo,chords:document.getElementById('rhythmChords').value
+    });
+  }
+}
+document.getElementById('arrWorkbench').onclick=function(){openWorkbench('draft');};
+document.getElementById('readerWorkbench').onclick=function(){openWorkbench(currentSongId==='tianshi'?'song':'reader');};
+document.getElementById('workbenchCard').onclick=function(){openWorkbench('home');};
+updateWorkbenchSummary();
+if(location.hash==='#rhythm-workbench')openWorkbench('home');
 
 // Keyboard
 document.addEventListener('keydown', function(e){
   if(!ctOvl.classList.contains('on')) return;
-  if(e.key === 'Escape' && !ctDelOvl.classList.contains('on')){
+  if(arranger.hasDialog() || workbench.isOpen())return;
+  if(ctDelOvl.classList.contains('on')){
+    if(e.key==='Escape')document.getElementById('ctDelCancel').click();
+    return;
+  }
+  if(ctEView.classList.contains('on'))arranger.keyboard(e);
+  if(e.defaultPrevented)return;
+  if(e.key === 'Escape'){
     if(ctEView.classList.contains('on')) ctCloseEditor();
     else ctOvl.classList.remove('on');
   }

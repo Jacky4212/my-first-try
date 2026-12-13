@@ -1,0 +1,150 @@
+'use strict';
+
+// IDs are persisted in song settings and exported drafts. Section directives
+// use names, so both keys must survive reordering or pruning the menus.
+const GuitarRhythms = (() => {
+  const list = [], ids = new Map(), names = new Map();
+  const storeKey = 'guitar-rhythms-v1';
+  const meters = {'4/4':4, '3/4':3, '2/4':2, '6/8':2, '12/8':4};
+  function makePattern(id, signature, title, symbols) {
+    // 6/8 counts two dotted-quarter beats. Triplets in 4/4 still count four.
+    const meter = meters[signature];
+    const divisions = symbols.length / meter;
+    const counts = {2:['','&'], 3:['','&','a'], 4:['','e','&','a']}[divisions];
+    const steps = Array.from(symbols, (symbol, i) => ({
+      symbol,
+      beat:(i + (id === 9 && i % 2 ? 1/3 : 0)) / divisions,
+      count:signature.endsWith('/8') ? (divisions === 6 ? (i % 2 ? '&' : i / 2 + 1) : i + 1)
+        : counts[i % divisions] || Math.floor(i / divisions) + 1
+    }));
+    const name = signature + ' · ' + title;
+    return {id, signature, title, name, meter, steps, symbols, divisions};
+  }
+  function add(id, group, title, symbols, hint = '', oldTitle = '') {
+    const signature = group.split(' ')[0];
+    const pattern = makePattern(id, signature, title, symbols);
+    Object.assign(pattern, {group, hint, legacy:group.endsWith('旧版')});
+    if (!pattern.legacy) list.push(pattern);
+    ids.set(id, pattern);
+    names.set(pattern.name, pattern);
+    if (oldTitle) names.set(signature + ' · ' + oldTitle, pattern);
+  }
+
+  // One character per subdivision. A dot rings through without a new attack.
+  const strum = '4/4 · 扫弦', pick = '4/4 · 指弹';
+  add(0, strum, '四拍下扫', '↓·↓·↓·↓·', '《好好》的简易弹唱型。每拍扫一下。');
+  add(1, strum, '八分交替', '↓↑↓↑↓↑↓↑', '《多远都要在一起》可用这种轻扫伴奏。');
+  add(20, strum, '下 下上 × 2', '↓·↓↑↓·↓↑');
+  add(21, strum, '下 下 下上 下上', '↓·↓·↓↑↓↑');
+  add(37, strum, '下 下上 下上 下上', '↓·↓↑↓↑↓↑');
+  add(2, strum, '民谣切分', '↓·↓↑·↑↓↑', '《晴天》副歌、《夜空中最亮的星》第 28 小节。第三拍空挥，接反拍上扫。');
+  add(23, strum, '切分加切音', '↓·×↑·↑×↑', '第二、四拍用掌根止住琴弦。');
+  add(3, strum, '低音和弦交替', '低·↓↑低·↓↑');
+  add(22, strum, '低弦起扫', '⇓···↓·↓↑⇓···↓·↓↑', '《后来》第 51、52 小节。第一、三拍只扫低音弦。');
+  add(17, strum, '下－下下上下上下下下上', '↓···↓·↓↑↓↑↓·↓·↓↑', '《后来》副歌的节奏。第三拍是下、上、下，末格留空。');
+  add(18, strum, '下－下下上', '↓···↓·↓↑');
+  add(19, strum, '下--下-下下上', '↓··↓·↓↓↑');
+
+  add(24, pick, '53231323', '低3231323', '《滴答》《晴天》主歌的分解和弦。');
+  add(10, pick, '53212321', '低3212321', '', '指弹分解');
+  add(25, pick, '低423 循环', '低423低423', '《平凡之路》常用型。把 Em、C 各设为两拍，就能弹出 6423 5423。');
+  add(26, pick, '5321 循环', '低321低321');
+  add(36, pick, '54323423', '低4323423');
+  add(27, pick, '53(12)3 循环', '低3双3低3双3');
+  add(28, pick, '低音与二三弦', '齐4对4齐4对4', '《后来》第 9、10 小节。低音和二、三弦一起起拍。');
+  add(38, pick, '低音与一二弦', '捏3双3捏3双3', '《唯一》《空白格》常用的同拨型。拇指和高音两弦一起起拍。');
+  add(29, pick, '321 三连音', '321321321321', '《夜空中最亮的星》前奏。每拍均分三下，只弹高音弦。');
+
+  add(30, '2/4 · 扫弦', '下 下上', '↓·↓↑');
+  add(6, '2/4 · 扫弦', '进行曲', '低↓交↓');
+  add(31, '2/4 · 指弹', '5321', '低321');
+  add(39, '2/4 · 指弹', '5323', '低323');
+  add(35, '2/4 · 指弹', '53(12)3', '低3双3');
+  add(40, '3/4 · 扫弦', '三拍下扫', '↓·↓·↓·');
+  add(4, '3/4 · 扫弦', '圆舞曲', '低·↓·↓·');
+  add(32, '3/4 · 扫弦', '下 下上 下上', '↓·↓↑↓↑');
+  add(12, '3/4 · 指弹', '532123', '低32123', '每小节三拍，每拍两下。', '指弹圆舞曲');
+  add(33, '3/4 · 指弹', '532313', '低32313');
+  add(5, '6/8 · 扫弦', '两大拍', '↓·↑↓·↑', '第 1、4 格下扫，每大拍分三格。');
+  add(34, '6/8 · 扫弦', '六次下扫', '↓↓↓↓↓↓', '第一、四下稍重，其他四下轻扫。');
+  add(13, '6/8 · 指弹', '532123', '低32123', '《同桌的你》这类六八拍歌曲可以试试这一型。每大拍三下。', '指弹分解');
+
+  // Retired patterns remain playable only when restoring an existing selection.
+  add(7, '4/4 · 旧版', '十六分切分', '↓··↑↓·↓↑·↑↓·↓↑↓↑');
+  add(8, '4/4 · 旧版', '反拍止音', '·↑×↑·↑×↑');
+  add(9, '4/4 · 旧版', '摇摆八分', '低↑↓↑交↑↓↑');
+  add(11, '4/4 · 旧版', '指弹交替低音', '低2交1低3交2');
+  add(14, '4/4 · 旧版', '同拨与交替低音', '合2交1低2交1');
+  add(15, '4/4 · 旧版', '慢速十六分指弹', '低3212321交3212321');
+  add(16, '12/8 · 旧版', '四组三连音', '低32交32低32交32');
+
+  const legend = {
+    '↓':'下扫', '↑':'上扫', '⇓':'扫低音弦', '·':'延续前音', '×':'切音',
+    '低':'按和弦选低音弦', '交':'交替低音', '双':'一、二弦同拨',
+    '对':'二、三弦同拨', '齐':'低音与二、三弦同拨', '捏':'低音与一、二弦同拨', '合':'全部发声弦同拨'
+  };
+  function describe(pattern) {
+    const used = new Set(pattern.steps.map(s => s.symbol));
+    const text = Object.entries(legend).filter(([s]) => used.has(s)).map(([s, gloss]) => s + ' ' + gloss);
+    if (pattern.steps.some(s => /[1-6]/.test(s.symbol))) text.push('数字从最细的发声弦起算');
+    return text.join('　');
+  }
+  // A custom rhythm carries its own short, readable score. A later edit or
+  // removal from the library cannot change archived songs or JSON backups.
+  function custom(signature, title, symbols) {
+    if (!Object.hasOwn(meters, signature) || typeof title !== 'string' ||
+        !/^[^|{}\[\]\x00-\x1f]{1,24}$/u.test(title) || !title.trim()) return null;
+    const divisions = symbols.length / meters[signature];
+    const allowed = signature === '12/8' ? [3] : signature === '6/8' ? [3,6] : [2,3,4];
+    if (!allowed.includes(divisions) || /[^↓↑⇓·×低交双对齐捏合123456]/u.test(symbols)) return null;
+    const id = signature + ' · ' + title.trim() + ' | ' + symbols;
+    return {...makePattern(id, signature, title.trim(), symbols), custom:true, group:'我的节奏'};
+  }
+  function decode(value) {
+    if (typeof value !== 'string' || value.length > 64) return null;
+    const parts = /^(\d+\/\d+) · (.+) \| (.+)$/.exec(value);
+    return parts && custom(parts[1], parts[2], parts[3]);
+  }
+  function library() {
+    try {
+      const values = JSON.parse(localStorage.getItem(storeKey) || '[]');
+      return Array.isArray(values) ? values.map(decode).filter(Boolean) : [];
+    } catch { return []; }
+  }
+  function save(pattern, replacedId) {
+    const items = library().filter(p => p.id !== replacedId);
+    if (pattern) {
+      if (names.has(pattern.name) || items.some(p => p.name === pattern.name && p.id !== pattern.id)) {
+        throw new Error('这个拍号下已有同名节奏，请换个名字。');
+      }
+      if (!items.some(p => p.id === pattern.id)) items.unshift(pattern);
+    }
+    try { localStorage.setItem(storeKey, JSON.stringify(items.map(p => p.id))); }
+    catch { throw new Error('未能保存，请检查浏览器的本地存储。'); }
+  }
+  function byId(id) { return decode(id) || ids.get(Number(id)) || ids.get(0); }
+  function byName(name) { return names.get(name) || decode(name); }
+  function fill(select, selected, {signature, inherit = false} = {}) {
+    select.replaceChildren();
+    if (inherit) select.add(new Option('跟随全曲', ''));
+    const compatible = p => !signature || p.signature === signature;
+    if (selected && !compatible(selected)) selected = null;
+    const groups = new Map(), choices = [...library(), ...list];
+    if (selected && !choices.some(p => p.id === selected.id)) choices.push({...selected, group:'原谱保留'});
+    for (const p of choices) {
+      if (!compatible(p)) continue;
+      if (!groups.has(p.group)) {
+        const group = document.createElement('optgroup');
+        group.label = p.legacy ? '原谱保留' : p.group;
+        groups.set(p.group, group);
+        select.append(group);
+      }
+      const option = new Option(p.name, p.id);
+      option.title = p.hint || describe(p);
+      groups.get(p.group).append(option);
+    }
+    if (selected) select.value = selected.id;
+    else if (!inherit) select.value = 0;
+  }
+  return {list, byId, byName, fill, describe, meters, custom, library, save};
+})();

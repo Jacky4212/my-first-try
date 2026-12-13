@@ -52,28 +52,42 @@ const GuitarParts = (() => {
     if(pitch<40||pitch>88)return null;
     return {pitch,duration};
   }
-  function patternNotes(pattern,shape,capo,tempo){
-    const notes=[], grid=Array.from(pattern[2]),meter=pattern[3];
+  // A full bar and a slice between two chord changes use the very same
+  // strokes that the reader and the arranger draw on screen.
+  function strokeNotes(steps,duration,shape,capo,tempo){
+    const notes=[];
     const sounding=tuning.map((_,i)=>i).filter(i=>shape[i]>=0);
-    const lastAttack=grid.reduce((last,action,i)=>action==='·'?last:i,-1);
-    grid.forEach((action,i)=>{
+    if(!sounding.length)return notes;
+    const high=n=>sounding[Math.max(0,sounding.length-n)];
+    const bass=sounding[0];
+    const lastAttack=steps.findLastIndex(s=>s.symbol!=='·');
+    steps.forEach(({symbol:action,beat:onset,barEnd},i)=>{
       if(action==='·')return;
       let strings=sounding;
       if(action==='↑')strings=sounding.slice(-3).reverse();
-      else if(action==='低')strings=sounding.slice(0,1);
-      else if(action==='交')strings=[sounding.find(j=>j>sounding[0] && (tuning[j]+shape[j]-tuning[sounding[0]]-shape[sounding[0]]+12)%12===7)??sounding[1]??sounding[0]];
-      else if(/[123]/.test(action))strings=[sounding[Math.max(0,sounding.length-Number(action))]];
-      let slot=i;
-      if(pattern[4]==='swing' && i%2)slot+=1/3;
+      else if(action==='⇓')strings=sounding.slice(0,3);
+      else if(action==='低')strings=[bass];
+      else if(action==='交')strings=[sounding.find(j=>j>bass && (tuning[j]+shape[j]-tuning[bass]-shape[bass]+12)%12===7)??sounding[1]??bass];
+      else if(action==='双')strings=[high(2),high(1)];
+      else if(action==='对')strings=[high(3),high(2)];
+      else if(action==='齐')strings=[...new Set([bass,high(3),high(2)])];
+      else if(action==='捏')strings=[...new Set([bass,high(2),high(1)])];
+      else if(/[1-6]/.test(action))strings=[high(Number(action))];
+      const strum='↓↑⇓'.includes(action);
+      const end=barEnd ?? duration;
+      const spread=strum || action==='×' ? Math.min(.008*tempo/60,(end-onset)/strings.length) : 0;
       strings.forEach((j,k)=>{
-        const beat=slot*meter/grid.length+(action==='合'?0:k*.008*tempo/60);
-        notes.push({beat,duration:action==='×'?Math.min(.13*tempo/60,meter-beat):meter-beat,
-          trailingBeats:i===lastAttack && action!=='×'?(grid.length-1-i)*meter/grid.length:0,
-          pitch:tuning[j]+shape[j]+capo,string:6-j,strum:'↓↑'.includes(action),
-          velocity:action==='↑'||action==='×'?63:(i===0?96:82)});
+        const beat=onset+k*spread;
+        notes.push({beat,duration:action==='×'?Math.min(.085*tempo/60,end-beat):end-beat,
+          trailingBeats:i===lastAttack && action!=='×' && steps[i+1]?Math.max(0,end-steps[i+1].beat):0,
+          pitch:tuning[j]+shape[j]+Number(capo),string:6-j,strum,muted:action==='×',
+          velocity:action==='×'?48:action==='↑'?63:i===0?96:Number.isInteger(onset)?84:74});
       });
     });
     return notes;
   }
-  return {chord,eventToken,patternNotes,names};
+  function patternNotes(pattern,shape,capo,tempo){
+    return strokeNotes(pattern.steps,pattern.meter,shape,capo,tempo);
+  }
+  return {chord,eventToken,patternNotes,strokeNotes,names};
 })();
