@@ -117,3 +117,28 @@ test('saved and exported rhythm snapshots survive edits, deletion and import on 
   assert.equal(lib.custom('4/4','错误时值','低3双3'),null);
   assert.equal(lib.custom('4/4','错误动作','低3双3低3双?'),null);
 });
+
+test('library import is atomic, repeatable and preserves conflicting patterns', () => {
+  const a = load().R, b = load().R;
+  const original = a.custom('4/4','主歌','低3231323');
+  const alternative = b.custom('4/4','主歌','低3212321');
+  a.save(original);
+  a.save(a.custom('6/8','主歌','低32123'));
+  b.save(alternative);
+  const data = JSON.parse(JSON.stringify(a.backup()));
+  const first = b.restore(data);
+  assert.equal(first.added,2);
+  assert.equal(first.renamed,1);
+  assert.equal(b.library().length,3);
+  assert.equal(b.library().find(p=>p.name==='4/4 · 主歌').id,alternative.id);
+  assert.equal(b.library().find(p=>p.name==='4/4 · 主歌 (2)').symbols,original.symbols);
+  assert.equal(b.restore(data).skipped,2);
+  const before = JSON.stringify(b.backup());
+  for (const bad of [null,'',{}, {...data,version:2}, {...data,patterns:[null]},
+    {...data,patterns:[{title:'新节奏',signature:'4/4',symbols:'低3231323'},{...data.patterns[0],symbols:'······'}]},
+    {...data,patterns:[{...data.patterns[0],symbols:['invalid']}]}
+  ]) {
+    assert.throws(()=>b.restore(bad));
+    assert.equal(JSON.stringify(b.backup()),before);
+  }
+});

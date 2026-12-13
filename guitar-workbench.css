@@ -78,6 +78,26 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
 #rhythmWorkbench label { display:grid; min-width:0; color:var(--subtle); font-size:13px; gap:5px; }
 #rhythmWorkbench label :is(input,select) { color:var(--ink); }
 #rhythmWorkbench #rwClose { background:transparent; color:var(--subtle); border:0; padding:0; width:40px; font:24px/1 Arial,sans-serif; }
+#rhythmWorkbench #rwLibraryToggle { margin-left:auto; color:var(--lavender); font-size:13px; padding:5px 12px; min-height:34px; }
+#rwLibraryPanel { padding:18px 22px; overflow:auto; min-height:0; }
+.rw-library-tools { display:flex; align-items:center; gap:8px; }
+#rhythmWorkbench #rwImportLibrary { color:var(--mint); border-color:#396354; background:#223b36; }
+#rwLibraryStatus { margin:12px 0; font-size:13px; color:var(--subtle); line-height:1.7; }
+#rwLibraryList { display:grid; gap:7px; }
+#rwLibraryList button {
+  display:grid;
+  grid-template-columns:40px minmax(80px,1fr) minmax(120px,1.5fr) auto;
+  text-align:left;
+  align-items:center;
+  gap:4px 12px;
+  padding:12px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#rwLibraryList strong { font-weight:600; }
+#rwLibraryList span:first-child { color:var(--subtle); font-variant-numeric:tabular-nums; }
+#rwLibraryList span:nth-child(3) { color:var(--lavender); letter-spacing:1px; word-spacing:4px; font-size:15px; }
+#rwLibraryList span:last-child { color:var(--mint); font-size:13px; }
 .rw-fields, .rw-preview { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) 100px 172px; align-items:end; }
 .rw-tools { margin:14px 0 8px; }
 .rw-tools strong { margin-right:auto; font-size:15px; }
@@ -115,6 +135,10 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
   #rhythmWorkbench button:enabled:hover, #rhythmPanel button:hover { filter:brightness(1.16); border-color:#a69bd3; }
 }
 @media (max-width:650px) {
+  #rwLibraryPanel { padding:14px; }
+  #rwLibraryList button { grid-template-columns:36px minmax(0,1fr) auto; gap:5px; padding:10px; }
+  #rwLibraryList span:nth-child(3) { grid-column:1 / -1; grid-row:2; }
+  #rwLibraryList span:last-child { grid-column:3; grid-row:1; }
   #rhythmPanel #rhythmGrid { grid-template-columns:repeat(var(--short-row),minmax(0,1fr)); }
   #rhythmPanel[open] { max-height:48dvh; padding:8px 12px; }
   #rhythmPanel .rhythm-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
@@ -169,7 +193,7 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
   #rhythmWorkbench :is(header,footer,.rw-body) { padding:5px 12px; }
   #rhythmWorkbench header { padding-block:0; }
   #rhythmWorkbench h2 { font-size:16px; }
-  #rhythmWorkbench .rw-body { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 14px; }
+  #rhythmWorkbench .rw-body:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 14px; }
   #rhythmWorkbench .rw-fields { grid-column:1 / -1; grid-template-columns:minmax(0,1fr) 126px 195px; }
   #rhythmWorkbench :is(.rw-fields,.rw-save) label { display:flex; align-items:center; white-space:nowrap; }
   #rhythmWorkbench :is(input,select,button) { padding:5px; min-height:34px; font-size:13px; }

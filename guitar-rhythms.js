@@ -92,7 +92,8 @@ const GuitarRhythms = (() => {
   // A custom rhythm carries its own short, readable score. A later edit or
   // removal from the library cannot change archived songs or JSON backups.
   function custom(signature, title, symbols) {
-    if (!Object.hasOwn(meters, signature) || typeof title !== 'string' ||
+    if (typeof signature !== 'string' || !Object.hasOwn(meters, signature) || typeof symbols !== 'string' ||
+        typeof title !== 'string' || title.length > 24 ||
         !/^[^|{}\[\]\x00-\x1f]{1,24}$/u.test(title) || !title.trim()) return null;
     const divisions = symbols.length / meters[signature];
     const allowed = signature === '12/8' ? [3] : signature === '6/8' ? [3,6] : [2,3,4];
@@ -105,22 +106,64 @@ const GuitarRhythms = (() => {
     const parts = /^(\d+\/\d+) · (.+) \| (.+)$/.exec(value);
     return parts && custom(parts[1], parts[2], parts[3]);
   }
-  function library() {
+  function library(strict = false) {
     try {
       const values = JSON.parse(localStorage.getItem(storeKey) || '[]');
-      return Array.isArray(values) ? values.map(decode).filter(Boolean) : [];
-    } catch { return []; }
+      if (!Array.isArray(values)) throw new Error();
+      const patterns = values.map(decode);
+      if (strict && patterns.includes(null)) throw new Error();
+      return patterns.filter(Boolean);
+    } catch {
+      if (strict) throw new Error('本地节奏库无法读取，已保留原来的内容。');
+      return [];
+    }
+  }
+  function writeLibrary(items) {
+    try { localStorage.setItem(storeKey, JSON.stringify(items.map(p => p.id))); }
+    catch { throw new Error('未能保存，请检查浏览器的本地存储。'); }
   }
   function save(pattern, replacedId) {
-    const items = library().filter(p => p.id !== replacedId);
+    const items = library(true).filter(p => p.id !== replacedId);
     if (pattern) {
       if (names.has(pattern.name) || items.some(p => p.name === pattern.name && p.id !== pattern.id)) {
         throw new Error('这个拍号下已有同名节奏，请换个名字。');
       }
       if (!items.some(p => p.id === pattern.id)) items.unshift(pattern);
     }
-    try { localStorage.setItem(storeKey, JSON.stringify(items.map(p => p.id))); }
-    catch { throw new Error('未能保存，请检查浏览器的本地存储。'); }
+    writeLibrary(items);
+  }
+  function backup() {
+    const patterns = library(true).map(({title,signature,symbols}) => ({title,signature,symbols}));
+    return {format:'guitar-rhythms',version:1,patterns};
+  }
+  function restore(data) {
+    if (data?.format !== 'guitar-rhythms' || data.version !== 1 || !Array.isArray(data.patterns)) {
+      throw new Error('请选用「导出全部」生成的节奏库 JSON 文件。');
+    }
+    // Validate first. No partially imported library if a record is malformed
+    // or the browser cannot persist the final set.
+    const incoming = data.patterns.map((row,i) => {
+      const p = custom(row?.signature,row?.title,row?.symbols);
+      if (!p || !/[^·]/.test(p.symbols)) throw new Error('第 ' + (i+1) + ' 个节奏无效，未更改本机节奏库。');
+      return p;
+    });
+    const existing = library(true), known = new Map(names), added = [];
+    for (const p of existing) known.set(p.name,p);
+    let renamed = 0;
+    for (const original of incoming) {
+      let p = original, suffix = 1;
+      while (known.has(p.name) && known.get(p.name).symbols !== p.symbols) {
+        const tail = ' (' + (++suffix) + ')';
+        const root = original.title.slice(0,24-tail.length).replace(/[\uD800-\uDBFF]$/,'').trimEnd();
+        p = custom(original.signature, root + tail, original.symbols);
+      }
+      if (known.has(p.name)) continue;
+      known.set(p.name,p);
+      added.push(p);
+      if (suffix > 1) renamed++;
+    }
+    if (added.length) writeLibrary([...added, ...existing]);
+    return {added:added.length, skipped:incoming.length-added.length, renamed};
   }
   function byId(id) { return decode(id) || ids.get(Number(id)) || ids.get(0); }
   function byName(name) { return names.get(name) || decode(name); }
@@ -146,5 +189,5 @@ const GuitarRhythms = (() => {
     if (selected) select.value = selected.id;
     else if (!inherit) select.value = 0;
   }
-  return {list, byId, byName, fill, describe, meters, custom, library, save};
+  return {list, byId, byName, fill, describe, meters, custom, library, save, backup, restore, storeKey};
 })();

@@ -419,8 +419,8 @@ input[type=checkbox]{accent-color:#c497d5}
 #introPlay{background:#86dbc1;color:#142e26}
 @media(max-width:500px){.vwr .top{gap:5px;padding:6px 8px}.vwr .top .t{font-size:14px}.vwr .top #readerToggle,.vwr .top #rhythmToggle{padding:0 9px}}
 </style>
-<link rel="stylesheet" href="guitar-arranger.css?v=20261213">
-<link rel="stylesheet" href="guitar-workbench.css?v=20261213">
+<link rel="stylesheet" href="guitar-arranger.css?v=20261213b">
+<link rel="stylesheet" href="guitar-workbench.css?v=20261213b">
 </head>
 <body>
 
@@ -759,8 +759,18 @@ input[type=checkbox]{accent-color:#c497d5}
 <dialog id="rhythmWorkbench" aria-labelledby="rwTitle">
   <header>
     <h2 id="rwTitle">节奏工作台</h2>
+    <button id="rwLibraryToggle" aria-expanded="false" aria-controls="rwLibraryPanel">我的节奏</button>
     <button id="rwClose" aria-label="关闭节奏工作台">×</button>
   </header>
+  <section id="rwLibraryPanel" hidden aria-label="我的节奏">
+    <div class="rw-library-tools">
+      <button id="rwExportLibrary">导出全部</button>
+      <button id="rwImportLibrary">导入节奏库</button>
+      <input type="file" id="rwLibraryFile" accept=".json,application/json" hidden>
+    </div>
+    <p id="rwLibraryStatus" role="status"></p>
+    <div id="rwLibraryList"></div>
+  </section>
   <div class="rw-body">
     <div class="rw-fields">
       <label>起始节奏<select id="rwTemplate"></select></label>
@@ -804,12 +814,12 @@ input[type=checkbox]{accent-color:#c497d5}
   </footer>
 </dialog>
 
-<script src="guitar-rhythms.js?v=20261213"></script>
-<script src="guitar-parts.js?v=20261213"></script>
-<script src="guitar-arranger.js?v=20261213"></script>
-<script src="guitar-workbench.js?v=20261213"></script>
+<script src="guitar-rhythms.js?v=20261213b"></script>
+<script src="guitar-parts.js?v=20261213b"></script>
+<script src="guitar-arranger.js?v=20261213b"></script>
+<script src="guitar-workbench.js?v=20261213b"></script>
 <script src="angel-score.js"></script>
-<script src="hourai-score.js?v=20261213"></script>
+<script src="hourai-score.js?v=20261213b"></script>
 <script>
 (function(){
 'use strict';
@@ -2691,7 +2701,7 @@ GuitarRhythms.fill(ctPattern);
 function resolveChord(name){return GuitarParts.chord(name,CHORD_DEFS);}
 var arranger=GuitarArranger.mount({
   chord:resolveChord,
-  onWorkbench:function(index,section){openWorkbench('section',index,section);},
+  onWorkbench:function(index,section){openWorkbench('section',{sectionIndex:index,section:section});},
   drawDiagram:drawChordDiagram, onEdit:draftChanged, onPlay:previewDraft,
   onStop:function(){if(draftActive)stopPlayback();},
   onHear:hearDraftNote, isPlaying:function(){return draftActive;}
@@ -2776,6 +2786,7 @@ function previewDraft(fromIndex){
 var workbench=GuitarWorkbench.mount({
   chord:resolveChord,
   play:playTab,stop:stopPlayback,
+  download:ctDownload,onLibraryChange:refreshLibraryMenus,
   onChange:function(origin,pattern,sectionIndex){
     if(origin==='song' && pattern?.signature==='4/4')setSongRhythm(pattern);
     else refreshRhythms(pattern || GuitarRhythms.byId(0));
@@ -2789,11 +2800,26 @@ var workbench=GuitarWorkbench.mount({
     updateWorkbenchSummary();
   }
 });
+function refreshLibraryMenus(){
+  // Updating menu options must not replace lyric inputs, reset undo history
+  // or change the rhythm currently being played in another tab.
+  var remember=function(select){return GuitarRhythms.byId(select.value);};
+  GuitarRhythms.fill(songPattern,remember(songPattern),{signature:'4/4'});
+  GuitarRhythms.fill(rhythmSelect,remember(rhythmSelect));
+  GuitarRhythms.fill(ctPattern,remember(ctPattern));
+  arranger.refreshRhythms();
+  updateWorkbenchSummary();
+}
+window.addEventListener('storage',function(event){
+  if(event.key!==GuitarRhythms.storeKey && event.key!==null)return;
+  refreshLibraryMenus();
+  workbench.refreshLibrary();
+});
 function updateWorkbenchSummary(){
   var count=GuitarRhythms.library().length;
   document.getElementById('workbenchSummary').textContent=count?'我的节奏 · '+count+' 种':'点拍格，编扫弦与指弹';
 }
-function openWorkbench(origin,sectionIndex,section){
+function openWorkbench(origin,{sectionIndex,section,preset}={}){
   stopRoll();stopMetro();stopDraftAudio();stopPlayback();
   if(origin==='draft' || origin==='section'){
     var chords=(section || arranger.track()).items.filter(item=>!item.single && resolveChord(item.chord));
@@ -2802,7 +2828,7 @@ function openWorkbench(origin,sectionIndex,section){
       tempo:ctETempo.value,capo:ctECapo.value,sectionIndex:sectionIndex
     });
   }else if(origin==='home'){
-    workbench.open(origin,null,{});
+    workbench.open(origin,preset,{});
   }else{
     workbench.open(origin,GuitarRhythms.byId(rhythmSelect.value),{
       tempo:mBpmV_,capo:getMeta(currentSongId).capo,chords:document.getElementById('rhythmChords').value
@@ -2813,7 +2839,14 @@ document.getElementById('arrWorkbench').onclick=function(){openWorkbench('draft'
 document.getElementById('readerWorkbench').onclick=function(){openWorkbench(currentSongId==='tianshi'?'song':'reader');};
 document.getElementById('workbenchCard').onclick=function(){openWorkbench('home');};
 updateWorkbenchSummary();
-if(location.hash==='#rhythm-workbench')openWorkbench('home');
+function openRhythmLink(){
+  var match=/^#rhythm-workbench(?:\/(\d+))?$/.exec(location.hash);
+  if(match && !workbench.isOpen() && !vwr.classList.contains('on') && !ctOvl.classList.contains('on')){
+    openWorkbench('home',{preset:GuitarRhythms.list.find(p=>p.id===Number(match[1]))});
+  }
+}
+openRhythmLink();
+window.addEventListener('hashchange',openRhythmLink);
 
 // Keyboard
 document.addEventListener('keydown', function(e){

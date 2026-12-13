@@ -622,6 +622,10 @@ const GuitarArranger = (() => {
       box.append(button('粘贴歌词或和弦进行', () => pasteLyrics(index), 'arr-link'));
       return box;
     }
+    function fillSectionMenu(select, selected) {
+      GuitarRhythms.fill(select, selected, {inherit:true});
+      select.options[0].after(new Option('＋ 自编本段节奏','compose'));
+    }
     function renderSection(sec, index) {
       const node = el('section', 'arr-section');
       node.dataset.section = index;
@@ -633,9 +637,9 @@ const GuitarArranger = (() => {
       if (sec.items.length || sec.lines.some(line => line.segments)) {
         const pattern = el('select');
         pattern.setAttribute('aria-label', '本段节奏');
-        GuitarRhythms.fill(pattern, GuitarRhythms.byName(sec.style?.value), {inherit:true});
+        pattern.className = 'arr-section-rhythm';
+        fillSectionMenu(pattern, GuitarRhythms.byName(sec.style?.value));
         const previous = pattern.value;
-        pattern.options[0].after(new Option('＋ 自编本段节奏','compose'));
         pattern.onchange = () => {
           if (pattern.value === 'compose') {
             pattern.value = previous;
@@ -830,6 +834,11 @@ const GuitarArranger = (() => {
       },
       track:() => track, mark, keyboard,
       setSectionPattern(index, pattern) { changeStyle(index,pattern.id); },
+      refreshRhythms() {
+        for (const select of sheet.querySelectorAll('.arr-section-rhythm')) {
+          fillSectionMenu(select,select.value === '' ? null : GuitarRhythms.byId(select.value));
+        }
+      },
       hasDialog:() => options.open || paste.open || !!layout.querySelector('dialog[open]')
     };
   }

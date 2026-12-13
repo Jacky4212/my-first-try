@@ -9,15 +9,104 @@ const GuitarWorkbench = (() => {
   const actions = {...palettes.strum, ...palettes.pick, ...palettes.pinch};
   const R = GuitarRhythms;
 
-  function mount({chord, play, stop, onChange}) {
+  function mount({chord, play, stop, onChange, download, onLibraryChange}) {
     const dialog = document.getElementById('rhythmWorkbench');
     const el = id => document.getElementById('rw' + id);
     const grid = el('Grid'), palette = el('Palette'), source = el('Template');
     const meter = el('Meter'), division = el('Division'), title = el('Name');
     const tempo = el('Tempo'), chordInput = el('Chords'), preview = el('Play');
     const message = el('Status'), confirm = el('Confirm');
+    const libraryPanel = el('LibraryPanel'), libraryToggle = el('LibraryToggle');
+    const libraryStatus = el('LibraryStatus'), libraryFile = el('LibraryFile');
     const undo = [], redo = [];
     let model, origin, sectionIndex, capo, tool, playing, current, nextName, defaultChords;
+
+    function nextTitle(items) {
+      const used = new Set(items.map(p => p.title));
+      let n=1;
+      while (used.has('我的节奏 ' + n)) n++;
+      return '我的节奏 ' + n;
+    }
+    function fillTemplates() {
+      R.fill(source,model.source === '' ? null : R.byId(model.source));
+      source.prepend(new Option('空白节奏',''));
+      source.value = model.source;
+    }
+    function drawLibrary(items) {
+      const list = el('LibraryList');
+      list.replaceChildren();
+      el('ExportLibrary').disabled = !items.length;
+      libraryStatus.textContent = items.length
+        ? '共 ' + items.length + ' 种。点一行即可编辑。导入时跳过重复节奏，同名的不同弹法会另存。'
+        : '本机还没有自编节奏。可以从工作台保存，也可以导入其他设备上的节奏库。';
+      for (const p of items) {
+        const row = document.createElement('button');
+        const tag = document.createElement('span'), name = document.createElement('strong');
+        const score = document.createElement('span'), edit = document.createElement('span');
+        tag.textContent = p.signature;
+        name.textContent = p.title;
+        score.textContent = p.steps.map((s,i) => (i && i%p.divisions===0 ? ' ' : '') + s.symbol).join('');
+        edit.textContent = '编辑';
+        row.append(tag,name,score,edit);
+        row.onclick = () => {
+          showLibrary(false);
+          source.value = p.id;
+          source.onchange();
+          source.focus();
+        };
+        list.append(row);
+      }
+    }
+    function showLibrary(open) {
+      if (open && playing) stop();
+      libraryPanel.hidden = !open;
+      dialog.querySelector('.rw-body').hidden = open;
+      dialog.querySelector('footer').hidden = open;
+      libraryToggle.setAttribute('aria-expanded',String(open));
+      libraryToggle.textContent = open ? '返回编辑' : '我的节奏';
+      el('Title').textContent = open ? '我的节奏' : '节奏工作台';
+      if (open) {
+        confirm.hidden = true;
+        drawLibrary(R.library());
+        libraryPanel.scrollTop = 0;
+      }
+    }
+    function refreshLibrary() {
+      if (!dialog.open) return;
+      const items = R.library(), available = nextTitle(items);
+      if (model.title === nextName && !R.byId(model.source).custom) {
+        model = {...model,title:available};
+        title.value = available;
+      }
+      nextName = available;
+      fillTemplates();
+      updateSave();
+      if (!libraryPanel.hidden) drawLibrary(items);
+    }
+    libraryToggle.onclick = () => showLibrary(libraryPanel.hidden);
+    el('ExportLibrary').onclick = () => {
+      try {
+        const data = R.backup();
+        download(new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}),'我的吉他节奏.json');
+        libraryStatus.textContent = '已导出 ' + data.patterns.length + ' 种节奏。换设备后，点「导入节奏库」选择刚下载的文件。';
+      } catch (error) {libraryStatus.textContent = error.message;}
+    };
+    el('ImportLibrary').onclick = () => libraryFile.click();
+    libraryFile.onchange = async () => {
+      const file = libraryFile.files[0];
+      if (!file) return;
+      libraryFile.value = '';
+      try {
+        const data = JSON.parse(await file.text());
+        const result = R.restore(data);
+        refreshLibrary();
+        if (result.added) onLibraryChange();
+        libraryStatus.textContent = '新增 ' + result.added + ' 种，跳过重复 ' + result.skipped + ' 种。' +
+          (result.renamed ? '其中 ' + result.renamed + ' 种重名，已自动另存。' : '');
+      } catch (error) {
+        libraryStatus.textContent = error instanceof SyntaxError ? '文件内容有误，请选择节奏库 JSON 备份。' : error.message;
+      }
+    };
 
     function selectTool(mode, symbol) {
       const options = palettes[mode];
@@ -62,6 +151,7 @@ const GuitarWorkbench = (() => {
       const pattern = R.custom(signature, '试听', symbols);
       meter.value = signature;
       source.value = model.source;
+      if (source.value !== model.source) fillTemplates();
       title.value = model.title;
       const choices = signature === '12/8' ? [[3,'3 格']]
         : signature === '6/8' ? [[3,'3 格'], [6,'6 格']]
@@ -224,8 +314,12 @@ const GuitarWorkbench = (() => {
         ask('放弃未保存的节奏吗？','放弃',close);
       } else close();
     }
-    el('Close').onclick = requestClose;
-    dialog.oncancel = event => {event.preventDefault(); requestClose();};
+    el('Close').onclick = () => {showLibrary(false);requestClose();};
+    dialog.oncancel = event => {
+      event.preventDefault();
+      if (libraryPanel.hidden) requestClose();
+      else {showLibrary(false);libraryToggle.focus();}
+    };
     el('Delete').onclick = () => {
       const p = R.byId(model.source);
       if (!p.custom) return;
@@ -248,6 +342,10 @@ const GuitarWorkbench = (() => {
     dialog.onkeydown = event => {
       if (!(event.ctrlKey || event.metaKey) || event.isComposing) return;
       const key = event.key.toLowerCase();
+      if (!libraryPanel.hidden) {
+        if (key === 's') {event.preventDefault();el('ExportLibrary').click();}
+        return;
+      }
       if (key === 's') {event.preventDefault(); el('Save').click(); return;}
       if (event.target.matches('input')) return;
       if (key === 'z' || key === 'y') {
@@ -256,6 +354,7 @@ const GuitarWorkbench = (() => {
       }
     };
     return {
+      refreshLibrary,
       isOpen:() => dialog.open,
       open(context, initial, settings) {
         origin = context;
@@ -265,13 +364,10 @@ const GuitarWorkbench = (() => {
         tempo.value = settings.tempo || 90;
         chordInput.value = settings.chords || 'C G Am F';
         undo.length = redo.length = 0;
-        const used = new Set(R.library().map(p => p.title));
-        let n=1;
-        while (used.has('我的节奏 ' + n)) n++;
-        nextName = '我的节奏 ' + n;
-        R.fill(source,initial);
-        source.prepend(new Option('空白节奏',''));
+        nextName = nextTitle(R.library());
         model = fromTemplate(initial);
+        showLibrary(false);
+        fillTemplates();
         selectTool(initial && !/[↓↑⇓×]/.test(initial.symbols) ? 'pick' : 'strum');
         render();
         dialog.showModal();
