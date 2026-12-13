@@ -1,0 +1,118 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const S=require('../guitar-sound.js');
+const P=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../guitar-parts.js'),'utf8')+'\nGuitarParts');
+const stroke={duration:2,pitch:55,string:3,strum:true,velocity:85};
+function context(sampleRate) {
+  return {sampleRate,createBuffer(channels,length,sr) {
+    const data=Array.from({length:channels},()=>new Float32Array(length));
+    return {sampleRate:sr,length,duration:length/sr,getChannelData:i=>data[i]};
+  }};
+}
+function rms(data) {
+  let sum=0;
+  for (const x of data) sum+=x*x;
+  return Math.sqrt(sum/data.length);
+}
+
+test('a returning pick damps just its own string beneath the next attack',()=>{
+  for (const spb of [.2,.6,1.1]) for (const gap of [spb/6,spb/4,spb/2,spb]) {
+    const e=S.envelope(stroke,{gap,nextPitch:55,spb});
+    assert.ok(e.hold>gap-.014);
+    assert.ok(S.amplitude(gap,e.hold,e.fade)>.85);
+    assert.ok(e.hold+e.fade>gap && e.hold+e.fade<gap+.08);
+    const other=S.envelope(stroke,{spb});
+    assert.equal(S.amplitude(gap,other.hold,other.fade),1);
+  }
+});
+
+test('chord changes, common notes, open beats, the final chord and cuts have distinct releases',()=>{
+  const off=(note,params)=>S.envelope({...stroke,...note},{spb:.6,...params});
+  const normal=off({},{gap:2,nextPitch:57});
+  const common=off({},{gap:2,nextPitch:55});
+  const rings=off({trailingBeats:1.5});
+  const last=off({},{final:true});
+  const mute=off({muted:true},{final:true});
+  assert.ok(normal.hold===1.2 && common.hold>normal.hold);
+  assert.ok(normal.fade<rings.fade && rings.fade<last.fade);
+  assert.ok(last.fade>1 && mute.hold+mute.fade<.10);
+  const loop=off({trailingBeats:2},{gap:1.2,final:true,loop:true});
+  assert.ok(loop.hold+loop.fade<1.28);
+});
+
+test('the release is continuous, falls progressively and never jumps up after seeking',()=>{
+  const hold=.34,fade=.71;
+  let prev=1;
+  for (let n=0;n<=100;n++) {
+    const value=S.amplitude(hold+fade*n/100,hold,fade);
+    assert.ok(value>=0 && value<=prev && prev-value<.03);
+    prev=value;
+  }
+  assert.ok(prev<1e-8);
+  const points=[];
+  const record=(value,time)=>points.push({value,time});
+  S.applyGain({setValueAtTime:record,linearRampToValueAtTime:record},1.1,.45,hold,fade,.72,.18);
+  assert.equal(points[0].value,0);
+  assert.ok(points[1].value<.23);
+  assert.ok(points.at(-1).value<1e-8 && Math.abs(points.at(-1).time-1.43)<1e-9);
+  for (let i=2;i<points.length;i++) {
+    assert.ok(points[i].time>points[i-1].time && points[i].value<=points[i-1].value);
+  }
+});
+
+test('the short stereo room has no direct tap or steady noise floor',()=>{
+  for (const sr of [44100,48000]) {
+    const room=S.room(context(sr));
+    assert.equal(room,S.room(context(sr)));
+    const a=room.getChannelData(0), b=room.getChannelData(1);
+    assert.ok(room.duration<.6 && room.duration>.4);
+    assert.equal(rms(a.subarray(0,Math.floor(sr*.008))),0);
+    assert.notDeepEqual(a.subarray(0,Math.ceil(sr*.015)),b.subarray(0,Math.ceil(sr*.015)));
+    assert.ok(rms(a.subarray(-Math.round(sr*.07)))<rms(a.subarray(0,Math.round(sr*.1)))*.002);
+  }
+});
+
+test('all six strings stay inside each fast sixteenth or compound strum',()=>{
+  for (const bpm of [50,82,180,300]) for (const n of [2,4,6]) {
+    const steps=Array.from({length:n},(_,i)=>({beat:i/n,symbol:i%2?'↑':'↓',strings:[6,5,4,3,2,1]}));
+    const notes=P.strokeNotes(steps,1,[0,2,2,0,0,0],0,bpm);
+    assert.equal(notes.length,n*6);
+    for (let i=0;i<n;i++) {
+      const group=notes.slice(i*6,i*6+6);
+      assert.equal(group[0].beat,i/n);
+      assert.equal(group[0].string,i%2?1:6);
+      assert.ok(group.at(-1).beat<(i+1)/n);
+      assert.ok(group.every((v,j)=>j===0 || v.beat>group[j-1].beat));
+    }
+  }
+});
+
+test('the transcriber’s synthetic option stays tuned and ringing across sample rates',()=>{
+  for (const sr of [44100,48000]) for (const midi of [40,45,50,55,59,64,76]) {
+    const ctx=context(sr);
+    const buffer=S.pluck(ctx,midi);
+    assert.equal(S.pluck(ctx,midi),buffer);
+    const x=buffer.getChannelData(0);
+    const sustain=rms(x.subarray(Math.round(sr*.47),Math.round(sr*.65)));
+    assert.ok(sustain>.025 && sustain<.25,midi+' level '+sustain);
+    const period=sr/(440*2**((midi-69)/12));
+    // Locate the autocorrelation peak over many periods, so a single
+    // discrete sample of lag has much less than a cent of pitch error.
+    const cycles=Math.round(.26*sr/period);
+    const expected=period*cycles;
+    let max=-Infinity, lag=0;
+    for (let d=Math.round(expected)-10;d<=Math.round(expected)+10;d++) {
+      let xy=0,xx=0,yy=0;
+      for (let i=Math.round(sr*.14);i<sr*.41;i++) {
+        xy+=x[i]*x[i+d];xx+=x[i]*x[i];yy+=x[i+d]*x[i+d];
+      }
+      const value=xy/Math.sqrt(xx*yy);
+      if (value>max){max=value;lag=d;}
+    }
+    assert.ok(max>.91 && Math.abs(1200*Math.log2(lag/expected))<1.5,midi+' pitch at '+sr);
+  }
+});

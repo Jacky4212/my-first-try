@@ -458,7 +458,8 @@
 </dialog>
 
 <script src="guitar-rhythms.js?v=20261214a"></script>
-<script src="guitar-parts.js?v=20261214a"></script>
+<script src="guitar-sound.js?v=20261214b"></script>
+<script src="guitar-parts.js?v=20261214b"></script>
 <script src="guitar-player.js?v=20261214a"></script>
 <script src="guitar-tab.js?v=20261214a"></script>
 <script src="guitar-tab-editor.js?v=20261214a"></script>
@@ -751,7 +752,7 @@ function playIntro(fromBeat){
         var duration=Math.min(next-beat+(pair[0]>=4?0.75:0.375)+tail,
           chordEnd-beat+(bar===scoreBars.length-1 && next===4?tail:0));
         var strum=bar>=50, upstroke=Math.round(beat*4)%2===1;
-        var stroke=strum ? stringIndex*(upstroke?0.006:0.009)*mBpmV_/60 : 0;
+        var stroke=strum ? GuitarParts.strumDelay(stringIndex,upstroke,mBpmV_,beat) : 0;
         var velocity=pair[0]>=4?96:84;
         if(strum){
           var changesMidBar=laterChords[bar-8].includes('/');
@@ -760,7 +761,7 @@ function playIntro(fromBeat){
           velocity=(upstroke?61:beat%1===0?91:78)-stringIndex*2;
         }
         notes.push({string:pair[0],fret:pair[1],beat:beat+stroke,pitch:tuning[pair[0]-1]+pair[1]+capo,
-          duration:duration,solo:solo,strum:strum,velocity:velocity});
+          duration:duration,solo:solo,strum:strum,up:strum && upstroke,velocity:velocity});
       });
     });
     return {notes:notes};
@@ -1490,119 +1491,12 @@ document.getElementById('tscDownloadMidi').addEventListener('click', function(){
 });
 document.getElementById('tscNew').addEventListener('click',function(){stopPlayback();showUpload();});
 
-// ===== Playback engine (Karplus-Strong guitar synthesis + reverb) =====
+// ===== Score playback, sample loading and transport =====
 var _pbCtx = null;
 
 var _pbTimer = null;
 var _pbPlaying = false;
 var _pbBarIdx = -1;
-
-var _REVERB_IR = null;
-function _getReverb(ctx) {
-  // Generate a simple reverb impulse response (algorithmic)
-  if (_REVERB_IR && _REVERB_IR.sampleRate === ctx.sampleRate) return _REVERB_IR;
-  var sr = ctx.sampleRate;
-  var len = Math.floor(sr * 0.72);
-  var buf = ctx.createBuffer(2, len, sr);
-  for (var ch = 0; ch < 2; ch++) {
-    var d = buf.getChannelData(ch);
-    var firstReflection = Math.round(sr * (ch ? 0.017 : 0.013));
-    var diffuseStart = Math.round(sr * 0.028);
-    d[firstReflection] = 1;
-    var smoothed = 0;
-    for (var i = diffuseStart; i < len; i++) {
-      smoothed = 0.6 * smoothed + 0.4 * (Math.random() * 2 - 1);
-      d[i] = smoothed * Math.pow(0.001, (i - diffuseStart) / (len - diffuseStart));
-    }
-  }
-  _REVERB_IR = buf;
-  return buf;
-}
-
-function createKSBuffer(ctx, freq, durSec, velocity) {
-  var sr = ctx.sampleRate;
-  var period = Math.max(2, Math.round(sr / freq));
-  // Ring time: 3x notated, frequency-dependent extension for low notes
-  var ringTime = Math.max(durSec, 0.3) * 3;
-  if (freq < 150) ringTime = Math.max(ringTime, 3.0);
-  else if (freq < 250) ringTime = Math.max(ringTime, 2.0);
-  else if (freq < 400) ringTime = Math.max(ringTime, 1.2);
-  var totalSamples = Math.floor(sr * ringTime);
-  var buf = ctx.createBuffer(1, totalSamples, sr);
-  var d = buf.getChannelData(0);
-
-  // ——— Lowpass-filtered noise burst (softer, warmer attack) ———
-  var noiseLP = 0;
-  for (var i = 0; i < period && i < totalSamples; i++) {
-    noiseLP += (Math.random() * 2 - 1 - noiseLP) * 0.25;
-    d[i] = noiseLP;
-  }
-
-  // ——— Frequency-dependent decay (low notes ring longer) ———
-  // t60 = time for -60dB, ~3.5s at 80Hz, ~1s at 1kHz
-  var t60 = 4.0 - (freq - 80) / 3500 * 3.0;
-  t60 = Math.max(0.8, Math.min(4.5, t60));
-  var decay = Math.pow(0.001, 1 / (t60 * sr));
-
-  // ——— One-pole lowpass in feedback loop for warmer tone ———
-  var lpCoeff = Math.min(0.85, 0.1 + freq / 2000 * 0.45);
-  var lpState = 0;
-
-  // ——— DC blocker (prevents low-frequency rumble/click) ———
-  var dcPrevIn = 0, dcPrevOut = 0;
-  var DC_R = 0.995;
-
-  for (var i = period; i < totalSamples; i++) {
-    // Basic KS: two-point average
-    var avg = (d[i - period] + (i > period ? d[i - period - 1] : d[i - period])) * 0.5;
-    // Warm up via one-pole lowpass
-    lpState += lpCoeff * (avg - lpState);
-    var sample = lpState * decay;
-    // DC blocker: y(n) = x(n) - x(n-1) + R * y(n-1)
-    var dcOut = sample - dcPrevIn + DC_R * dcPrevOut;
-    dcPrevIn = sample;
-    dcPrevOut = dcOut;
-    d[i] = dcOut;
-  }
-
-  // ——— Envelope: quick attack, long sustain, gentle release ———
-  var amp = (velocity || 100) / 127 * 0.4;
-  var atkLen = Math.min(period, Math.floor(sr * 0.003));
-  var susLen = Math.floor(sr * Math.max(durSec, 0.5));
-  for (var i = 0; i < totalSamples; i++) {
-    var env;
-    if (i < atkLen) {
-      env = i / atkLen;
-    } else if (i < susLen) {
-      env = 1;
-    } else {
-      var rt = (i - susLen) / (totalSamples - susLen);
-      env = 1 - rt * rt * 0.95;  // quadratic fade to near-zero
-    }
-    d[i] *= amp * Math.max(0, env);
-  }
-
-  return buf;
-}
-
-function _ensurePlaybackGraph(ctx) {
-  // Build shared graph: dry -> destination, wet -> reverb -> destination
-  var dry = ctx.createGain();
-  dry.gain.value = 0.45;
-  dry.connect(ctx.destination);
-
-  var reverb = ctx.createConvolver();
-  reverb.buffer = _getReverb(ctx);
-  reverb.normalize = true;
-
-  var wet = ctx.createGain();
-  wet.gain.value = 0.14;
-  wet.connect(ctx.destination);
-
-  reverb.connect(wet);
-
-  return { dry: dry, reverb: reverb };
-}
 
 var sampleRoots = [[40,'E2'],[45,'A2'],[50,'D3'],[55,'G3'],[59,'B3'],[64,'E4'],[69,'A4'],[74,'D5']];
 // Lead-in measured from the MP3 attack. Keep a few milliseconds of the pick transient.
@@ -1637,16 +1531,10 @@ function loadBank(ctx,instrument,roots){
   return banks[instrument];
 }
 
-function setGuitarSample(source,bank,pitch){
-  var index=0;
-  sampleRoots.forEach(function(root,i){
-    if(Math.abs(root[0]-pitch)<Math.abs(sampleRoots[index][0]-pitch))index=i;
-  });
-  source.buffer=bank[index];
-  source.playbackRate.value=Math.pow(2,(pitch-sampleRoots[index][0])/12);
-  return guitarLeadIn[index];
+async function loadGuitar(ctx) {
+  const buffers=await loadBank(ctx,'guitar',sampleRoots);
+  return buffers.map((buffer,i)=>({buffer,pitch:sampleRoots[i][0],offset:guitarLeadIn[i]}));
 }
-var releaseScale=1.44;
 var scheduleTimer=null, activeLoop=null;
 var currentTransport=null;
 // Suspending the audio clock preserves the attack, ringing strings and room tail
@@ -1699,8 +1587,8 @@ async function playTab(data) {
     _pbPlaying=true;
     if(player)currentTransport=session={player:player,ctx:ctx,paused:false};
     await ctx.resume();
-    if(data.intro) [samples,piano]=await Promise.all([loadBank(ctx,'guitar',sampleRoots),loadBank(ctx,'piano',pianoRoots)]);
-    else if(data.angel || data.draft || data.rhythm || data.loop || document.getElementById('tscTone').value==='sample') samples=await loadBank(ctx,'guitar',sampleRoots);
+    if(data.intro) [samples,piano]=await Promise.all([loadGuitar(ctx),loadBank(ctx,'piano',pianoRoots)]);
+    else if(data.angel || data.draft || data.rhythm || data.loop || document.getElementById('tscTone').value==='sample') samples=await loadGuitar(ctx);
   } catch(error){
     if(!ctx || ctx === _pbCtx){
       stopPlayback();
@@ -1714,7 +1602,7 @@ async function playTab(data) {
   }
   if(ctx !== _pbCtx) return;
   if(player)player.setMode('playing');
-  var graph = _ensurePlaybackGraph(ctx);
+  var graph = GuitarSound.graph(ctx);
 
   var tempo = data.tempo || 120;
   var spb = 60 / tempo;
@@ -1727,79 +1615,55 @@ async function playTab(data) {
 
   var meter=data.meter||4;
   var queue=[];
+  var scoreEnd=data.totalBeats ?? bars.length*meter;
+  var ringingUntil=0;
   function queueGuitar(sourceBars, startBar){
-    var events = [];
-    sourceBars.forEach(function(bar,i){
-      bar.notes.forEach(function(note){ events.push({note:note, beat:(startBar+i)*meter+note.beat}); });
+    const events=[];
+    sourceBars.forEach((bar,i)=>{
+      for (const note of bar.notes) events.push({note,beat:(startBar+i)*meter+note.beat});
     });
-    events.sort(function(a,b){return b.beat-a.beat;});
-    var nextBeat = {};
-    events.forEach(function(event){
-      if(event.beat>=right)return;
-      var note=event.note;
-      var gap=Math.min(nextBeat[note.string] ?? Infinity,right)-event.beat;
-      nextBeat[note.string]=event.beat;
-      var end=event.beat+Math.min(note.duration,gap);
-      if(gap>0 && note.duration>0 && end>left && (event.beat>=left || (player&&!note.muted))){
-        queue.push({beat:event.beat,end:end,startVoice:function(at=event.beat,skip=0){
-          startGuitar(event,gap,at,skip);
-        }});
+    events.sort((a,b)=>b.beat-a.beat);
+    const next=new Map();
+    const edge=data.loop ? (startBar+sourceBars.length)*meter : right;
+    const looping=!!(data.loop || range);
+    if (data.loop && events.length) {
+      // The workbench schedules one bar at a time so a rhythm can be
+      // edited while it plays. Look ahead without scheduling that bar.
+      for (const note of data.loop.bar(startBar+sourceBars.length).notes) {
+        const beat=edge+note.beat;
+        if (beat<(next.get(note.string)?.beat ?? Infinity)) next.set(note.string,{beat,note});
       }
-    });
-  }
-  function startGuitar(event, nextStringGap, at, skip){
-    var n=event.note, length=Math.min(n.duration, nextStringGap)-skip;
-    nextStringGap-=skip;
-    var start=now+at*spb, duration=Math.max(0.01,length*spb);
-    var src = ctx.createBufferSource();
-    var pitch = n.pitch + (data.demo ? window._tscCapo : 0);
-    var leadIn=0;
-    if(samples){
-      leadIn=setGuitarSample(src,samples,pitch)+skip*spb*src.playbackRate.value;
-      if(leadIn>=src.buffer.duration)return;
-    } else {
-      src.buffer = createKSBuffer(ctx,440*Math.pow(2,(pitch-69)/12),duration,n.velocity);
     }
-    var gain = ctx.createGain(), volume = samples ? (n.velocity || 90)/180 : 1;
-    gain.gain.setValueAtTime(skip?0:volume,start);
-    if(skip)gain.gain.linearRampToValueAtTime(volume,start+Math.min(.008,duration*.15));
-    // Keep the attack clear on fast runs; allow bass strings a longer release.
-    var bass = n.string >= 4;
-    var release = Math.min(duration * (bass ? 0.52 : 0.46), bass ? 0.46 : 0.32);
-    if(nextStringGap <= n.duration) release = Math.min(release, duration*0.32, 0.14);
-    if(n.strum){
-      // Damp the previous vibration as the pick strikes, keeping the recorded decay until then.
-      release=Math.min(nextStringGap<=n.duration ? 0.055 : 0.11, duration*0.4);
-      duration+=release;
+    const lastBeat=events[0]?.beat;
+    for (const event of events) {
+      const {beat,note}=event;
+      if (beat>=edge || !(note.duration>0)) continue;
+      const following=next.get(note.string);
+      const gap=(following?.beat ?? right)-beat;
+      if (gap<=0) continue;
+      next.set(note.string,event);
+      const sound=data.demo ? {...note,pitch:note.pitch+window._tscCapo} : note;
+      const timing=GuitarSound.envelope(note,{
+        spb,gap:gap*spb,nextPitch:following?.note.pitch,loop:looping,
+        final:!looping && (beat+note.duration>=scoreEnd-.12 ||
+          ((lastBeat-beat)*spb<.08 && note.trailingBeats>0))
+      });
+      // Seeking into a new chord shouldn't retrigger the previous
+      // chord's release. Ongoing playback still gets the entire fade.
+      const end=beat+Math.min(gap,note.duration);
+      if (end<=left || (beat<left && (!player || note.muted))) continue;
+      queue.push({beat,end,startVoice(at=beat,skip=0) {
+        const voice=GuitarSound.playString(ctx,graph,samples,sound,now+at*spb,
+          skip*spb,beat,timing);
+        if (voice) ringingUntil=Math.max(ringingUntil,voice.end);
+      }});
     }
-    var fadeStart = start + duration - release;
-    release *= releaseScale;
-    // Fade a ringing final stroke gently across trailing empty subdivisions.
-    var extraTail = Math.min((n.trailingBeats || 0)*spb*0.45, 0.32);
-    release += Math.min(extraTail, Math.max(0, start + nextStringGap*spb + 0.12 - fadeStart - release));
-    var end = fadeStart + release;
-    var silentRamp = Math.min(0.008, release*0.15);
-    gain.gain.setValueAtTime(volume, fadeStart);
-    gain.gain.exponentialRampToValueAtTime(volume*0.012, end-silentRamp);
-    gain.gain.linearRampToValueAtTime(0, end);
-    if(n.muted){
-      // A palm chop keeps the pick transient but damps the pitched tail.
-      var damp=ctx.createBiquadFilter();
-      damp.type='lowpass';
-      damp.frequency.setValueAtTime(1800,start);
-      damp.frequency.exponentialRampToValueAtTime(340,start+.035);
-      src.connect(damp); damp.connect(gain);
-    }else src.connect(gain);
-    gain.connect(graph.dry); gain.connect(graph.reverb);
-    src.start(start,leadIn); src.stop(end);
-    src.onended=function(){src.disconnect();if(damp)damp.disconnect();gain.disconnect();};
   }
   queueGuitar(bars,0);
 
   if(data.intro){
     pianoBus=ctx.createGain(); pianoBus.gain.value=vocalTrack.checked?0.32:0;
-    pianoBus.connect(ctx.destination);
-    pianoBus.connect(graph.reverb);
+    pianoBus.connect(graph.piano);
     var melody=[];
     houraiOrder.forEach(function(number,i){
       pianoEvents(number).forEach(function(n){melody.push({pitch:n.pitch,beat:i*4+n.beat,duration:n.duration});});
@@ -1812,19 +1676,19 @@ async function playTab(data) {
       pianoRoots.forEach(function(r,j){if(Math.abs(r[0]-pitch)<Math.abs(pianoRoots[root][0]-pitch))root=j;});
       var src=ctx.createBufferSource(), env=ctx.createGain();
       src.buffer=piano[root]; src.playbackRate.value=Math.pow(2,(pitch-pianoRoots[root][0])/12);
-      var start=now+at*spb, length=(end-n.beat-skipped)*spb;
-      var next=melody[i+1], repeated=next && next.pitch===n.pitch;
-      var release=repeated?Math.min(.065,length*.25):next && next.pitch?Math.min(.18,spb*.24):Math.min(.30,spb*.40);
-      release *= releaseScale;
-      var lift=start+length-(repeated?Math.min(.04,length*.15):0);
-      env.gain.setValueAtTime(0,start);
-      env.gain.linearRampToValueAtTime(1,start+Math.min(.006,length*.2));
-      env.gain.setValueAtTime(1,lift);
-      env.gain.exponentialRampToValueAtTime(.001,lift+release);
+      const start=now+at*spb, length=(end-n.beat)*spb, age=skipped*spb;
+      const next=melody[i+1], repeated=next && next.pitch===n.pitch;
+      const fade=repeated ? Math.min(.105,length*.4) :
+        next?.pitch ? Math.min(.22,spb*.30) : Math.min(.48,spb*.6);
+      const hold=length-(repeated?Math.min(.014,length*.08):0);
+      const level=[.95,1.04,1.10,.95,1,1.04,1.07,1.09][root];
+      GuitarSound.applyGain(env.gain,start,level,hold,fade,age);
+      const offset=[.009,.009,.010,.010,.008,.010,.007,.006][root]+age*src.playbackRate.value;
+      if (offset>=src.buffer.duration) return;
       src.connect(env); env.connect(pianoBus);
-      var skip=skipped*spb*src.playbackRate.value;
-      if(skip>=src.buffer.duration)return;
-      src.start(start,skip); src.stop(lift+release);
+      const stop=start+hold+fade-age;
+      ringingUntil=Math.max(ringingUntil,stop);
+      src.start(start,offset); src.stop(stop);
       src.onended=function(){src.disconnect();env.disconnect();};
       }});
     });
@@ -1858,8 +1722,7 @@ async function playTab(data) {
   schedule();
   // Highlight
   var totalBars = bars.length;
-  var totalBeats = data.totalBeats ?? totalBars * meter;
-  var endTime = now + totalBeats * spb;
+  var endTime = now + scoreEnd * spb;
   var activeChange;
 
   function updateHighlight() {
@@ -1907,8 +1770,8 @@ async function playTab(data) {
 
     }
 
-    var tail=data.draft?0.55:(data.intro?0.32*releaseScale+graph.reverb.buffer.duration:2);
-    if(range || ctx.currentTime < endTime + tail){
+    // Let the final strings and room finish, including in the editor.
+    if(range || ctx.currentTime < Math.max(endTime,ringingUntil+graph.tail)){
       if(!session?.paused)_pbTimer=requestAnimationFrame(updateHighlight);
     }else stopPlayback(true);
   }
@@ -1944,9 +1807,7 @@ function stopPlayback(ended=false) {
   _pbPlaying = false;
   if (_pbTimer) { cancelAnimationFrame(_pbTimer); _pbTimer = null; }
 
-  if (_pbCtx && _pbCtx.state !== 'closed') {
-    try { _pbCtx.close(); } catch(e) {}
-  }
+  GuitarSound.close(_pbCtx);
   _pbCtx = null;
 
   var prev = tscAtRender.querySelector('.tsc-bar-playing');
@@ -2240,7 +2101,7 @@ function ctOpenEditor(tabId,example=false){
   ctAudioStatus.textContent="";
   ctEditingId = tabId || null; ctTpOffset = 0; ctTpVal.textContent = '0';
   if(tabId || example){
-    var tab = example ? {title:'指弹与扫弦练习',key:'C',tempo:84,content:tabExample,pattern:24} : ctGetTab(tabId);
+    var tab = example ? {title:'指弹与扫弦练习',key:'C',tempo:60,content:tabExample,pattern:24} : ctGetTab(tabId);
     if(tab){
       ctETitle.value = tab.title || ''; ctEArtist.value = tab.artist || '';
       ctEKey.value = tab.key || ''; ctECapo.value = tab.capo || '0';
@@ -2541,6 +2402,14 @@ GuitarRhythms.fill(ctPattern);
 function resolveChord(name){return GuitarParts.chord(name,CHORD_DEFS);}
 var arranger=GuitarArranger.mount({
   chord:resolveChord, example:tabExample,
+  openExample:function(){
+    // A demo opened in a fresh editor stays unsaved. Never replace the
+    // player's title, tempo or other existing draft settings with defaults.
+    if(ctEditingId || ctETitle.value.trim() || ctEArtist.value.trim() || ctEKey.value ||
+       Number(ctECapo.value) || ctETempo.value!=='90') return false;
+    ctOpenEditor(null,true);
+    return true;
+  },
   onWorkbench:function(index,section){openWorkbench('section',{sectionIndex:index,section:section});},
   drawDiagram:drawChordDiagram, onEdit:draftChanged, onPlay:previewDraft, onBeatPlay:previewDraftBeat,
   onCue:function(beat){
@@ -2611,40 +2480,38 @@ ctETempo.onchange=function(){
 ctECapo.addEventListener('change',function(){if(draftActive)refreshTransport(draftPlayer,previewDraftBeat);});
 
 var monitorCtx, monitorGraph, monitorRequest=0;
+const monitorVoices=new Map();
 function stopDraftAudio(){
   if(draftActive) stopPlayback();
   monitorRequest++;
-  if(monitorCtx && monitorCtx.state!=='closed') monitorCtx.close();
+  GuitarSound.close(monitorCtx);
   monitorCtx=monitorGraph=null;
+  monitorVoices.clear();
 }
-async function hearDraftNote(single,shape,action){
+async function hearDraftNote(single,shape,action,{beat=0,offset=0}={}){
   if(single?.rest || (!single && !shape))return;
   var request=++monitorRequest;
   try{
     if(!monitorCtx){
       monitorCtx=new (window.AudioContext||window.webkitAudioContext)();
-      monitorGraph=_ensurePlaybackGraph(monitorCtx);
+      monitorGraph=GuitarSound.graph(monitorCtx);
     }
     var ctx=monitorCtx;
     await ctx.resume();
-    var bank=await loadBank(ctx,'guitar',sampleRoots);
-    if(request!==monitorRequest)return;
-    var capo=Number(ctECapo.value);
-    var notes=single?[{pitch:single.pitch+capo,beat:0}]:
-      GuitarParts.strokeNotes([{...(action||{symbol:'↓'}),beat:0}],1,shape.strings,capo,60);
-    notes.forEach(function(note){
-      var source=ctx.createBufferSource(),env=ctx.createGain();
-      var skip=setGuitarSample(source,bank,note.pitch);
-      var start=ctx.currentTime+note.beat;
-      var volume=(note.velocity||88)/200, end=note.muted ? .09 : .90;
-      env.gain.setValueAtTime(volume,start);
-      env.gain.setValueAtTime(volume,start+(note.muted ? .02 : .28));
-      env.gain.exponentialRampToValueAtTime(.001,start+end);
-      source.connect(env); env.connect(monitorGraph.dry); env.connect(monitorGraph.reverb);
-      source.start(start,skip);source.stop(start+end+.02);
-      source.onended=function(){source.disconnect();env.disconnect();};
-      source.onended=function(){source.disconnect();env.disconnect();};
-    });
+    const bank=await loadGuitar(ctx);
+    if(request!==monitorRequest || ctx!==monitorCtx)return;
+    const capo=Number(ctECapo.value), tempo=draftBpm(), spb=60/tempo;
+    const notes=single?[{pitch:single.pitch+capo,beat:0,duration:1,string:0,velocity:90}]:
+      GuitarParts.strokeNotes([{...(action||{symbol:'↓'}),beat:offset}],offset+1,shape.strings,capo,tempo);
+    const start=ctx.currentTime+.009;
+    for (const note of notes) {
+      const previous=monitorVoices.get(note.string);
+      const at=start+(note.beat-offset)*spb;
+      if (previous && previous.end>at) previous.damp(at);
+      const timing=GuitarSound.envelope(note,{spb,preview:true});
+      const voice=GuitarSound.playString(ctx,monitorGraph,bank,note,at,0,beat+note.beat-offset,timing);
+      if (voice) monitorVoices.set(note.string,voice);
+    }
   }catch(error){
     if(request===monitorRequest)ctAudioStatus.textContent='试听采样加载失败，请重试';
   }
@@ -2713,7 +2580,7 @@ function updateWorkbenchSummary(){
   var count=GuitarRhythms.library().length;
   document.getElementById('workbenchSummary').textContent=count?'我的节奏 · '+count+' 种':'点拍格，编扫弦与指弹';
 }
-function openWorkbench(origin,{sectionIndex,section,preset}={}){
+function openWorkbench(origin,{sectionIndex,section,preset,tempo}={}){
   stopRoll();stopMetro();stopDraftAudio();stopPlayback();
   if(origin==='draft' || origin==='section'){
     var chords=(section || arranger.track()).items.filter(item=>!item.single && resolveChord(item.chord));
@@ -2722,7 +2589,7 @@ function openWorkbench(origin,{sectionIndex,section,preset}={}){
       tempo:ctETempo.value,capo:ctECapo.value,sectionIndex:sectionIndex
     });
   }else if(origin==='home'){
-    workbench.open(origin,preset,{});
+    workbench.open(origin,preset,{tempo});
   }else{
     workbench.open(origin,GuitarRhythms.byId(rhythmSelect.value),{
       tempo:mBpmV_,capo:getMeta(currentSongId).capo,chords:document.getElementById('rhythmChords').value
@@ -2742,9 +2609,11 @@ function openRhythmLink(){
     ctOpenEditor(null,location.hash==='#arrange-demo');
     return;
   }
-  var match=/^#rhythm-workbench(?:\/(\d+))?$/.exec(location.hash);
+  var match=/^#rhythm-workbench(?:\/(\d+)(?:\/(\d{2,3}))?)?$/.exec(location.hash);
   if(match && !workbench.isOpen() && !vwr.classList.contains('on') && !ctOvl.classList.contains('on')){
-    openWorkbench('home',{preset:GuitarRhythms.list.find(p=>p.id===Number(match[1]))});
+    const tempo=Number(match[2]);
+    openWorkbench('home',{preset:GuitarRhythms.list.find(p=>p.id===Number(match[1])),
+      tempo:tempo>=20 && tempo<=300 ? tempo : undefined});
   }
 }
 openRhythmLink();

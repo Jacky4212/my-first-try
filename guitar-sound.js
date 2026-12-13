@@ -1,0 +1,255 @@
+'use strict';
+
+// All callers describe musical time in beats. Convert to seconds once for
+// each physical string, so changing tempo never scales the pick or the room.
+const GuitarSound = (() => {
+  const clamp = (v,lo,hi) => Math.max(lo,Math.min(hi,v));
+  const nearest = (list,distance) => list.reduce((a,b)=>distance(b)<distance(a)?b:a);
+  // Keep the original close-miked instrument and its pick transient. Some
+  // recordings (especially A2) lose level much faster than E2 and D3.
+  // Support the body of those notes, without repeating the attack.
+  function touch(note,beat,root) {
+    const velocity=note.velocity || 90;
+    const pulse=1+.022*Math.sin(beat*4.237)+.012*Math.cos(beat*7.31+(note.string||0));
+    const fastDecay=root===45;
+    const level=velocity/180*pulse*(note.up ? 1.02 : note.strum ? .89 : .94)*(fastDecay ? .91 : 1);
+    const lift=fastDecay ? 1.03 : root===40 || root===50 ? .21 : .50;
+    const support=note.muted ? 0 : note.strum ? lift : lift*.61;
+    return {level,support};
+  }
+
+  // gap is the time to the next attack on THIS string. An unplayed
+  // subdivision is never a note-off. A palm cut is a deliberate exception.
+  function envelope(note,{spb,gap=Infinity,nextPitch,final=false,loop=false,preview=false}) {
+    const bass=note.string>=4;
+    const length=Math.max(.002,note.duration*spb);
+    const empty=Math.max(0,note.trailingBeats||0)*spb;
+    if (note.muted) return {hold:Math.min(.022,gap*.35),fade:Math.min(.068,gap*.8)};
+    const common=nextPitch===note.pitch && gap-length<2*spb;
+    const extra=Math.min(empty*.23,.32);
+    let hold=length;
+    let fade=(bass ? .28 : .37)+extra;
+    if (preview) {
+      hold=note.strum ? 1.22 : 1.08;
+      fade=bass ? 1.4 : 1.14;
+    } else if (final && !loop) {
+      hold=Math.max(length+.09,1.05)+extra;
+      fade=(bass ? 1.54 : 1.33)+extra;
+    } else if (common) {
+      hold+=Math.min(spb*.5,.35);
+      fade+=.16;
+    } else if (note.solo) {
+      hold+=Math.min(spb*.2,.15);
+    }
+    if (gap<=hold+.012) {
+      // Keep the original vibration until the pick returns, then damp the
+      // old string under the new attack. No advance dip before the beat.
+      const fade=Math.min(bass ? .078 : .063,Math.max(.012,gap*.42));
+      return {hold:Math.max(0,gap-fade*.16),fade};
+    }
+    return {hold,fade:Math.min(fade,gap-hold+.052)};
+  }
+
+  function amplitude(time,hold,fade) {
+    const x=clamp((time-hold)/fade,0,1);
+    return Math.pow((1-x)*(1-x)*(1+2*x),1.42);
+  }
+  function applyGain(gain,at,level,hold,fade,skip,support=0) {
+    // Resume at the sample's current age. Only ramp in for a few ms to
+    // prevent a click when resuming in the middle of a waveform.
+    const ramp=Math.min(skip ? .007 : .002,(hold+fade-skip)*.35);
+    const from=skip+ramp;
+    // The A2 recording loses much of its fundamental by half a second.
+    // Support it later than the other strings to avoid boosting its attack.
+    const time=support>.6 ? .46 : .295;
+    const body=t=>level*(1+support*(1-Math.exp(-Math.min(hold,t)/time)));
+    gain.setValueAtTime(0,at);
+    gain.linearRampToValueAtTime(body(from)*amplitude(from,hold,fade),at+ramp);
+    if (support) for (const t of [.06,.18,.38,.78,1.3]) {
+      if (from<t && t<hold) gain.linearRampToValueAtTime(body(t),at+t-skip);
+    }
+    if (from<hold) gain.setValueAtTime(body(hold),at+hold-skip);
+    for (let i=1;i<=14;i++) {
+      const t=hold+fade*i/14;
+      if (t>from) gain.linearRampToValueAtTime(body(hold)*amplitude(t,hold,fade),at+(t-skip));
+    }
+  }
+
+  const impulses=new Map();
+  function room(ctx) {
+    const sr=ctx.sampleRate;
+    if (impulses.has(sr)) return impulses.get(sr);
+    const ir=ctx.createBuffer(2,Math.round(sr*.54),sr);
+    // Close, centered dry sound. Small early reflections and a darker diffuse
+    // tail are kept in a separate send, with no direct sound inside the IR.
+    const walls=[
+      [[.0097,.52],[.0159,-.38],[.0214,.28],[.0287,.22],[.0346,-.17],[.0461,.10]],
+      [[.0118,.48],[.0138,-.37],[.0197,.29],[.0261,.25],[.0377,-.16],[.0433,.11]]
+    ];
+    for (let ch=0;ch<2;ch++) {
+      const d=ir.getChannelData(ch);
+      let state=2731+ch*3709, smooth=0;
+      for (let i=Math.ceil(.021*sr);i<d.length;i++) {
+        const t=i/sr-.021;
+        state=(Math.imul(state,1664525)+1013904223)>>>0;
+        const noise=state/2147483648-1;
+        smooth+=(noise-smooth)*(.52/(1+t*8));
+        d[i]=smooth*Math.min(1,t/.012)*Math.exp(-14.2*t);
+      }
+      let power=0;
+      for (const x of d) power+=x*x;
+      const scale=.53/Math.sqrt(power);
+      for (let i=0;i<d.length;i++) d[i]*=scale;
+      for (const [seconds,gain] of walls[ch]) d[Math.round(sr*seconds)]+=gain;
+    }
+    impulses.set(sr,ir);
+    return ir;
+  }
+  function filter(ctx,type,hz,q,gain=0) {
+    const node=ctx.createBiquadFilter();
+    node.type=type;
+    node.frequency.value=hz;
+    node.Q.value=q;
+    node.gain.value=gain;
+    return node;
+  }
+  const outputs=new WeakMap();
+  function close(ctx) {
+    if (!ctx || ctx.state==='closed') return;
+    const master=outputs.get(ctx);
+    const finish=()=>{if (ctx.state!=='closed') ctx.close().catch(()=>{});};
+    if (!master || ctx.state!=='running') return finish();
+    // A manual jump must not cut a nonzero audio sample in half. The next
+    // transport starts on its own clock, after this short click guard.
+    const now=ctx.currentTime;
+    master.gain.setValueAtTime(master.gain.value,now);
+    master.gain.linearRampToValueAtTime(0,now+.012);
+    outputs.delete(ctx);
+    setTimeout(finish,24);
+  }
+  function graph(ctx) {
+    const master=ctx.createGain();
+    // Leave peaks alone until the combined sample signal approaches full
+    // scale. A soft ceiling also protects user-entered simultaneous attacks.
+    const ceiling=ctx.createWaveShaper();
+    master.gain.value=.5;
+    ceiling.curve=Float32Array.from({length:4097},(_,i)=>{
+      const x=i/1024-2, k=.74;
+      return Math.abs(x)<=k ? x : Math.sign(x)*(k+.24*Math.tanh((Math.abs(x)-k)/.24));
+    });
+    master.connect(ceiling);
+    ceiling.connect(ctx.destination);
+    const guitar=ctx.createGain();
+    guitar.gain.value=.45;
+    const body=filter(ctx,'highpass',42,-2);
+    guitar.connect(body); body.connect(master);
+    const piano=filter(ctx,'highpass',85,-1);
+    piano.connect(master);
+
+    const send=filter(ctx,'highpass',155,-2);
+    const dark=filter(ctx,'lowpass',4800,-2);
+    const convolution=ctx.createConvolver();
+    convolution.normalize=false;
+    convolution.buffer=room(ctx);
+    const wet=ctx.createGain();
+    wet.gain.value=.062;
+    body.connect(send);
+    piano.connect(send);
+    send.connect(dark); dark.connect(convolution); convolution.connect(wet); wet.connect(master);
+    outputs.set(ctx,master);
+    return {guitar,piano,tail:convolution.buffer.duration};
+  }
+
+  // The transcriber can also use a synthetic string without fetching
+  // any recordings. Filter around the fractional delay, so the pitch
+  // doesn't go flat when the high harmonics are damped.
+  const strings=new Map();
+  function pluck(ctx,pitch) {
+    const sr=ctx.sampleRate;
+    const key=sr+'-'+pitch;
+    if (strings.has(key)) return strings.get(key);
+    const hz=clamp(440*2**((pitch-69)/12),38,sr/10);
+    const period=sr/hz, lag=Math.floor(period), frac=period-lag;
+    const seconds=clamp(5.6*(100/hz)**.3,2.35,5.6);
+    const buf=ctx.createBuffer(1,Math.ceil(sr*seconds),sr);
+    const d=buf.getChannelData(0);
+    const radius=Math.max(1,Math.ceil(period/(2*Math.PI)*Math.sqrt(.14/(.18*hz))));
+    const start=lag+radius+1;
+    const alpha=(1-Math.exp(-.14/hz))/(2*(1-Math.cos(2*Math.PI*radius/period)));
+    const decay=Math.exp((-6.91/seconds+.14)/hz);
+    // Excite the string at a point a little way from the bridge. Seed only
+    // one period with the resulting partials, then let the string ring.
+    for (let k=1;k<=Math.min(46,Math.floor(8800/hz));k++) {
+      const body=1+.45*Math.exp(-(((hz*k-198)/48)**2));
+      const amp=body*Math.sin(Math.PI*k*.156)*Math.exp(-hz*k/8400)/k**1.17;
+      for (let i=0;i<start;i++) d[i]+=amp*Math.sin(2*Math.PI*k*i/period+.08*k);
+    }
+    const a=frac*(frac-1)/2, b=1-frac*frac, c=frac*(frac+1)/2;
+    const point=i=>a*d[i+1]+b*d[i]+c*d[i-1];
+    for (let i=start;i<d.length;i++) {
+      const j=i-lag;
+      d[i]=decay*((1-2*alpha)*point(j)+alpha*(point(j-radius)+point(j+radius)));
+    }
+    let energy=0;
+    const count=Math.round(sr*.125);
+    for (let i=0;i<count;i++) energy+=d[i]*d[i];
+    const level=.166/Math.sqrt(energy/count);
+    let seed=9137+pitch, pick=0;
+    for (let i=0;i<d.length;i++) {
+      d[i]*=level;
+      if (i<.044*sr) {
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        pick+=.43*(seed/2147483648-1-pick);
+        d[i]+=.165*pick*Math.exp(-i/(.008*sr));
+      }
+    }
+    if (strings.size>=18) strings.delete(strings.keys().next().value);
+    strings.set(key,buf);
+    return buf;
+  }
+
+  function playString(ctx,graph,bank,note,at,skip,beat,timing) {
+    const src=ctx.createBufferSource();
+    let offset=0;
+    const take=bank && nearest(bank,t=>Math.abs(t.pitch-note.pitch));
+    const {level,support}=touch(note,beat,take?.pitch);
+    if (take) {
+      src.buffer=take.buffer;
+      src.playbackRate.value=2**((note.pitch-take.pitch)/12);
+      offset=take.offset;
+    } else {
+      src.buffer=pluck(ctx,note.pitch);
+    }
+    const limit=(src.buffer.duration-offset)/src.playbackRate.value;
+    // A transposed high note can reach the end of its recording early.
+    const end=Math.min(timing.hold+timing.fade,limit);
+    if (end-skip<.002) return;
+    const hold=Math.min(timing.hold,Math.max(0,end-.045));
+    const env=ctx.createGain();
+    applyGain(env.gain,at,level,hold,end-hold,skip,support);
+    let damp;
+    if (note.muted) {
+      damp=filter(ctx,'lowpass',1700,-1);
+      damp.frequency.setValueAtTime(1700,at);
+      damp.frequency.exponentialRampToValueAtTime(310,at+.037);
+      src.connect(damp); damp.connect(env);
+    } else src.connect(env);
+    env.connect(graph.guitar);
+    src.start(at,offset+skip*src.playbackRate.value);
+    src.stop(at+(end-skip));
+    src.onended=()=>{src.disconnect();damp?.disconnect();env.disconnect();};
+    return {end:at+(end-skip),damp(when) {
+      if (env.gain.cancelAndHoldAtTime) env.gain.cancelAndHoldAtTime(when);
+      else {
+        const value=env.gain.value;
+        env.gain.cancelScheduledValues(when);
+        env.gain.setValueAtTime(value,when);
+      }
+      env.gain.linearRampToValueAtTime(0,when+.056);
+      src.stop(when+.058);
+    }};
+  }
+
+  return {touch,envelope,amplitude,applyGain,room,graph,close,pluck,playString};
+})();
+if (typeof module!=='undefined' && module.exports) module.exports=GuitarSound;

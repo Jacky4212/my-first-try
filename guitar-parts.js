@@ -78,6 +78,14 @@ const GuitarParts = (() => {
     return strings.map(index=>6-index);
   }
 
+  // The first string stays on the written beat. The pick accelerates over
+  // the middle strings, and the lighter return stroke travels faster.
+  function strumDelay(index,up,tempo,beat) {
+    const seconds=(up ? .0076 : .0108) * Math.max(.68,Math.min(1.12,Math.sqrt(90/tempo)));
+    const distance=[0,1.1,2.08,2.96,3.88,4.92][index] ?? index;
+    return distance*seconds*(1+.068*Math.sin(beat*5.2))*tempo/60;
+  }
+
   // A full bar, a beat preview and an edited accompaniment share timing,
   // stroke order and capo. A blank slot lets the previous note ring.
   function strokeNotes(steps,duration,shape,capo,tempo){
@@ -96,13 +104,17 @@ const GuitarParts = (() => {
       const pulse=previous && (previous.barEnd ?? duration)===end ? Math.min(.5,onset-previous.beat) : .5;
       const trailingBeats=action!=='×' && (attacks[i+1]?.beat ?? duration)>=end ?
         Math.max(0,end-onset-pulse) : 0;
-      const spread=strum || action==='×' ? Math.min(.008*tempo/60,(end-onset)/strings.length) : 0;
+      const up=action==='↑';
+      // Fit a sweep inside the time available, including very fast
+      // sixteenth-note and compound-meter returns.
+      const span=Math.min(end,attacks[i+1]?.beat ?? end)-onset;
       strings.forEach((string,k)=>{
         const j=6-string, fret=action==='品'?step.fret:frets[j];
-        const beat=onset+k*spread;
+        const delay=strum ? strumDelay(k,up,tempo,onset) : action==='×' ? k*.004*tempo/60 : 0;
+        const beat=onset+Math.min(delay,span*k/strings.length);
         notes.push({beat,duration:action==='×'?Math.min(.085*tempo/60,end-beat):end-beat,
           trailingBeats,
-          pitch:tuning[j]+fret+Number(capo),string,strum,muted:action==='×',
+          pitch:tuning[j]+fret+Number(capo),string,strum,up,muted:action==='×',
           velocity:action==='×'?48:action==='↑'?63:onset===0?96:Number.isInteger(onset)?84:74});
       });
     });
@@ -111,5 +123,5 @@ const GuitarParts = (() => {
   function patternNotes(pattern,shape,capo,tempo){
     return strokeNotes(pattern.steps,pattern.meter,shape,capo,tempo);
   }
-  return {chord,eventToken,patternNotes,strokeNotes,stringsFor,tuning,names};
+  return {chord,eventToken,patternNotes,strokeNotes,stringsFor,strumDelay,tuning,names};
 })();
