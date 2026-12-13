@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 100">
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#835389"/><stop offset=".68" stop-color="#ff9fba"/><stop offset="1" stop-color="#fcdeec"/></linearGradient>
+    <linearGradient id="day" x2="0" y2="1"><stop stop-color="#4d6aac"/><stop offset="1" stop-color="#d1e9ff"/></linearGradient>
+    <linearGradient id="night" x2="0" y2="1"><stop stop-color="#1a223b"/><stop offset=".6" stop-color="#334d78"/><stop offset="1" stop-color="#b7a8b7"/></linearGradient>
+    <path id="pine" d="M0-55L-4-42H-2L-8-31H-5L-10-20H-6L-13-6H-2V0H2V-6H13L6-20H10L5-31H8L2-42H4Z"/>
+    <path id="spark" d="M0-14Q.8-2 11 0Q1 1 0 14Q-1 1-11 0Q-.8-2 0-14"/>
+  </defs>
+  <g>
+    <path fill="url(#dusk)" d="M0 0H100V100H0Z"/>
+    <circle fill="#fff3d6" cx="64" cy="43" r="19"/>
+    <path fill="#a45e8a" d="M0 48L24 53L32 48L57 57L100 48V100H0Z"/>
+    <path fill="#663e68" d="M0 53L36 57L100 54V100H0Z"/>
+    <path fill="none" stroke="#ffc8dc" stroke-width="1.5" d="M37 57H87M29 61H81M54 65H88M47 69H70M54 72H74M61 76H79M51 80H70M65 84H69"/>
+    <path d="M0 0H13L8 27L20 47L11 43L17 60L10 58L20 76L43 94L81 100H0Z" fill="#352950"/>
+    <path d="M3 0Q14 20 44 19M10 12L33 31" stroke="#352950" stroke-width="3" fill="none"/>
+    <g fill="#ffd0dd"><ellipse cx="16" cy="12" rx="14" ry="7"/><ellipse cx="34" cy="19" rx="11" ry="6"/><ellipse cx="25" cy="29" rx="8" ry="5"/><circle cx="10" cy="30" r="8"/><circle cx="52" cy="22" r="2"/><circle cx="40" cy="35" r="2.4"/></g>
+  </g>
+  <g transform="translate(100)">
+    <path fill="#e57a82" d="M0 0H100V100H0Z"/>
+    <circle cx="38" cy="42" r="30" fill="#ffda82"/>
+    <path d="M0 55Q26 53 44 64L100 52V100H0" fill="#b5416f"/>
+    <path d="M0 72Q27 56 73 68L100 64V100H0" fill="#70325d"/>
+    <path d="M0 75L22 77L48 70L70 69L100 66V100H0" fill="#382045"/>
+    <path d="M63 75L65 54L52 46L44 45L45 43L62 47L68 52L76 38L80 38L72 54L71 72Z" fill="#34213b"/>
+    <path d="M19 39Q16 33 29 33Q31 27 46 27Q53 21 61 25Q70 23 76 29Q85 26 88 32Q97 32 96 38Q88 43 75 40Q59 49 42 40Q28 44 19 39" fill="#412649"/>
+    <path stroke="#70325d" stroke-width="2" fill="none" d="M13 23l5 2 4-4M28 14l5 2 5-3"/>
+  </g>
+  <g transform="translate(200)">
+    <path fill="url(#day)" d="M0 0H100V100H0Z"/>
+    <path fill="#d7d1ff" d="M0 75Q4 55 30 60Q54 74 65 65Q67 44 90 48Q95 36 100 35V100H0Z"/>
+    <path fill="#f1f3ff" d="M0 58Q15 46 35 75Q46 67 55 81Q83 76 83 64Q92 52 100 55V100H0Z"/>
+    <path d="M14 27L88 15L61 60L44 41L28 48L33 35Z" fill="#fff9ff"/>
+    <path d="M33 35L88 15L44 41L28 48Z" fill="#93b6e3"/>
+    <path d="M37 39L44 41L28 48Z" fill="#485a8e"/>
+    <path d="M0 82Q18 96 33 87Q46 77 62 95Q83 89 100 88V100H0" fill="#aeb9ed"/>
+  </g>
+  <g transform="translate(300)">
+    <path fill="url(#night)" d="M0 0H100V100H0Z"/>
+    <g fill="#ffedc8"><use href="#spark" x="64" y="24"/><circle cx="19" cy="20" r="1.5"/><circle cx="39" cy="36" r="1.8"/><circle cx="87" cy="33" r="1"/><circle cx="25" cy="40" r=".8"/><circle cx="73" cy="47" r="1.2"/><circle cx="44" cy="15" r=".8"/></g>
+    <path d="M34 45L78 31" stroke="#fff3c8" opacity=".7"/>
+    <path d="M0 59L24 67L37 62L49 76L100 51V100H0" fill="#293f55"/>
+    <g fill="#101f30"><use href="#pine" x="10" y="100"/><use href="#pine" x="23" y="112"/><use href="#pine" x="79" y="111"/><use href="#pine" x="94" y="96"/><path d="M0 77L57 94L100 75V100H0Z"/></g>
+  </g>
+  <g transform="translate(400)">
+    <path fill="#afc5d5" d="M0 0H100V100H0Z"/>
+    <circle cx="32" cy="31" r="16" fill="#faf6e9"/>
+    <path d="M0 60L38 42L46 47L79 24L100 45V100H0Z" fill="#ebf3f3"/>
+    <path d="M0 66L37 49L31 63L75 37L62 56L83 42L100 47V100H0Z" fill="#7795aa"/>
+    <path d="M0 69Q22 56 54 72L100 63V100H0" fill="#405f78"/>
+    <g fill="#304c63"><use href="#pine" x="86" y="87"/><use href="#pine" x="69" y="102"/><use href="#pine" x="12" y="98"/></g>
+    <path d="M0 78L100 88V100H0Z" fill="#e4f2f1"/>
+    <g fill="#f2f9ff"><circle cx="16" cy="23" r="2"/><circle cx="54" cy="18" r="2"/><circle cx="69" cy="49" r="1.5"/><circle cx="41" cy="69" r="1.5"/><circle cx="86" cy="18" r="1.7"/><circle cx="93" cy="61" r="1.5"/></g>
+  </g>
+</svg>
