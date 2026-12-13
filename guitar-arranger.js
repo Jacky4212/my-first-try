@@ -316,6 +316,20 @@ const GuitarArranger = (() => {
     }
     for (const b of byId('arrViews').children) b.onclick = () => setView(b.dataset.view);
 
+    const paletteToggle = byId('arrPaletteToggle');
+    function setPalette(open) {
+      layout.classList.toggle('tools-folded', !open);
+      byId('arrPalette').hidden = !open;
+      const label = open ? '收起工具' : '展开工具';
+      paletteToggle.setAttribute('aria-expanded', String(open));
+      paletteToggle.setAttribute('aria-label', label);
+      paletteToggle.title = label;
+      paletteToggle.querySelector('span').textContent = label;
+    }
+    paletteToggle.onclick = () => {
+      setPalette(layout.classList.contains('tools-folded'));
+      reveal(lastMark || sheet.querySelector('.chosen'));
+    };
     function setTool(name) {
       tool = name;
       for (const b of byId('arrInstruments').children) b.setAttribute('aria-pressed', b.dataset.tool === name);
@@ -335,6 +349,7 @@ const GuitarArranger = (() => {
       activeSection = item.section;
       if (!same) {
         selected = item.index;
+        if (byId('arrMonitor').checked) onHear(item.single, item.single ? null : chord(item.chord));
         if (item.single) {
           setTool('notes');
           byId('ctLength').value = item.duration;
@@ -369,7 +384,12 @@ const GuitarArranger = (() => {
     function refreshTarget() {
       const item = track.items[selected];
       for (const block of sheet.querySelectorAll('[data-item]')) {
-        block.classList.toggle('chosen', Number(block.dataset.item) === selected);
+        const active = Number(block.dataset.item) === selected;
+        block.classList.toggle('chosen', active);
+        (block.querySelector('.arr-hit') || block).setAttribute('aria-pressed', String(active));
+      }
+      for (const pad of byId('arrPads').children) {
+        pad.classList.toggle('current', pad.getAttribute('aria-label') === item?.chord);
       }
       for (const glyph of sheet.querySelectorAll('[data-at]')) {
         glyph.classList.toggle('chosen', Number(glyph.dataset.at) === anchor?.position);
@@ -394,7 +414,7 @@ const GuitarArranger = (() => {
       if (!item) return;
       const playable = button('从这里播', () => onPlay(item.index), 'arr-from');
       const after = button('插入', () => {
-        clearTarget(); insertAt = item.end; refreshTarget();
+        clearTarget(); setPalette(true); insertAt = item.end; refreshTarget();
       }, '', '在此后插入');
       const copy = button('复制', () => {
         edit(item.end, item.end, source.value.slice(item.start, item.end), {select:item.index + 1});
@@ -532,7 +552,7 @@ const GuitarArranger = (() => {
               return;
             }
             if (assigned) return choose(segment);
-            clearTarget(); activeSection = index; anchor = {position:at, word};
+            clearTarget(); setPalette(true); activeSection = index; anchor = {position:at, word};
             refreshTarget();
             reveal(glyph);
           }, 'arr-word', assigned ? displayName(segment) + ' ' + word : '给「' + word + '」配和弦');
@@ -787,13 +807,29 @@ const GuitarArranger = (() => {
       onStop(); remember(source); read(); onEdit();
     });
     source.addEventListener('blur', () => {textGroup = null;});
-    function mark(index) {
-      if (lastMark) lastMark.classList.remove('sounding');
-      playing = index;
-      lastMark = sheet.querySelector('[data-item="' + index + '"]');
-      if (lastMark) {
-        lastMark.classList.add('sounding');
-        reveal(lastMark);
+    let lastStroke;
+    function mark(index, localBeat = 0) {
+      if (index !== playing || (!lastMark && index >= 0 && view !== 'source')) {
+        if (lastMark) {
+          lastMark.classList.remove('sounding');
+          lastMark.removeAttribute('aria-current');
+        }
+        playing = index;
+        lastMark = index < 0 ? null : sheet.querySelector('[data-item="' + index + '"]');
+        if (lastMark) {
+          lastMark.classList.add('sounding');
+          lastMark.setAttribute('aria-current', 'true');
+          reveal(lastMark);
+        }
+      }
+      const steps = track?.items[index]?.strokes;
+      const slot = steps?.findLastIndex(step => step.beat <= localBeat);
+      const current = steps && view === 'blocks' && lastMark
+        ? lastMark.querySelector('.arr-strikes')?.children[slot] : null;
+      if (current !== lastStroke) {
+        lastStroke?.classList.remove('current');
+        current?.classList.add('current');
+        lastStroke = current;
       }
     }
     function keyboard(event) {
@@ -812,8 +848,6 @@ const GuitarArranger = (() => {
         else byId('arrUndo').click();
       } else if (key === 'delete' && selected !== null) {
         selection.querySelector('.arr-remove').click();
-      } else if (key === ' ' && !event.target.closest('button')) {
-        event.preventDefault(); byId('ctAudition').click();
       }
     }
 
@@ -823,7 +857,7 @@ const GuitarArranger = (() => {
         activeSection = 0; playing = -1; textGroup = null;
         octave.value = '4'; length.value = '1'; custom.value = 'C';
         byId('arrWords').value = '';
-        setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
+        setPalette(true); setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
       },
       refresh() {
         clearTarget(); render();
@@ -832,7 +866,7 @@ const GuitarArranger = (() => {
         onStop(); remember(); source.value = text;
         clearTarget(); render();
       },
-      track:() => track, mark, keyboard,
+      track:() => track, mark, keyboard, displayName,
       setSectionPattern(index, pattern) { changeStyle(index,pattern.id); },
       refreshRhythms() {
         for (const select of sheet.querySelectorAll('.arr-section-rhythm')) {

@@ -1,0 +1,276 @@
+/* Shared playback controls. The sheet keeps scroll and zoom next to the transport. */
+#readerDock, #draftPlayer {
+  --key: 42px;
+  --play-size: 46px;
+  --dock-edge: max(16px, (100% - 1440px)/2);
+  min-width: 0;
+  padding: 10px var(--dock-edge) max(10px,env(safe-area-inset-bottom));
+  gap: clamp(10px,1.35vw,24px);
+  background: #201f30;
+  border-top: 1px solid var(--line);
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#readerDock:has(#scorePlayer:not([hidden])) {
+  display: grid;
+  grid-template: "keys time info repeat roll zoom" auto / auto minmax(110px,1fr) minmax(98px,auto) auto auto auto;
+}
+#scorePlayer { display: contents; }
+#draftPlayer {
+  display: grid;
+  grid-template: "keys time info repeat" auto / auto minmax(110px,1fr) minmax(136px,auto) auto;
+  flex: none;
+}
+.player-keys, .player-time, .player-info { display: flex; align-items: center; min-width: 0; }
+.player-keys { grid-area: keys; gap: 4px; }
+.player-time { grid-area: time; gap: 10px; color: var(--muted); }
+.player-info { grid-area: info; flex-direction: column; line-height: 1.3; text-align: center; }
+.player-repeat { grid-area: repeat; }
+#readerDock #vRoll { grid-area: roll; min-height: var(--key); min-width: 0; padding: 0 13px; font-size: 14px; }
+#readerDock .zoom { grid-area: zoom; }
+#vRoll .roll-short { display: none; }
+#readerDock .zoom button { min-height: calc(var(--key) - 2px); }
+#draftChords, #draftPosition { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#draftChords { font-size: 17px; font-weight: 680; color: var(--ink); }
+#draftPosition { font-size: 12px; color: var(--blue); }
+#scorePosition { color: var(--blue); font-weight: 600; }
+#readerHint { font-size: 13px; color: var(--muted); }
+#scorePosition:not(:empty) + #readerHint { display: none; }
+:is(#scorePlayer,#draftPlayer) button, .player-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--key,40px);
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--raised);
+  color: var(--ink);
+  line-height: 1.25;
+}
+:is(#scorePlayer,#draftPlayer) .player-keys button, :is(#scorePlayer,#draftPlayer) .player-home {
+  width: var(--key);
+  height: var(--key);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+}
+.player-keys .gi { fill: currentColor; width: 21px; height: 21px; }
+#readerDock #introPlay, #ctOvl #ctAudition {
+  width: var(--play-size);
+  height: var(--play-size);
+  color: var(--dark-text);
+  background: var(--play);
+  box-shadow: 0 3px 12px #0f122855;
+}
+.player-main .gi { width: 23px; height: 23px; }
+:is(#scorePlayer,#draftPlayer) .player-home {
+  width: auto;
+  height: 34px;
+  min-height: 34px;
+  flex: none;
+  padding: 0 5px;
+  color: var(--ink);
+  border-radius: 8px;
+  font-weight: 570;
+}
+.player-home .gi { width: 16px; height: 16px; color: var(--blue); }
+.player-clock, .player-duration { min-width: 4ch; text-align: center; }
+.player-track {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  height: 36px;
+  isolation: isolate;
+}
+.player-track::before, .player-region {
+  position: absolute;
+  content: "";
+  height: 5px;
+  width: 100%;
+  border-radius: 99px;
+  background: linear-gradient(to right,var(--play) var(--played),#565671 var(--played));
+  pointer-events: none;
+}
+.player-region {
+  background: #ccaff951;
+  border-inline: 2px solid var(--lilac);
+  height: 15px;
+  min-width: 4px;
+  border-radius: 3px;
+}
+#readerDock .player-scrub, #ctOvl .player-scrub {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.player-scrub::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  background: var(--play);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #17152b80;
+}
+.player-scrub::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  background: var(--play);
+  border: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #17152b80;
+}
+.player-scrub::-moz-range-track { background: transparent; border: 0; }
+:is(#scorePlayer,#draftPlayer) button.player-repeat { background: transparent; color: var(--lilac); }
+:is(#scorePlayer,#draftPlayer) button.player-repeat[aria-pressed="true"], .player-dialog button[aria-pressed="true"] {
+  background: #45395e;
+  color: #f0dcff;
+  border-color: #a187d0;
+}
+@media (hover:hover) {
+  :is(#scorePlayer,#draftPlayer) button:not(:disabled):hover, .player-dialog button:not(:disabled):hover { background-color: #3d3b56; color: var(--ink); }
+  #readerDock #introPlay:hover, #ctOvl #ctAudition:hover, .player-dialog footer button[type="submit"]:hover { background: #b6f5df; color: var(--dark-text); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .player[data-mode="loading"] .player-main .gi { animation: guitar-load .9s linear infinite; }
+  @keyframes guitar-load { to { transform: rotate(360deg); } }
+}
+
+/* On narrow screens keep the full timeline above the thumb controls. */
+@media (max-width: 980px) {
+  #readerDock, #draftPlayer { --key: 39px; --play-size: 44px; padding-inline: 12px; gap: 8px; }
+  #readerDock #vRoll { padding-inline: 9px; }
+  #readerDock #vRoll .gi, #readerDock .player-repeat .gi { display: none; }
+  .player-time { gap: 7px; }
+  .player-keys { gap: 2px; }
+  #readerDock .player-repeat { padding-inline: 9px; }
+  #readerDock .zoom button { min-width: 35px; }
+  #readerDock #zmVal { width: 48px; }
+  #readerDock .player-info, .player-time { font-size: 13px; }
+}
+@media (max-width: 745px) {
+  #readerDock:has(#scorePlayer:not([hidden])) {
+    grid-template: "time time time info" auto "keys repeat roll zoom" auto / auto auto auto auto;
+    justify-content: space-between;
+    padding-block: 2px max(8px,env(safe-area-inset-bottom));
+    row-gap: 0;
+  }
+  #readerDock .player-info { justify-self: end; white-space: nowrap; }
+  #readerDock .player-repeat .gi, #readerDock #vRoll .gi { display: block; }
+  #readerDock:has(#scorePlayer[hidden]) { justify-content: space-evenly; }
+  #readerDock .player-home { padding-left: 0; }
+}
+@media (max-width: 590px) {
+  #draftPlayer {
+    grid-template: "time time time" auto "keys info repeat" auto / auto minmax(0,1fr) auto;
+    padding-block: 0 max(6px,env(safe-area-inset-bottom));
+    row-gap: 0;
+  }
+  #draftPlayer .player-home { padding-left: 0; }
+  #draftPlayer .player-track { height: 32px; }
+  #draftChords { font-size: 16px; }
+  #draftPlayer .player-repeat { padding-inline: 10px; }
+  #readerDock, #draftPlayer { --play-size: 42px; --key: 38px; gap: 0 6px; }
+}
+@media (max-width: 465px) {
+  #readerDock:has(#scorePlayer:not([hidden])) { grid-template-columns: auto minmax(0,1fr) minmax(0,1.35fr) auto; }
+  #readerDock #vRoll .gi, #readerDock .player-repeat .gi { display: none; }
+  #readerDock .player-repeat, #readerDock #vRoll { font-size: 13px; padding-inline: 4px; }
+  #readerDock .zoom button { min-width: 32px; }
+  #readerDock #zmVal { width: 44px; font-size: 13px; }
+  #readerDock #vRoll { padding-inline: 6px; }
+  #readerDock #scorePlayer[hidden] + #vRoll { padding-inline: 15px; }
+}
+@media (max-width: 374px) {
+  #readerDock, #draftPlayer { --key: 35px; --play-size: 40px; gap: 0 4px; padding-inline: 7px; }
+  #readerDock:has(#scorePlayer:not([hidden])) { grid-template-columns: auto auto 1fr auto; }
+  #readerDock #vRoll { font-size: 13px; padding-inline: 3px; }
+  #scorePlayer:not([hidden]) + #vRoll span:first-of-type { display: none; }
+  #scorePlayer:not([hidden]) + #vRoll .roll-short { display: inline; }
+  #readerDock .player-repeat { width: 36px; }
+  #readerDock .player-repeat .gi { display: block; }
+  #readerDock .player-repeat-name { display: none; }
+  #readerDock .zoom button { min-width: 30px; }
+  #readerDock #zmVal { width: 40px; font-size: 12px; }
+  #draftChords { font-size: 15px; }
+  #draftPlayer .player-repeat { padding-inline: 7px; }
+}
+@media (max-height: 560px) and (min-width: 591px) {
+  #readerDock, #draftPlayer { --key: 35px; --play-size: 38px; padding-block: 4px max(4px,env(safe-area-inset-bottom)); }
+  #readerDock:has(#scorePlayer:not([hidden])) {
+    grid-template: "keys time info repeat roll zoom" auto / auto minmax(84px,1fr) auto auto auto auto;
+    gap: 5px;
+  }
+  #readerDock #vRoll .gi, #readerDock .player-repeat .gi { display: none; }
+  #readerDock .player-info { font-size: 12px; }
+  #draftChords { font-size: 15px; }
+}
+@media (max-height: 560px) and (min-width: 591px) and (max-width: 745px) {
+  #readerDock, #draftPlayer { padding-inline: 6px; }
+  #readerDock .player-time { gap: 4px; }
+  #readerDock .player-home .gi, #readerDock .player-repeat-name { display: none; }
+  #readerDock .player-repeat .gi { display: block; }
+  #readerDock .player-repeat, #readerDock #vRoll { padding-inline: 6px; font-size: 12px; }
+  #readerDock .zoom button { min-width: 30px; }
+  #readerDock #zmVal { width: 40px; }
+}
+
+/* Inclusive start and end bars, including repeat visits to the same printed bar. */
+.player-dialog {
+  width: min(420px,calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: clamp(14px,4vw,24px);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 22px;
+  border: 1px solid #575574;
+  box-shadow: var(--lift);
+  font-size: 14px;
+  overflow: auto;
+}
+.player-dialog::backdrop { background: #0b0b1acc; }
+.player-dialog header, .player-dialog footer, .loop-fields, .loop-presets { display: flex; align-items: center; gap: 9px; }
+.player-dialog header { justify-content: space-between; margin-bottom: 18px; }
+.player-dialog h2 { font: 680 23px/1.25 var(--display); }
+.player-dialog header button { width: 40px; padding: 0; border-radius: 50%; }
+.loop-fields label { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; }
+.loop-fields > .gi { color: var(--muted); margin-top: 24px; }
+.loop-fields select {
+  width: 100%; min-height: 44px; display: block; margin-top: 6px; padding: 7px 22px 7px 10px;
+  background: var(--raised) var(--chevron) no-repeat right 6px center / 17px;
+  color: var(--ink); border: 1px solid #575876; border-radius: 10px; font-size: 15px;
+}
+.loop-presets { margin-block: 14px; }
+.loop-presets button { flex: auto; background: transparent; color: var(--lilac); }
+.player-dialog p { color: var(--blue); text-align: center; font-size: 14px; }
+.player-dialog footer { margin-top: 20px; }
+.player-dialog button[type="submit"] { flex: 1; background: var(--play); color: var(--dark-text); font-weight: 680; min-height: 44px; border: none; }
+.player-dialog button[type="submit"] .gi { fill: currentColor; }
+@media (max-width: 410px) {
+  .loop-presets, .loop-fields { gap: 5px; }
+  .loop-presets button { padding: 0 5px; font-size: 13px; }
+  .loop-fields select { font-size: 13px; padding-inline: 6px 19px; background-position: right 3px center; }
+}
+@media (max-height: 400px) {
+  .player-dialog { padding: 12px 16px; }
+  .player-dialog header, .loop-presets { margin-block: 0 8px; }
+  .loop-presets, .player-dialog footer { margin-top: 8px; }
+}
