@@ -324,18 +324,22 @@ const GuitarTabEditor = (() => {
     }
     new ResizeObserver(revealEntry).observe(desk);
     window.visualViewport?.addEventListener('resize',revealEntry);
-    function scrollToCell(node) {
+    function scrollToCell(node,entering=true) {
       if (!node) return;
       const host = node.closest('.tab-scroll');
-      const r = node.getBoundingClientRect(), bounds = host.getBoundingClientRect();
-      if (r.right>bounds.right) host.scrollLeft+=r.right-bounds.right+8;
-      const labels=host.querySelector('.tab-string-labels').offsetWidth;
-      if (r.left<bounds.left+labels) host.scrollLeft+=r.left-bounds.left-labels;
-      const card = node.closest('.tab-bar');
-      const scroll = byId('arrScroll');
-      if (card.offsetHeight<=scroll.clientHeight) reveal(card);
-      else if (node.offsetHeight+38<scroll.clientHeight) {
-        scroll.scrollTop+=card.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
+      // Follow a wide staff horizontally. Only check the vertical position
+      // on entry so every subdivision doesn't re-scroll the whole score.
+      if (host.scrollWidth>host.clientWidth) {
+        const r=node.getBoundingClientRect(), bounds=host.getBoundingClientRect();
+        const left=bounds.left+host.querySelector('.tab-string-labels').offsetWidth;
+        if (r.right>bounds.right) host.scrollLeft+=r.right-bounds.right+8;
+        else if (r.left<left) host.scrollLeft+=r.left-left;
+      }
+      if (!entering) return;
+      const card=node.closest('.tab-bar');
+      if (card.offsetHeight<=desk.clientHeight) reveal(card);
+      else if (node.offsetHeight+38<desk.clientHeight) {
+        desk.scrollTop+=card.getBoundingClientRect().top-desk.getBoundingClientRect().top;
       } else reveal(node);
     }
     function audition(bar,c,force=false) {
@@ -1179,12 +1183,15 @@ const GuitarTabEditor = (() => {
       const c = bar && T.cellAt(bar.cells,(beat-bar.beat)*T.TICKS+1e-6);
       const key = bar && indexOf(bar,c.tick);
       if (key && lastPlaying?.isConnected && lastPlaying.dataset.playing===key) return;
+      const next=bar ? findCell(bar,c) : null;
+      const node=next?.closest('.tab-bar');
+      // Measure before changing highlight styles to avoid forced layout.
+      if (next) scrollToCell(next,node!==lastBar);
       if (lastPlaying) {
         lastPlaying.removeAttribute('data-playing');
         lastPlaying.removeAttribute('aria-current');
       }
-      lastPlaying = bar ? findCell(bar,c) : null;
-      const node = lastPlaying?.closest('.tab-bar');
+      lastPlaying=next;
       if (node!==lastBar) {
         lastBar?.classList.remove('sounding');
         node?.classList.add('sounding');
@@ -1193,7 +1200,6 @@ const GuitarTabEditor = (() => {
       if (lastPlaying) {
         lastPlaying.dataset.playing=key;
         lastPlaying.setAttribute('aria-current','true');
-        scrollToCell(lastPlaying);
       }
     }
     function example(pattern,action) {

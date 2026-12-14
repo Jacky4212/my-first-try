@@ -32,9 +32,11 @@
 #readerDock .zoom { grid-area: zoom; }
 #vRoll .roll-short { display: none; }
 #readerDock .zoom button { min-height: calc(var(--key) - 2px); }
-#draftChords, #draftPosition { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#draftChords, #draftPosition, .player-wait { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 #draftChords { font-size: 17px; font-weight: 680; color: var(--ink); }
-#draftPosition { font-size: 12px; color: var(--blue); }
+#draftPosition, .player-wait { font-size: 12px; color: var(--blue); }
+#draftPlayer:not([data-mode="loading"]) .player-wait,
+#draftPlayer[data-mode="loading"] #draftPosition { display: none; }
 #scorePosition { color: var(--blue); font-weight: 600; }
 #readerHint { font-size: 13px; color: var(--muted); }
 #scorePosition:not(:empty) + #readerHint { display: none; }

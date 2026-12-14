@@ -189,3 +189,75 @@ test('seeking into a piano note preserves sample age and fades before the record
   assert.equal(play(2.1),5);
   assert.equal(start.length,1);
 });
+const sample='guitar-samples/D3.mp3';
+const decoder={async decodeAudioData(bytes){
+  const taken=structuredClone(bytes,{transfer:[bytes]});
+  if (!taken.byteLength) throw Error('corrupt audio');
+  return new Uint8Array(taken)[0];
+}};
+test('opening the guitar editor and playing share one fetch and reuse verified bytes after reload',async()=>{
+  const disk=new Map(), requests=[];
+  const open=async()=>({
+    match:async url=>disk.get(url)?.clone(),
+    put:async (url,res)=>disk.set(url,res)
+  });
+  const store=S.sampleStore({open,request:async url=>{
+    requests.push(url);
+    return new Response(Uint8Array.of(37));
+  }});
+  const warm=store.warm(sample);
+  assert.equal(await store.decode(decoder,sample),37);
+  await warm;
+  assert.equal(await store.decode(decoder,sample),37);
+  assert.deepEqual(requests,[sample]);
+  assert.deepEqual([...disk.keys()],[sample]);
+  const reopened=S.sampleStore({open,request:()=>assert.fail('unexpected network request')});
+  assert.equal(await reopened.decode(decoder,sample),37);
+});
+
+test('an unreadable cached take is reloaded only once, and a full cache does not block audio',async()=>{
+  const modes=[];
+  const store=S.sampleStore({
+    open:async()=>({match:async()=>new Response(new Uint8Array()),put:async()=>{throw Error('quota');}}),
+    request:async (url,options)=>{modes.push(options.cache);return new Response(Uint8Array.of(90));}
+  });
+  assert.equal(await store.decode(decoder,sample),90);
+  assert.equal(await store.decode(decoder,sample),90);
+  assert.deepEqual(modes,['reload']);
+});
+
+test('a failed background download remains retryable with browser storage disabled',async()=>{
+  let count=0;
+  const store=S.sampleStore({
+    open:()=>{throw Error('disabled');},
+    request:async()=>++count===1?new Response(null,{status:503}):new Response(Uint8Array.of(45))
+  });
+  await store.warm(sample);
+  assert.equal(await store.decode(decoder,sample),45);
+  assert.equal(count,2);
+});
+test('a slow failed take can be retried during playback without fetching the other seven again',async()=>{
+  const calls=[];
+  const urls=['E2','A2','D3','G3','B3','E4','A4','D5'].map(name=>'guitar-samples/'+name+'.mp3');
+  const store=S.sampleStore({open:async()=>null,request:async(url,{cache})=>{
+    calls.push([url,cache]);
+    if (url===sample && cache!=='reload') return new Response(null,{status:503});
+    return new Response(Uint8Array.of(urls.indexOf(url)+1));
+  }});
+  urls.forEach(url=>store.warm(url));
+  const results=await Promise.all(urls.map(url=>store.decode(decoder,url)));
+  assert.deepEqual(results,[1,2,3,4,5,6,7,8]);
+  assert.deepEqual(calls,[...urls.map(url=>[url,'default']),[sample,'reload']]);
+});
+
+test('a persistent failure stops after one retry and a later play can recover',async()=>{
+  let count=0;
+  const store=S.sampleStore({open:async()=>null,request:async()=>{
+    count++;
+    if(count<=2)throw Error('offline');
+    return new Response(Uint8Array.of(81));
+  }});
+  await assert.rejects(store.decode(decoder,sample),/offline/);
+  assert.equal(count,2);
+  assert.equal(await store.decode(decoder,sample),81);
+});

@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="guitar-studio.css?v=20261214k">
 <link rel="stylesheet" href="guitar-arranger.css?v=20261214k">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261214k">
-<link rel="stylesheet" href="guitar-player.css?v=20261214a">
-<link rel="stylesheet" href="guitar-tab.css?v=20261214k">
+<link rel="stylesheet" href="guitar-player.css?v=20261214m">
+<link rel="stylesheet" href="guitar-tab.css?v=20261214m">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -384,7 +384,7 @@
     </div>
     <div class="player" id="draftPlayer" role="group" aria-label="编曲播放" hidden>
       <button class="player-main" id="ctAudition" aria-label="播放曲谱"></button>
-      <div class="player-info"><span id="draftChords"></span><span id="draftPosition"></span></div>
+      <div class="player-info"><span id="draftChords"></span><span id="draftPosition"></span><span class="player-wait" role="status">准备音色…</span></div>
     </div>
   </div>
 
@@ -588,16 +588,16 @@
 
 <script src="guitar-library.js?v=20261214i"></script>
 <script src="guitar-rhythms.js?v=20261214k"></script>
-<script src="guitar-sound.js?v=20261214d"></script>
+<script src="guitar-sound.js?v=20261214m"></script>
 <script src="guitar-parts.js?v=20261214k"></script>
-<script src="guitar-player.js?v=20261214a"></script>
+<script src="guitar-player.js?v=20261214m"></script>
 <script src="guitar-tab.js?v=20261214k"></script>
 <script src="guitar-keys.js?v=20261214j"></script>
 <script src="guitar-transcriber/score.js?v=20261214j"></script>
 <script src="guitar-transcriber/browser.js?v=20261214i"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
 <script src="guitar-transcriber/tab_renderer.js?v=20261214j"></script>
-<script src="guitar-tab-editor.js?v=20261214k"></script>
+<script src="guitar-tab-editor.js?v=20261214m"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
 <script src="guitar-arranger.js?v=20261214k"></script>
 <script src="guitar-workbench.js?v=20261214k"></script>
@@ -1100,6 +1100,7 @@ function openViewer(song){
   var order=song.id==='hourai'?houraiOrder:song.id==='tianshi'?angelChords.map((_,i)=>i+1):[];
   scorePlayer.setTrack(song.id==='hourai'?houraiMeasures:GuitarPlayer.sheetBars(order),order.length*4,song.bpm);
   scoreOptions.hidden=!order.length;
+  if(order.length)warmSamples(song.id==='hourai');
   introMark.hidden=true;
   highlightedRow=-1; _pbBarIdx=-1;
   updateHint();
@@ -1812,7 +1813,14 @@ var _pbBarIdx = -1;
 var sampleRoots = [[40,'E2'],[45,'A2'],[50,'D3'],[55,'G3'],[59,'B3'],[64,'E4'],[69,'A4'],[74,'D5']];
 // Lead-in measured from the MP3 attack. Keep a few milliseconds of the pick transient.
 var guitarLeadIn=[.048,.046,.041,.044,.041,.048,.047,.050];
-var banks={};
+var banks={}, recordings=GuitarSound.sampleStore();
+function sampleUrl(instrument,root){return instrument+'-samples/'+root[1]+'.mp3';}
+function warmSamples(withPiano){
+  if(location.protocol==='file:' || navigator.connection?.saveData)return;
+  // Entering the editor warms bytes only, without opening an AudioContext.
+  if(!banks.guitar)for(const root of sampleRoots)recordings.warm(sampleUrl('guitar',root));
+  if(withPiano && !banks.piano)for(const root of GuitarSound.pianoRoots)recordings.warm(sampleUrl('piano',root));
+}
 function offlineBank(instrument){
   var key=instrument+'OfflineSamples';
   if(window[key]) return Promise.resolve(window[key]);
@@ -1828,13 +1836,8 @@ function loadBank(ctx,instrument,roots){
   if(!banks[instrument]) banks[instrument]=(async function(){
     var local=location.protocol==='file:' ? await offlineBank(instrument) : null;
     return Promise.all(roots.map(async function(root){
-      var bytes;
-      if(local) bytes=Uint8Array.from(atob(local[root[1]]),function(c){return c.charCodeAt(0);}).buffer;
-      else {
-        var response=await fetch(instrument+'-samples/'+root[1]+'.mp3');
-        if(!response.ok) throw Error('采样无法加载');
-        bytes=await response.arrayBuffer();
-      }
+      if(!local)return recordings.decode(ctx,sampleUrl(instrument,root));
+      const bytes=Uint8Array.from(atob(local[root[1]]),function(c){return c.charCodeAt(0);}).buffer;
       return ctx.decodeAudioData(bytes);
     }));
   })().catch(function(error){delete banks[instrument];throw error;});
@@ -1909,7 +1912,7 @@ async function playTab(data) {
   } catch(error){
     if(!ctx || ctx === _pbCtx){
       stopPlayback();
-      if(data.draft || data.barPreview)ctAudioStatus.textContent='吉他采样加载失败，请重新播放';
+      if(data.draft || data.barPreview)ctAudioStatus.textContent='音色未加载，请检查网络后重试';
       else if(data.loop)data.loop.onError('吉他采样加载失败，请重试。');
       else if(data.rhythm)rhythmStatus.textContent='吉他音色加载失败，请重试。';
       else if(data.intro||data.angel)document.getElementById('scorePosition').value='音色加载失败，请重试';
@@ -2009,6 +2012,7 @@ async function playTab(data) {
 
   queue.sort(function(a,b){return a.beat-b.beat;});
   var dispatch=GuitarPlayer.scheduler(queue,offset,range), loopBar=0;
+  var ahead=player?GuitarPlayer.lookahead(spb):1.5;
   now=ctx.currentTime+.10-offset*spb;
   function schedule(){
     if(ctx!==_pbCtx || session?.paused)return;
@@ -2027,7 +2031,7 @@ async function playTab(data) {
       }
       return;
     }
-    var done=dispatch((ctx.currentTime-.035-now)/spb,(ctx.currentTime+1.5-now)/spb,
+    var done=dispatch((ctx.currentTime-.035-now)/spb,(ctx.currentTime+ahead-now)/spb,
       function(voice,at,skip){voice.startVoice(at,skip);});
     if(done){clearInterval(scheduleTimer);scheduleTimer=null;}
   }
@@ -2555,6 +2559,7 @@ function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=readi
   ctLView.style.display = 'none'; ctEView.classList.add('on');
   ctReadMode(reading);
   assignLead(GuitarLead.read(tab?.lead));
+  warmSamples(!!ctLead);
   ctBack.style.display = '';
   ctOvl.classList.add('editing');
   document.getElementById('ctDelete').disabled=!tabId;
@@ -3186,11 +3191,13 @@ function previewDraftBeat(value){
   if(!items.length){ctAudioStatus.textContent='先添加和弦或单音';return;}
   var tempo=draftBpm(),capo=Number(ctECapo.value);
   var target=draftPlayer.normalize(value), loop=draftPlayer.range;
-  for(var item of items){
+  // Include the item sounding at the seek point, and the entire repeat
+  // when a seek starts partway through a loop. Earlier bars cannot sound.
+  for(var i=GuitarPlayer.findBar(items,loop?.start??target);i<items.length;i++){
+    var item=items[i];
     if(loop && item.beat>=loop.end)break;
     var shape=item.single?null:ctChord(item.chord);
     if(!shape && !item.single){
-      if(item.beat+item.duration<=(loop?.start??target))continue;
       ctAudioStatus.textContent='第 '+(item.index+1)+' 个和弦无法演奏：'+item.chord;
       return;
     }

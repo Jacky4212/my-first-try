@@ -55,6 +55,7 @@
 .tab-staff {
   --lane: 17px;
   --count: 23px;
+  --action-height: 25px;
   --cap: 0px;
   --label: 22px;
   --wire: #72748f;
@@ -63,6 +64,14 @@
   grid-template-columns: var(--label) var(--cols);
   min-width: calc(var(--label) + var(--cells)*21px);
   font-variant-numeric: tabular-nums; user-select: none;
+}
+/* Keep the headers and lyric fields available. Offscreen staves occupy
+   their exact six-line height without painting thousands of fret targets. */
+@media screen {
+  .tab-grid .tab-staff {
+    content-visibility: auto;
+    contain-intrinsic-block-size: calc(var(--cap) + var(--count) + 6 * var(--lane) + var(--action-height));
+  }
 }
 .tab-staff.multiple { --cap: 20px; }
 .tab-staff:not(.multiple) .tab-change { display:none; }
@@ -119,7 +128,7 @@
 .tab-cell .tab-line .tab-fret.fixed { color: var(--pink); }
 .tab-cell[data-mode="空拍"] .tab-action { color: #bcb7cf; font-size: 16px; }
 .tab-cell[data-mode="扫弦"] .tab-action { font-size: 17px; font-weight: 640; }
-.tab-action { height: 25px; line-height: 25px; font-size: 11px; }
+.tab-action { height: var(--action-height); line-height: var(--action-height); font-size: 11px; }
 :is(#ctOvl,#rhythmWorkbench,#rhythmPanel) .tab-staff .tab-cell[aria-pressed="true"] { --cell-bg: #463961; box-shadow: inset 0 0 0 1px #bc9aed; }
 :is(#ctOvl,#rhythmWorkbench,#rhythmPanel) .tab-staff .tab-cell[aria-pressed="true"] .tab-count { color: white; }
 :is(#ctOvl,#rhythmWorkbench,#rhythmPanel) .tab-staff .tab-cell[aria-current="true"] { --cell-bg: #244b4b; box-shadow: inset 0 0 0 1px #79cdb5; }
@@ -373,8 +382,7 @@
   #ctOvl .tab-inspector-head .tab-icon { width: 24px; }
   .tab-inspector-head strong { font-size: 12px; }
   #ctOvl .tab-inspector-head .tab-done { font-size: 12px; padding-inline: 3px; }
-  .tab-staff { --lane: 14px; --count: 18px; --digits: 12px; }
-  .tab-action { line-height: 20px; height: 20px; }
+  .tab-staff { --lane: 14px; --count: 18px; --digits: 12px; --action-height: 20px; }
   .tab-scroll { margin-bottom: 3px; }
   .tab-bar-head { padding-block: 1px; }
 }

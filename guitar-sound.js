@@ -5,6 +5,62 @@
 const GuitarSound = (() => {
   const clamp = (v,lo,hi) => Math.max(lo,Math.min(hi,v));
   const nearest = (list,distance) => list.reduce((a,b)=>distance(b)<distance(a)?b:a);
+  // Cache only the instrument recordings, never a score or a rendered song.
+  // Warm-up and the first click share downloads. Keep bytes intact because
+  // decodeAudioData takes ownership of its argument, even on some failures.
+  function sampleStore({open=()=>caches.open('guitar-instruments-v1'),request=(url,options)=>fetch(url,options)}={}) {
+    const files=new Map();
+    let storage;
+    async function read(url,reload=false) {
+      const cache=await (storage ??= Promise.resolve().then(open).catch(()=>null));
+      if (cache && !reload) {
+        try {
+          const hit=await cache.match(url);
+          if (hit?.ok) return {bytes:await hit.arrayBuffer(),cache:null};
+        } catch {} // Private browsing and disabled storage still allow playback.
+      }
+      const response=await request(url,{
+        cache:reload?'reload':'default',signal:globalThis.AbortSignal?.timeout?.(15000)
+      });
+      if (!response.ok) throw Error('采样无法加载');
+      return {bytes:await response.arrayBuffer(),cache};
+    }
+    function get(url,reload=false) {
+      if (reload || !files.has(url)) {
+        files.set(url,read(url,reload).catch(error=>{
+          files.delete(url);
+          throw error;
+        }));
+      }
+      return files.get(url);
+    }
+    async function decode(ctx,url) {
+      // A click can coincide with the failure of a background fetch. Retry
+      // only the unavailable take, not every recording in the bank.
+      for (let attempt=0;attempt<2;attempt++) {
+        let file;
+        try {
+          file=await get(url,attempt>0);
+          const buffer=await ctx.decodeAudioData(file.bytes.slice(0));
+          if (file.cache) {
+            const cache=file.cache;
+            file.cache=null;
+            // Don't hold up the first note for a disk write or a quota error.
+            Promise.resolve().then(()=>cache.put(url,new Response(file.bytes,{
+              headers:{'Content-Type':'audio/mpeg'}
+            }))).catch(()=>{});
+          }
+          return buffer;
+        } catch (error) {
+          if (ctx.state==='closed') throw error;
+          if (file) files.delete(url);
+          if (attempt || globalThis.navigator?.onLine===false || error.name==='TimeoutError') throw error;
+        }
+      }
+    }
+    return {decode,warm:url=>get(url).catch(()=>{})};
+  }
+
   // Keep the original close-miked instrument and its pick transient. Some
   // recordings (especially A2) lose level much faster than E2 and D3.
   // Support the body of those notes, without repeating the attack.
@@ -328,7 +384,7 @@ const GuitarSound = (() => {
     }};
   }
 
-  return {touch,envelope,amplitude,applyGain,room,graph,close,pluck,playString,
+  return {sampleStore,touch,envelope,amplitude,applyGain,room,graph,close,pluck,playString,
     pianoRoots,pianoGain,setPianoVolume,pianoNote,playPiano};
 })();
 if (typeof module!=='undefined' && module.exports) module.exports=GuitarSound;

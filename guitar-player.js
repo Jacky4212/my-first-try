@@ -40,6 +40,12 @@ var GuitarPlayer = (() => {
       ? range.start + (beat - range.start) % (range.end - range.start) : beat;
   }
 
+  // Send a few seconds to Web Audio while the UI thread is free. Bound the
+  // initial burst on fast scores to about eight beats of simultaneous strings.
+  function lookahead(secondsPerBeat) {
+    return clamp(8*secondsPerBeat,1.5,5);
+  }
+
   // A loop reuses the same audio clock. The scheduler never closes the context
   // or waits for a UI frame at the join. Sustain is clipped to the chosen bars.
   function scheduler(queue, offset, range) {
@@ -108,9 +114,10 @@ var GuitarPlayer = (() => {
     root.prepend(keys,time);
     root.append(repeat);
     let bars = [], total = 0, tempo = 90, beat = 0, range = null;
-    let mode = '', scrub = null, lastBar = -1;
+    let mode = '', scrub = null, lastBar = -1, painted = 0;
     function setMode(value) {
       if (mode === value) return;
+      if (mode === 'playing' && painted !== beat) render(beat,true);
       mode = value;
       root.dataset.mode = value;
       const playing = mode === 'playing';
@@ -124,8 +131,14 @@ var GuitarPlayer = (() => {
     function render(value, force = false) {
       beat = clamp(value,0,total);
       const index = findBar(bars,beat);
-      if (!scrub) slider.value = beat;
-      track.style.setProperty('--played', (total ? beat / total * 100 : 0) + '%');
+      // Keep the musical position exact. A long track only moves the thumb
+      // a fraction of a pixel per frame, so avoid relayout for invisible steps.
+      if (force || scrub || mode !== 'playing' || index !== lastBar ||
+          Math.abs(beat-painted) >= Math.min(total/2048,tempo/600) || (beat===total && painted!==beat)) {
+        painted = beat;
+        if (!scrub) slider.value = beat;
+        track.style.setProperty('--played', (total ? beat / total * 100 : 0) + '%');
+      }
       const current = clock(beat,tempo);
       if (stamp.textContent !== current || force || index !== lastBar) {
         stamp.textContent = current;
@@ -298,6 +311,6 @@ var GuitarPlayer = (() => {
       get running(){return isRunning();}, get modal(){return dialog.open;}};
   }
 
-  return {clock, findBar, sheetBars, draftBars, wrapBeat, scheduler, mount};
+  return {clock, findBar, sheetBars, draftBars, wrapBeat, lookahead, scheduler, mount};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = GuitarPlayer;

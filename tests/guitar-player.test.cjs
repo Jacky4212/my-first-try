@@ -54,3 +54,28 @@ test('silent and quarter-beat loops work even when shorter than the scheduling l
   assert.equal(player.scheduler([],0,range)(0,2,assert.fail),false);
   assert.equal(player.scheduler([],0,null)(0,2,assert.fail),true);
 });
+test('a busy arranger cannot break a 16th-note sweep or shift an incoming repeat', () => {
+  const spb=60/82, ahead=player.lookahead(spb);
+  assert.equal(ahead,5);
+  assert.equal(player.lookahead(60/300),1.6);
+  assert.equal(player.lookahead(60/20),5);
+  const queue=[];
+  for (let step=0;step<32;step++) {
+    for (let string=0;string<6;string++) {
+      const beat=88+step/4+string*.01;
+      queue.push({beat,end:beat+.24});
+    }
+  }
+  const repeat={start:88,end:96};
+  const dispatch=player.scheduler(queue,88,repeat);
+  const actual=[];
+  // Delay the main thread for longer than the old 1.5 second horizon.
+  for (const sec of [-.1,.35,2.95,4,7.2,9.5]) {
+    dispatch(88+(sec-.035)/spb,88+(sec+ahead)/spb,(voice,at,skip)=>{
+      assert.equal(skip,0);
+      actual.push(at);
+    });
+  }
+  assert.deepEqual(actual.slice(0,queue.length*2),
+    [...queue.map(v=>v.beat),...queue.map(v=>v.beat+8)]);
+});
