@@ -531,3 +531,122 @@ test('pre-snapshot arrangements retain their original pitches, string order and 
     ]);
   }
 });
+test('splitting, merging and triplets only change the selected interval of a four beat measure',()=>{
+  const original='[C|4/4;0:↓54,12:品2.3,24:拨31.1=4,36:↑12]词[G]句';
+  let text=original;
+  function edit(tick,operation) {
+    const bar=read(text).bars[0];
+    const c=bar.cells.find(s=>s.tick===tick);
+    const result=T.timing(bar,c,operation);
+    assert.ok(!result.error,result.error);
+    text=patch(text,bar,result.cells);
+    assert.equal(read(text).track.beats,8);
+    assert.ok(text.endsWith(']词[G]句'));
+    return result;
+  }
+  edit(12,'split');
+  assert.ok(text.includes('12:品2.3,18:品2.3,24:拨31.1=4'));
+  edit(12,'merge');
+  assert.equal(text,original);
+  edit(24,'third');
+  assert.ok(text.includes('24:拨31.1=4,28:拨31.1=4,32:拨31.1=4,36:↑12'));
+  const {bars}=read(text);
+  assert.equal(T.span(bars[0],bars[0].cells[2]),4);
+  assert.equal(T.beatLabel(4),'1/3');
+  assert.equal(T.beatLabel(6),'1/2');
+  assert.equal(T.beatLabel(18),'1 又 1/2');
+  assert.equal(edit(24,12).removed.length,2);
+  assert.equal(text,original);
+  edit(0,9);
+  assert.match(text,/0:↓54,9:·,12:品2\.3/);
+  assert.ok(T.timing(bars[0],bars[0].cells.at(-1),18).error);
+  assert.ok(T.timing(bars[0],bars[0].cells.at(-1),'merge').error);
+});
+test('4/4 accepts 8, 12 or 16 attacks, varying divisions and intentional gaps',()=>{
+  for(const divisions of [1,2,3,4]) {
+    const src='[G]第[C]二';
+    const {bars}=read(src);
+    const cells=T.subdivide(bars[0],divisions).map(c=>({...c,action:{symbol:'↓',strings:[6,3]}}));
+    const updated=read(patch(src,bars[0],cells));
+    const notes=sound(updated.track.items[0]).filter(n=>n.string===6);
+    assert.equal(notes.length,4*divisions);
+    assert.equal(updated.bars[1].beat,4);
+    notes.forEach((note,i)=>assert.equal(note.beat,i/divisions));
+    assert.equal(updated.track.items[0].text,'第');
+  }
+  const src='[C|4/4;0:低,6:·,12:拨2,18:·,24:↑,36:双]';
+  const first=read(src).bars[0], pair=T.timing(first,first.cells[0],'pair');
+  assert.match(patch(src,first,pair.cells),/0:低,6:拨2,12:·,18:·,24:↑,36:双/);
+  const crowded=read('[C|4/4;0:低,4:2,8:3,12:↑]').bars[0];
+  assert.ok(T.timing(crowded,crowded.cells[0],'pair').error);
+});
+test('adjacent single notes may occupy two eighths or merge, but lyrics and chord boundaries are protected',()=>{
+  const source='[@C4][@E4][G:2]字末';
+  const before=read(source).bars[0];
+  const compressed=T.timing(before,before.cells[0],'pair');
+  const text=T.replace(source,compressed.direct());
+  assert.ok(text.endsWith('][G:2]字末'));
+  const bar=read(text).bars[0];
+  assert.equal(bar.duration,4);
+  assert.equal(bar.cells[1].tick,6);
+  assert.equal(bar.cells[2].tick,12);
+  assert.equal(bar.cells[2].action.symbol,'·');
+  const ns=sound(bar.items[0]);
+  assert.equal(ns.map(n=>n.pitch).join(','),'60,64');
+  assert.equal(ns.map(n=>n.beat).join(','),'0,0.5');
+  const halves='[@C4:0.5][@E4:0.5][G:3]词';
+  const b=read(halves).bars[0], result=T.timing(b,b.cells[0],'merge');
+  assert.equal(result.removed.length,1);
+  for(const i of [0,1]) {
+    const updated=read(T.replace(halves,result.direct(b.cells[i].action)));
+    assert.equal(updated.track.items[1].beat,1);
+    assert.equal(updated.track.items[1].text,'词');
+    assert.equal(sound(updated.track.items[0])[0].pitch,[60,64][i]);
+  }
+  for(const src of ['[@C4:0.5]词[@E4:0.5]','[@C4:0.5][@E4:0.5]词','[C:0.5][G:0.5]','[C|4/4;0:低,6:G>交,24:低]']) {
+    const b=read(src).bars[0];
+    assert.ok(T.timing(b,b.cells[0],'merge').error,src);
+  }
+  const withLyric=read('[@C4]我[@E4]你').bars[0];
+  assert.ok(T.timing(withLyric,withLyric.cells[0],'pair').error);
+});
+test('two-bar patterns restart with each section and preserve chord, lyric and timing across bar lines',()=>{
+  const a='[G|4/4;0:↓654.6=7,4:拨2,8:低,12:·,24:↑21,36:品1.9]乐[C|4/4;0:双,3:2,6:3,12:·,30:捏]句';
+  const pair=R.sequence('4/4','两小节',read(a).bars.map(R.capture));
+  assert.ok(pair);
+  assert.equal(pair.frames.length,2);
+  assert.doesNotMatch(pair.id,/\.|品|乐|句|G>|C>/);
+  const source='[Em:2]春[Am:4]天[G:2]了[D]';
+  const bars=read(source).bars;
+  const changes=T.rhythmPatches(bars.slice(0,2),pair.frames);
+  assert.equal(changes.length,3);
+  const next=read(T.replace(source,changes));
+  assert.equal(next.track.beats,12);
+  assert.equal(next.track.items.map(it=>it.chord).join(),'Em,Am,G,D');
+  assert.equal(next.track.items.map(it=>it.text).join(),'春,天,了,');
+  assert.equal(next.track.items.map(it=>it.beat).join(),'0,2,6,8');
+  assert.equal(next.bars[0].cells[0].strings.join(''),'654');
+  assert.equal(next.bars[1].cells[0].action.symbol,'双');
+  assert.ok(next.bars[1].cells.some(c=>c.tick===24 && c.change && c.name==='G'));
+  assert.equal(next.bars[2].items[0].tab,undefined);
+  assert.throws(()=>T.rhythmPatches([bars[0],bars[2]],pair.frames));
+  const repeated=read('[D][C][Am]\n{soc: B}\n[Em][Am]',pair.id);
+  assert.equal(repeated.bars.map(b=>b.cells[0].action.symbol).join(),'↓,双,↓,↓,双');
+  for(const bar of repeated.bars){
+    const notes=sound(bar.items[0]);
+    const head=bar.cells[0].strings;
+    assert.equal(strings(notes.slice(0,head.length)),head.join(''));
+    assert.equal(T.ticks(notes[head.length].beat),bar.cells[1].tick);
+  }
+  assert.equal(A.chordBars('C',pair,chord,0,80).length,2);
+  assert.equal(A.chordBars('C G Am',pair,chord,0,80).length,4);
+});
+test('explicit silent slots stay silent at a short chord change and use new playable bass strings',()=>{
+  const p=R.sequence('4/4','短和弦',[[{beat:0,symbol:'拨',strings:[6]},{beat:1,symbol:'·'},{beat:2,symbol:'拨',strings:[6]}]]);
+  const {track,bars}=read('[C:1][Am:1][D:2]',p.id);
+  assert.equal(sound(track.items[1]).length,0);
+  assert.equal(sound(track.items[0])[0].string,5);
+  assert.equal(sound(track.items[2])[0].string,4);
+  assert.equal(bars[0].cells.map(c=>c.strings.join('')).join(),'5,,4');
+  assert.equal(bars[0].duration,4);
+});

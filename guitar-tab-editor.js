@@ -3,7 +3,7 @@
 // The six-line sheet and its inspector use the same bar/cell objects as audio.
 // A cell is addressed by bar and tick, never by a character offset in a lyric.
 const GuitarTabEditor = (() => {
-  const T = GuitarTab;
+  const T = GuitarTab, R = GuitarRhythms;
   const byId = id => document.getElementById(id);
   const indexOf = (bar,tick) => bar.index+'-'+tick;
   const position = (bar,cell) => bar.beat+cell.tick/T.TICKS;
@@ -46,14 +46,27 @@ const GuitarTabEditor = (() => {
     select.onchange = () => change(select.value);
     return select;
   }
-  function rhythmName(bar) {
-    if (!isCustom(bar)) return bar.pattern.title;
-    const steps = bar.cells;
-    if (steps.some(c=>c.action.strings)) return '自定节奏';
-    const match = [...GuitarRhythms.list,...GuitarRhythms.library()].find(p =>
-      p.signature===bar.pattern.signature && p.steps.length===steps.length &&
-      p.steps.every((s,i)=>T.ticks(s.beat)===steps[i].tick && s.symbol===steps[i].action.symbol));
-    return match?.title || '自定节奏';
+  function rhythmName(bar,bars=[],library) {
+    if (!isCustom(bar)) {
+      const suffix=bar.pattern.frames?.length===2 ? ' '+(bar.frame%2+1)+'/2' : '';
+      return bar.pattern.title+suffix;
+    }
+    const steps=R.capture(bar);
+    for (const p of library || [...R.library(),...R.shared()]) {
+      if (p.signature!==bar.pattern.signature) continue;
+      if (p.frames?.length!==2) {
+        if (R.sameSteps(p.steps,steps)) return p.title;
+        continue;
+      }
+      for (const half of [0,1]) {
+        const other=bars[bar.index+(half?-1:1)];
+        if (other?.section===bar.section && other.pattern.signature===p.signature &&
+            R.sameSteps(p.frames[half],steps) && R.sameSteps(p.frames[1-half],R.capture(other)))
+          return p.title+' '+(half+1)+'/2';
+      }
+    }
+    const match=R.list.find(p=>p.signature===bar.pattern.signature && R.sameSteps(p.steps,steps));
+    return match?.title || '自编 · '+R.hits(steps)+' 下';
   }
   function formatCount(bar,c) {
     const beat = Math.floor(c.tick/12)+1;
@@ -113,7 +126,7 @@ const GuitarTabEditor = (() => {
   function paintCell(b,bar,i,editable) {
     const c=bar.cells[i];
     const mode = modeOf(c.action.symbol);
-    const label = '第 '+(bar.index+1)+' 小节，'+formatCount(bar,c)+'，'+T.label(c)+'，'+T.describe(c);
+    const label = '第 '+(bar.index+1)+' 小节，'+formatCount(bar,c)+'，'+T.label(c)+'，'+T.describe(c)+'，时值 '+T.beatLabel(T.span(bar,c))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍');
     b.replaceChildren();
     if (b.tagName==='BUTTON') {
       b.title=label;
@@ -353,7 +366,7 @@ const GuitarTabEditor = (() => {
     }
     function write(bar,c,cells,options={}) {
       try {
-        const changes = T.patches(bar,cells);
+        const changes = options.changes || T.patches(bar,cells);
         const ctrl = document.activeElement;
         const inside = inspector.contains(ctrl);
         const scroll = inspector.scrollTop;
@@ -643,6 +656,67 @@ const GuitarTabEditor = (() => {
       }
       mark(active ? active.start+beat : null);
     }
+    function timingTools(bar,c) {
+      const box=el('div','tab-time');
+      const compound=bar.pattern.signature.endsWith('/8');
+      const unit=compound?' 大拍':' 拍';
+      const length=T.span(bar,c);
+      const names=compound ?
+        {1:'三十二分',2:'十六分',3:'附点十六分',4:'八分',6:'附点八分',8:'四分',12:'附点四分',16:'二分',24:'附点二分',32:'全',48:'附点全'} :
+        {2:'十六分三连音',3:'十六分',4:'八分三连音',6:'八分',8:'四分三连音',9:'附点八分',12:'四分',18:'附点四分',24:'二分',36:'附点二分',48:'全'};
+      const time=ticks=>(ticks>12 && ticks%6===0 ? ticks/12 : T.beatLabel(ticks))+unit;
+      const choices=[...new Set([...Object.keys(names).map(Number),length])]
+        .sort((a,b)=>a-b).filter(n=>n===length || !T.timing(bar,c,n).error)
+        .map(n=>[n,time(n)+(names[n]?' · '+names[n]:'')]);
+      const third=T.timing(bar,c,'third'), pair=T.timing(bar,c,'pair');
+      if (!third.error) choices.push(['third','三等分这一格']);
+      if (!pair.error) choices.push(['pair','两音各占半拍']);
+      const pick=menu('这一格的时值',choices,length,value=>{
+        pick.value=length;
+        applyTime(value);
+      });
+      const current=el('label','tab-time-value');
+      current.append(el('span','','时值'),el('b','',time(length)),pick);
+      current.title='调整这一格占用的时间，空格延续前音';
+      pick.title=current.title;
+      function applyTime(operation) {
+        const result=T.timing(bar,c,operation);
+        if (result.error) { status.textContent=result.error; return; }
+        const apply=action=>{
+          if (result.direct) {
+            write(bar,c,null,{changes:result.direct(action),sound:false});
+          } else {
+            const cells=action===c.action ? result.cells :
+              result.cells.map(slot=>slot===c ? {...slot,action} : slot);
+            write(bar,c,cells,{sound:false});
+          }
+        };
+        const remove=result.removed || [];
+        if (!remove.length || (operation==='merge' && remove.length===1 &&
+            JSON.stringify(remove[0].action)===JSON.stringify(c.action))) return apply(c.action);
+        const {d,close}=dialog('合并拍格');
+        const hint=el('p','tab-scope-hint',remove.length===1 ?
+          '前格为'+T.describe(c)+'，后格为'+T.describe(remove[0])+'。合并后只弹一次。' :
+          '延长这一格会覆盖后面 '+remove.length+' 个弹奏点。');
+        const actions=el('div','tab-grid-actions');
+        const cancel=btn('','取消',close);
+        actions.append(cancel);
+        const keep=(label,slot)=>btn('tab-submit',label,()=>{close();apply(slot.action);});
+        if (remove.length===1) actions.append(keep('保留后音',remove[0]));
+        actions.append(keep(c.action.symbol==='·'?'保留空拍':'保留前音',c));
+        d.append(hint,actions); d.showModal(); cancel.focus();
+      }
+      box.append(current);
+      for (const [op,label,tip] of [['split','平分','平分为两格，重复当前弹法'],['merge','合并','与后一格合并']]) {
+        const result=T.timing(bar,c,op);
+        const b=btn('tab-'+op,label,()=>applyTime(op),label);
+        b.disabled=!!result.error;
+        b.title=result.error || tip;
+        box.append(b);
+      }
+      box.append(btn('tab-save-rhythm','存节奏',()=>saveRhythm(bar),'存为节奏型'));
+      return box;
+    }
     function inspect(bar,c) {
       const action = c.action, symbol = action.symbol, mode = modeOf(symbol);
       const active = symbol==='⇓'?'↓':symbol;
@@ -654,10 +728,10 @@ const GuitarTabEditor = (() => {
       const where = el('strong','','第 '+(bar.index+1)+' 小节 · '+formatCount(bar,c).replace('第 ',''));
       head.append(prev,where,next,btn('tab-done','完成',()=>{ const target=lastCell; clear(); target?.focus({preventScroll:true}); }));
       const meta = el('div','tab-edit-meta');
-      const divisions = bar.pattern.signature.endsWith('/8') ? [3,6] : [2,3,4];
+      const divisions = bar.pattern.signature.endsWith('/8') ? [3,6] : [1,2,3,4];
       const n = divisions.find(n=>bar.cells.every((slot,i)=>slot.tick===i*12/n) &&
         bar.cells.length===Math.ceil(bar.duration*n));
-      const div = menu('每拍格数',[['','混合拍格'],...divisions.map(n=>[n,'每拍 '+n+' 格'])],n || '',v=>{
+      const div = menu('每拍格数',[['','混合拍格'],...divisions.map(n=>[n,(bar.pattern.signature.endsWith('/8')?'大拍 ':'每拍 ')+n+' 格'])],n || '',v=>{
         if (!v) return;
         const cells = T.subdivide(bar,Number(v));
         const hits = slots => slots.filter(slot=>slot.action.symbol!=='·').length;
@@ -775,7 +849,7 @@ const GuitarTabEditor = (() => {
       }
       foot.append(listen);
       const tools=rapid ? [rapidPanel(bar,c)] : [modes,body];
-      inspector.replaceChildren(head,meta,...tools,note,foot);
+      inspector.replaceChildren(head,meta,timingTools(bar,c),...tools,note,foot);
     }
     function dialog(title) {
       const d = el('dialog','tab-dialog');
@@ -840,6 +914,70 @@ const GuitarTabEditor = (() => {
       d.append(scope,hint,picker,custom);
       d.showModal();
     }
+    function pairFrom(bar) {
+      if (!bar) return null;
+      const next=getBar(bar.index+1);
+      if (!next || next.section!==bar.section || bar.pattern.signature!==next.pattern.signature ||
+          bar.duration!==bar.pattern.meter || next.duration!==next.pattern.meter) return null;
+      return [bar,next];
+    }
+    function saveRhythm(bar) {
+      const {d,close}=dialog('存为节奏型');
+      const signature=bar.pattern.signature;
+      const next=pairFrom(bar), pair=next || pairFrom(getBar(bar.index-1));
+      const scope=el('div','tab-scope');
+      const summary=el('div','tab-rhythm-summary');
+      const field=el('label','tab-rhythm-name','节奏名称');
+      const name=el('input');
+      name.maxLength=24; name.autocomplete='off';
+      const titles=new Set(R.library().filter(p=>p.signature===signature).map(p=>p.title));
+      let n=1;
+      while (titles.has('我的节奏 '+n)) n++;
+      name.value='我的节奏 '+n;
+      field.append(name);
+      const hint=el('p','tab-caption','保留拍位、选弦、扫弦方向和空拍。套用时品位跟随新和弦，曲谱仍需单独保存。');
+      const error=el('p','tab-chord-error');
+      error.setAttribute('role','alert');
+      let selectedBars;
+      const actions=el('div','tab-grid-actions');
+      const save=btn('tab-submit','存入我的节奏',()=>{
+        const pattern=R.sequence(signature,name.value,selectedBars.map(R.capture));
+        if (!pattern) { error.textContent='请填写有效的名称，避开竖线和括号。'; name.focus(); return; }
+        try {R.save(pattern);} catch (e) {error.textContent=e.message; return;}
+        close();
+        api.onLibraryChange?.();
+        const success=el('output','tab-saved-rhythm','已存入「我的节奏」 · '+pattern.title);
+        const view=byId('ctEView');
+        view.querySelector('.tab-saved-rhythm')?.remove();
+        view.append(success);
+        setTimeout(()=>success.remove(),2600);
+      });
+      actions.append(btn('','取消',close),save);
+      const one=btn('','本小节',()=>pick(false));
+      const two=btn('',next?'本节和下一节':pair?'上一节和本节':'两小节循环',()=>pick(true));
+      two.disabled=!pair;
+      scope.append(one,two);
+      function pick(double){
+        selectedBars=double ? pair : [bar];
+        pressed(one,!double); pressed(two,double);
+        const measures=selectedBars.map(R.capture);
+        const attacks=measures.reduce((n,steps)=>n+R.hits(steps),0);
+        summary.replaceChildren(el('strong','',signature+' · '+R.measureLabel(signature,measures.length)+' · '+attacks+' 下'));
+        measures.forEach((steps,i)=>{
+          const row=el('div','');
+          row.append(el('small','','第 '+(selectedBars[i].index+1)+' 小节'),el('span','tab-symbols',R.caption(steps)));
+          summary.append(row);
+        });
+        save.disabled=!attacks;
+        error.textContent=attacks?'':'先在谱上填入至少一个弹奏点。';
+      }
+      pick(false);
+      name.onkeydown=e=>{if (e.key==='Enter' && !e.isComposing) { e.preventDefault(); save.click(); }};
+      d.append(scope,summary,field,hint);
+      if (!pair) d.append(el('p','tab-caption','同一段内有两个拍号相同的完整小节时，可以一起保存。'));
+      if (bar.duration<bar.pattern.meter) d.append(el('p','tab-caption','不足一小节的部分会留空。'));
+      d.append(error,actions);d.showModal(); name.select();
+    }
     function choosePattern(bar,cell) {
       const isBar = !!bar;
       const {d,close} = dialog(isBar?'小节节奏':'选择节奏型');
@@ -851,7 +989,7 @@ const GuitarTabEditor = (() => {
           signature=value; show();
         }));
       } else {
-        meta.append(el('span','','第 '+(bar.index+1)+' 小节 · '+signature));
+        meta.append(el('span','','第 '+(bar.index+1)+' 小节 · '+signature+' · '+T.beatLabel(T.ticks(bar.duration))+(signature.endsWith('/8')?' 大拍':' 拍')+' · '+R.hits(R.capture(bar))+' 下'));
         if (isCustom(bar)) {
           const {label,run} = rhythmReset(bar);
           meta.append(run ? btn('tab-link',label,()=>{close();run();},label) : el('small','',label));
@@ -863,41 +1001,50 @@ const GuitarTabEditor = (() => {
       function show() {
         tabs.replaceChildren(); list.replaceChildren();
         const groups = ['扫弦','指弹','我的节奏'];
+        if (R.shared().some(p=>p.signature===signature)) groups.push('公共节奏');
         if (isBar) groups.push('本曲');
         for (const name of groups) tabs.append(pressed(btn('',name,()=>{category=name;show();}),category===name));
         const patterns = category==='本曲' ? track().bars.filter(b=>b!==bar && isCustom(b)).map(b=>({
           title:'第 '+(b.index+1)+' 小节', signature:b.pattern.signature,
-          steps:b.cells.map(c=>({...c.action,beat:c.tick/T.TICKS})),
-          symbols:b.cells.map(c=>c.action.symbol==='拨'?c.strings.join(''):c.action.symbol).join(' ')
-        })) : category==='我的节奏' ? GuitarRhythms.library() :
+          steps:R.capture(b)
+        })) : category==='我的节奏' ? R.library() : category==='公共节奏' ? R.shared() :
           GuitarRhythms.list.filter(p=>p.group.endsWith(category));
+        const activeName=isBar ? rhythmName(bar,track().bars) : '';
         for (const pattern of patterns) {
           if (pattern.signature!==signature) continue;
+          const frames=R.frames(pattern);
+          const two=frames.length===2;
+          const pair=two && isBar ? pairFrom(bar) : null;
           const b = btn('tab-preset','',()=>{
             close();
             if (!isBar) {
               GuitarRhythms.fill(style,pattern);
               style.dispatchEvent(new Event('change',{bubbles:true}));
             } else {
-              const cells = T.retime(bar,pattern.steps);
-              write(bar,cell,cells);
+              try {
+                const changes=T.rhythmPatches(two ? pair : [bar],frames);
+                write(bar,cell,null,{changes,sound:false});
+              } catch (error) {status.textContent=error.message;}
             }
           },pattern.title);
-          const label = el('span','tab-preset-label',pattern.title);
-          const symbols = el('span','tab-symbols',GuitarRhythms.scoreSymbols(pattern.symbols).split('').join(' '));
+          b.disabled=!!(two && isBar && !pair);
+          const suffix=!two?'':b.disabled?' · 需要两个相邻完整小节':pair?' · 套用第 '+(bar.index+1)+'–'+(bar.index+2)+' 小节':' · 两小节';
+          const label = el('span','tab-preset-label',pattern.title+suffix);
+          const symbols = el('span','tab-symbols',frames.map(R.caption).join(' ｜ '));
           b.append(label,symbols,svg('right'));
-          if (isBar ? pattern.title===rhythmName(bar) : String(pattern.id)===style.value) pressed(b,true);
+          if (isBar ? pattern.title+(two?' 1/2':'')===activeName : String(pattern.id)===style.value) pressed(b,true);
           list.append(b);
         }
         if (!list.children.length) {
           list.append(el('p','tab-none',category==='本曲' ? '编辑其他小节的拍格后，就能在这里复用。' :
-            '还没有这个拍号的自编节奏，可以在节奏工作台制作。'));
+            '还没有这个拍号的自编节奏。选中拍格后点「存节奏」即可加入。'));
         }
         list.scrollTop=0;
       }
       show();
       d.append(meta,tabs,list);
-      if (isBar) d.append(el('p','tab-caption','套用整小节节奏，保留原有的和弦与歌词。'));
+      if (isBar) d.append(btn('tab-store-pattern','存为节奏型',()=>{close(); saveRhythm(bar);},'存为节奏型','plus'),
+        el('p','tab-caption','套用会替换所选小节的弹奏点，保留和弦与歌词。'));
       d.showModal();
     }
 
@@ -923,10 +1070,10 @@ const GuitarTabEditor = (() => {
       if (!cells) d.append(el('p','tab-caption','有音符跨过小节线，可在歌词谱里调整时值。'));
       d.showModal();
     }
-    function updateHeading(card,bar) {
+    function updateHeading(card,bar,library) {
       const names=bar.cells.filter(c=>c.change).map(c=>T.label(c));
       const title=names.filter((name,i)=>name!==names[i-1]).join(' → ');
-      const pattern=rhythmName(bar);
+      const pattern=rhythmName(bar,track().bars,library);
       const set=(selector,text,label)=>{
         const b=card.querySelector(selector);
         b.querySelector('span').textContent=text;
@@ -935,7 +1082,7 @@ const GuitarTabEditor = (() => {
         return b;
       };
       set('.tab-bar-head .tab-chord',title,'更换第 '+(bar.index+1)+' 小节和弦，当前 '+title);
-      set('.tab-bar-head .tab-pattern',pattern,'第 '+(bar.index+1)+' 小节节奏型，'+bar.pattern.signature+' '+pattern)
+      set('.tab-bar-head .tab-pattern',pattern,'第 '+(bar.index+1)+' 小节节奏型，'+bar.pattern.signature+' '+pattern+'，共 '+T.beatLabel(T.ticks(bar.duration))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍')+'，弹 '+R.hits(R.capture(bar))+' 下')
         .classList.toggle('custom',isCustom(bar));
     }
     function renderBar(bar,reading=false) {
@@ -1064,12 +1211,19 @@ const GuitarTabEditor = (() => {
       preview.append(grid);
       return preview;
     }
+    function refreshNames() {
+      const library=[...R.library(),...R.shared()];
+      for (const bar of track()?.bars || []) {
+        const card=byId('tab-bar-'+bar.index);
+        if (card?.querySelector('.tab-pattern')) updateHeading(card,bar,library);
+      }
+    }
     function refreshPitch() {
       if (!lastCell) return;
       const bar = getBar(Number(lastCell.closest('.tab-bar').dataset.bar));
       inspect(bar,T.cellAt(bar.cells,Number(lastCell.dataset.tick)));
     }
-    return {clear,mark,previewBar,renderBar,select,example,choosePattern,refreshPitch,shortcut,
+    return {clear,mark,previewBar,renderBar,select,example,choosePattern,refreshPitch,refreshNames,shortcut,
       get rapid(){return rapid;},get finished(){return finished;},
       get editing(){return !!selected;}, get target(){return lastCell;}};
   }
@@ -1084,8 +1238,8 @@ const GuitarTabEditor = (() => {
       const bar=bars[number];
       if (number!==visible) {
         const action=edit ? tick=>{
-          const slot=pattern.steps.findLastIndex(s=>T.ticks(s.beat)<=tick);
-          if (slot>=0) edit(slot);
+          const slot=R.stepsAt(pattern,bar.frame).findLastIndex(s=>T.ticks(s.beat)<=tick);
+          if (slot>=0) edit(slot,bar.frame);
           panel.querySelector('[data-tick="'+tick+'"]')?.focus({preventScroll:true});
         } : null;
         const label = el('div','tab-preview-head');
@@ -1114,7 +1268,7 @@ const GuitarTabEditor = (() => {
       try {
         const track=GuitarArranger.previewTrack(words,pattern,chord);
         bars=T.tracks(track.items,chord);
-        show(playing ? rawIndex : 0,playing ? at : null);
+        show(playing || edit ? rawIndex : 0,playing ? at : null);
       } catch (error) {panel.replaceChildren(el('p','tab-none',error.message));}
     }
     toggle.onclick=()=>{

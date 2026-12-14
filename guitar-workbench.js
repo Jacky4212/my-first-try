@@ -2,6 +2,7 @@
 
 const GuitarWorkbench = (() => {
   const palettes = {
+    time: {split:'平分',third:'三等分',merge:'合并',pair:'两音一拍'},
     strum: { '↓':'下扫', '↑':'上扫', '⇓':'扫低弦', '×':'切音', '·':'空挥' },
     pick: { '低':'低音', '交':'交替低音', '1':'一弦', '2':'二弦', '3':'三弦', '4':'四弦', '5':'五弦', '6':'六弦' },
     pinch: { '双':'一、二弦', '对':'二、三弦', '齐':'低音和二、三弦', '捏':'低音和一、二弦', '合':'全部发声弦' }
@@ -20,7 +21,11 @@ const GuitarWorkbench = (() => {
     const libraryStatus = el('LibraryStatus'), libraryFile = el('LibraryFile');
     const undo = [], redo = [];
     const tab=GuitarTabEditor.preview({toggle:el('TabToggle'),grid,panel:el('Tab'),chord,
-      edit:slot=>grid.querySelector('[data-cell="'+slot+'"]')?.click()});
+      edit:(slot,frame)=>{
+        const page=frame%model.bars.length;
+        if (page!==model.page) setPage(page);
+        grid.querySelector('[data-cell="'+slot+'"]')?.click();
+      }});
     let model, origin, sectionIndex, capo, tool, playing, current, nextName, defaultChords;
 
     function nextTitle(items) {
@@ -47,7 +52,9 @@ const GuitarWorkbench = (() => {
         const score = document.createElement('span'), edit = document.createElement('span');
         tag.textContent = p.signature;
         name.textContent = p.title;
-        score.textContent = p.steps.map((s,i) => (i && i%p.divisions===0 ? ' ' : '') + R.scoreSymbols(s.symbol)).join('');
+        score.textContent=R.frames(p).map(R.caption).join(' ｜ ');
+        score.title=score.textContent;
+        if (p.frames?.length===2) name.textContent+=' · 两小节';
         edit.textContent = '编辑';
         row.append(tag,name,score,edit);
         row.onclick = () => {
@@ -118,12 +125,13 @@ const GuitarWorkbench = (() => {
       }
       palette.replaceChildren();
       palette.dataset.mode = mode;
+      el('Help').textContent=mode==='time' ? '先选时值操作，再点要调整的拍格。合并会接上后一格。' : '先选动作，再点拍格。再点同一格可清空。';
       const symbols = mode === 'pick' ? ['低','交','1','2','3','4','5','6'] : Object.keys(options);
       for (const key of symbols) {
         const button = document.createElement('button');
         button.dataset.symbol = key;
         const icon = document.createElement('b');
-        icon.textContent = R.scoreSymbols(key);
+        icon.textContent = mode==='time' ? {split:'½',third:'⅓',merge:'＋',pair:'♫'}[key] : R.scoreSymbols(key);
         button.append(icon, options[key]);
         button.setAttribute('aria-pressed',String(tool === key));
         button.onclick = () => {
@@ -148,58 +156,116 @@ const GuitarWorkbench = (() => {
         : origin === 'song' && model.signature !== '4/4' ? '这首歌用 4/4 拍。此节奏可以保存和试听。'
         : '保存在本机的「我的节奏」中。';
     }
-    function render() {
-      const {signature, symbols} = model;
-      const pattern = R.custom(signature, '试听', symbols);
-      meter.value = signature;
-      source.value = model.source;
-      if (source.value !== model.source) fillTemplates();
-      title.value = model.title;
-      const choices = signature === '12/8' ? [[3,'3 格']]
-        : signature === '6/8' ? [[3,'3 格'], [6,'6 格']]
-        : [[2,'2 格 · 八分'],[3,'3 格 · 三连音'],[4,'4 格 · 十六分']];
-      division.replaceChildren(...choices.map(([n, label]) => new Option(label,n)));
-      division.value = pattern.divisions;
-      division.disabled = choices.length === 1;
-      grid.style.setProperty('--beats',pattern.meter);
-      grid.style.setProperty('--sub',pattern.divisions);
-      grid.dataset.beats = pattern.meter;
-      grid.dataset.size = symbols.length;
+    const hasSound=()=>model.bars.some(R.hits);
+    const strums=bars=>bars.some(steps=>steps.some(s=>'↓↑⇓×'.includes(s.symbol)));
+    function patternFor(name='试听'){
+      return R.sequence(model.signature,name,model.bars,!model.exact);
+    }
+    function setPage(index) {
+      if (playing) stop();
+      model={...model,page:index};
+      render();
+    }
+    function showGrid(pattern,page) {
+      // Keep editing controls on the visible measure as playback crosses a bar line.
+      if (model.page!==page) model={...model,page};
+      const {signature,meter:beats}=pattern;
+      const steps=R.stepsAt(pattern,page), sub=R.divisionsOf(steps,signature);
+      const choices=signature.endsWith('/8') ? [[3,'3 格 · 八分'],[6,'6 格 · 十六分']] :
+        [[1,'1 格 · 四分'],[2,'2 格 · 八分'],[3,'3 格 · 三连音'],[4,'4 格 · 十六分']];
+      const custom=!choices.some(([n])=>n===sub);
+      division.replaceChildren(...choices.map(([n,label])=>new Option(label,n)));
+      if (custom) {
+        const mixed=new Option('混合拍格','');
+        mixed.disabled=true;
+        division.prepend(mixed);
+      }
+      division.value=custom ? '' : sub;
+      division.disabled=false;
+      el('Bar1').setAttribute('aria-pressed',String(page===0));
+      el('Bar2').setAttribute('aria-pressed',String(page===1));
+      el('Bar2').textContent=model.bars.length===1?'＋ 第 2 小节':'第 2 小节';
+      el('Bar2').title=model.bars.length===1?'复制第一小节，组成两小节循环':'编辑第 2 小节';
+      el('RemoveBar').hidden=model.bars.length===1;
+      el('Length').textContent=R.measureLabel(signature,model.bars.length)+' · '+R.hits(model.bars.flat())+' 下';
+      grid.style.setProperty('--beats',beats);
+      grid.style.setProperty('--sub',sub || 1);
+      grid.dataset.beats=beats;
+      grid.dataset.size=steps.length;
+      grid.setAttribute('aria-label','第 '+(page+1)+' 小节的拍格');
+      grid.classList.toggle('mixed',custom);
       grid.replaceChildren();
-      current = -1;
-      pattern.steps.forEach(({symbol, count}, i) => {
-        if (i % pattern.divisions === 0) grid.append(document.createElement('div'));
-        const button = document.createElement('button');
-        button.dataset.cell = i;
-        button.dataset.symbol = symbol;
-        button.setAttribute('aria-label','第 ' + (i+1) + ' 格，' + actions[symbol]);
-        const number = document.createElement('span'), icon = document.createElement('b');
-        number.textContent = count;
-        icon.textContent = R.scoreSymbols(symbol);
-        button.append(number, icon);
-        button.onclick = () => {
-          change({symbols:symbols.slice(0,i) + (symbol === tool ? '·' : tool) + symbols.slice(i+1)});
-          grid.querySelector('[data-cell="' + i + '"]').focus({preventScroll:true});
+      current=-1;
+      if (custom) {
+        const row=document.createElement('div');
+        row.style.gridTemplateColumns=steps.map((s,i)=>{
+          const span=Math.round(((steps[i+1]?.beat ?? beats)-s.beat)*12);
+          return 'minmax(27px,'+span+'fr)';
+        }).join(' ');
+        grid.append(row);
+      }
+      steps.forEach((step,i)=>{
+        const {symbol,count}=step;
+        if (!custom && i%sub===0) grid.append(document.createElement('div'));
+        const button=document.createElement('button');
+        button.dataset.cell=i;
+        button.dataset.symbol=symbol;
+        const length=Math.round(((steps[i+1]?.beat ?? beats)-step.beat)*12);
+        const desc=(actions[symbol] || '拨弦')+(step.strings?' '+step.strings.join('、')+' 弦':'');
+        button.title='第 '+(i+1)+' 格，'+desc+'，时值 '+GuitarTab.beatLabel(length)+(signature.endsWith('/8')?' 大拍':' 拍');
+        button.setAttribute('aria-label',button.title);
+        const number=document.createElement('span'), icon=document.createElement('b');
+        number.textContent=count;
+        icon.textContent=R.stepLabel(step);
+        if (icon.textContent.length>2) icon.className='long';
+        button.append(number,icon);
+        button.onclick=()=>{
+          if (page!==model.page) setPage(page);
+          if (palette.dataset.mode==='time') editTime(i,tool);
+          else changeSteps(model.bars[page].map((s,j)=>i===j?{beat:s.beat,symbol:symbol===tool?'·':tool}:s));
+          grid.querySelector('[data-cell="'+i+'"]')?.focus({preventScroll:true});
         };
         grid.lastElementChild.append(button);
       });
-      el('Undo').disabled = !undo.length;
-      el('Redo').disabled = !redo.length;
-      el('Repeat').disabled = pattern.meter % 2 !== 0;
-      el('Clear').disabled = !/[^·]/.test(symbols);
-      confirm.hidden = true;
+      el('Repeat').disabled=beats%2!==0;
+      el('Clear').disabled=!R.hits(steps);
+    }
+    function render() {
+      const pattern=patternFor();
+      meter.value=model.signature;
+      source.value=model.source;
+      if (source.value!==model.source) fillTemplates();
+      title.value=model.title;
+      showGrid(pattern,model.page);
+      el('Undo').disabled=!undo.length;
+      el('Redo').disabled=!redo.length;
+      confirm.hidden=true;
       updateSave();
-      if (origin === 'home' && defaultChords) chordInput.value = model.source === '25' ? 'Em:2 C:2' : 'C G Am F';
+      if (origin==='home' && defaultChords) chordInput.value=model.source==='25'?'Em:2 C:2':'C G Am F';
       tab.set(pattern,chordInput.value);
-      if (!playing) info();
+      if (!playing) {tab.show(model.page,null); info();}
     }
     function apply(next) {
-      const restart = playing && (next.signature !== model.signature || next.symbols.length !== model.symbols.length ||
-        (origin === 'home' && defaultChords && next.source !== model.source));
+      const restart=playing && (next.signature!==model.signature || next.bars.length!==model.bars.length ||
+        next.bars.some((b,i)=>b.length!==model.bars[i].length) ||
+        (origin==='home' && defaultChords && next.source!==model.source));
       if (restart) stop();
-      model = next;
+      model=next;
       render();
-      if (restart && /[^·]/.test(model.symbols)) listen();
+      if (restart && hasSound()) listen();
+    }
+    function changeSteps(steps){
+      change({bars:model.bars.map((b,i)=>i===model.page?steps:b)});
+    }
+    function editTime(index,op){
+      const cells=model.bars[model.page].map(s=>({tick:Math.round(s.beat*12),action:R.gesture(s)}));
+      const bar={duration:R.meters[model.signature],cells};
+      const result=GuitarTab.timing(bar,cells[index],op);
+      if(result.error){message.textContent=result.error;return;}
+      const apply=()=>changeSteps(result.cells.map(c=>({beat:c.tick/12,...c.action})));
+      if(result.removed?.length && JSON.stringify(result.removed[0].action)!==JSON.stringify(cells[index].action))
+        ask('合并后只保留前一格的弹法。','合并',apply);
+      else apply();
     }
     function change(patch) {
       undo.push(model);
@@ -214,52 +280,82 @@ const GuitarWorkbench = (() => {
     }
     el('Undo').onclick = () => restore(undo,redo);
     el('Redo').onclick = () => restore(redo,undo);
-    el('Clear').onclick = () => change({symbols:'·'.repeat(model.symbols.length)});
-    el('Repeat').onclick = () => change({symbols:model.symbols.slice(0,model.symbols.length/2).repeat(2)});
-    title.oninput = () => {model = {...model, title:title.value}; updateSave();};
-    function fromTemplate(pattern) {
-      return {
-        source:pattern ? String(pattern.id) : '', title:pattern?.custom ? pattern.title : nextName,
-        signature:pattern?.signature || '4/4',
-        // The old swing preset is exactly a triplet with its middle slot empty.
-        symbols:pattern?.id === 9 ? pattern.symbols.replace(/(.)(.)/gu,'$1·$2') : pattern?.symbols || '········'
-      };
-    }
-    source.onchange = () => {
-      const next = fromTemplate(source.value === '' ? null : R.byId(source.value));
-      change(next);
-      selectTool(/[↓↑⇓×]/.test(next.symbols) || !source.value ? 'strum' : 'pick');
+    el('Bar1').onclick=()=>setPage(0);
+    el('Bar2').onclick=()=>{
+      if (model.bars.length===2) return setPage(1);
+      change({bars:[model.bars[0],model.bars[0].slice()],page:1});
     };
-    // Keep downbeats in place when switching the time signature or grid.
-    function resize(signature, divisions) {
-      const old = model.symbols.length / R.meters[model.signature];
-      const symbols = Array(R.meters[signature]*divisions).fill('·');
-      Array.from(model.symbols).forEach((symbol,i) => {
-        const index = Math.floor(i/old)*divisions + Math.min(divisions-1,Math.round((i%old)*divisions/old));
-        if (index<symbols.length && symbols[index]==='·') symbols[index] = symbol;
-      });
-      change({signature, symbols:symbols.join('')});
+    el('RemoveBar').onclick=()=>ask('只保留第 1 小节，移除第 2 小节吗？','移除',()=>{
+      change({bars:[model.bars[0]],page:0});
+    });
+    el('Clear').onclick=()=>changeSteps(model.bars[model.page].map(({beat})=>({beat,symbol:'·'})));
+    el('Repeat').onclick=()=>{
+      const half=R.meters[model.signature]/2;
+      const first=model.bars[model.page].filter(step=>step.beat<half);
+      changeSteps(first.concat(first.map(s=>({...s,beat:s.beat+half}))));
+    };
+    title.oninput=()=>{model={...model,title:title.value}; updateSave();};
+    function fromTemplate(pattern) {
+      const signature=pattern?.signature || '4/4';
+      let bars=pattern ? R.frames(pattern).map(steps=>steps.map(s=>({beat:Math.round(s.beat*12)/12,...R.gesture(s)}))) :
+        [Array.from({length:8},(_,i)=>({beat:i/2,symbol:'·'}))];
+      // The swing preset has a silent middle triplet in every beat.
+      if (pattern?.id===9) bars=[Array.from({length:12},(_,i)=>({
+        beat:i/3,symbol:bars[0].find(s=>Math.round(s.beat*12)===i*4)?.symbol || '·'
+      }))];
+      return {source:pattern?String(pattern.id):'',title:pattern?.custom?pattern.title:nextName,
+        signature,bars,page:0,exact:!!pattern?.frames};
     }
-    meter.onchange = () => resize(meter.value,meter.value.endsWith('/8') ? 3 : model.signature.endsWith('/8') ? 2 : Number(division.value));
-    division.onchange = () => resize(model.signature, Number(division.value));
-
+    source.onchange=()=>{
+      const next=fromTemplate(source.value===''?null:R.byId(source.value));
+      change(next);
+      selectTool(strums(next.bars) || !source.value?'strum':'pick');
+    };
+    function resize(signature,divisions) {
+      // A subdivision change is local. Meter changes affect the whole cycle.
+      const whole=signature!==model.signature;
+      const bars=model.bars.map((steps,page)=>{
+        if(!whole && page!==model.page)return steps;
+        const ticks=GuitarTab.ticks;
+        const result=Array.from({length:R.meters[signature]*divisions},(_,i)=>({beat:i/divisions,symbol:'·'}));
+        const attacks=steps.filter(s=>s.symbol!=='·');
+        const exact=s=>ticks(s.beat)%(12/divisions)===0;
+        attacks.sort((a,b)=>Number(exact(b))-Number(exact(a)));
+        for (const note of attacks) {
+          const slots=result.filter(s=>s.symbol==='·' && Math.floor(s.beat)===Math.floor(note.beat));
+          slots.sort((a,b)=>Math.abs(ticks(a.beat)-ticks(note.beat))-Math.abs(ticks(b.beat)-ticks(note.beat)) || b.beat-a.beat);
+          if (slots.length) Object.assign(slots[0],R.gesture(note));
+        }
+        return result;
+      });
+      const lost=R.hits(model.bars.flat())-R.hits(bars.flat());
+      const apply=()=>change({signature,bars});
+      if (lost>0){
+        render();
+        ask('调整后会删去 '+lost+' 个弹奏点，继续吗？','调整',apply);
+      } else apply();
+    }
+    meter.onchange=()=>resize(meter.value,meter.value.endsWith('/8')?3:
+      model.signature.endsWith('/8')?2:Number(division.value)||2);
+    division.onchange=()=>resize(model.signature,Number(division.value));
     function info() {
-      const base = R.byId(model.source);
-      const example = model.source && base.symbols === model.symbols && base.signature === model.signature && base.hint;
-      el('Info').textContent = (capo ? '变调夹 ' + capo + ' 品 · ' : '') + (example || '默认每个和弦一小节，写成 Em:2 C:2 就是各两拍。');
+      const base=R.byId(model.source);
+      const example=model.source && base.signature===model.signature && R.frames(base).length===model.bars.length &&
+        R.frames(base).every((steps,i)=>R.sameSteps(steps,model.bars[i])) && base.hint;
+      const help=model.bars.length===2 ? '两小节循环，默认每个和弦占一小节。' : '默认每个和弦一小节，写成 Em:2 C:2 就是各两拍。';
+      el('Info').textContent=(capo?'变调夹 '+capo+' 品 · ':'')+(example || help);
     }
     function listen() {
-      if (!/[^·]/.test(model.symbols)) {message.textContent = '先在拍格中加一个动作。'; return;}
+      if (!hasSound()) {message.textContent = '先在拍格中加一个动作。'; return;}
       const bpm = Math.max(20,Math.min(300,Math.round(Number(tempo.value) || 90)));
       tempo.value = bpm;
       const beats = R.meters[model.signature];
-      const count = model.symbols.length;
       const progression = chordInput.value;
-      let bars, lastSymbols, activeChange;
+      let bars, lastBars, activeChange,pattern;
       function prepare() {
-        const pattern = R.custom(model.signature,'试听',model.symbols);
+        pattern=patternFor();
         bars = GuitarArranger.chordBars(progression,pattern,chord,capo,bpm);
-        lastSymbols = model.symbols;
+        lastBars=model.bars;
       }
       try { prepare(); } catch (error) {message.textContent = error.message;chordInput.focus();return;}
       play({tempo:bpm, meter:beats, loop:{
@@ -271,7 +367,8 @@ const GuitarWorkbench = (() => {
         },
         onStop() {
           playing = false;
-          tab.stop();
+          tab.show(model.page,null);
+          showGrid(patternFor(),model.page);
           preview.setAttribute('aria-pressed','false');
           preview.textContent = '▶ 循环试听';
           grid.querySelector('.current')?.classList.remove('current');
@@ -280,16 +377,18 @@ const GuitarWorkbench = (() => {
         },
         onError(text) {message.textContent = text;},
         bar(index) {
-          if (lastSymbols !== model.symbols) prepare();
+          if (lastBars!==model.bars) prepare();
           return bars[index%bars.length];
         },
         onBeat(bar, beat) {
-          const index = Math.min(count-1, Math.floor(beat * count / beats));
+          const page=bar%R.frames(pattern).length;
+          const index=R.stepsAt(pattern,page).findLastIndex(s=>s.beat<=beat+1e-7);
+          if (page!==model.page) showGrid(pattern,page);
           const active = bars[bar%bars.length].changes.findLast(c => c.beat <= beat);
-          if (current === bar*count + index && active === activeChange) return;
+          if (current === bar+'-'+index && active === activeChange) return;
           activeChange = active;
           tab.show(bar,beat);
-          current = bar*count + index;
+          current = bar+'-'+index;
           grid.querySelector('.current')?.classList.remove('current');
           grid.querySelector('[data-cell="' + index + '"]')?.classList.add('current');
           el('Info').textContent = active.name + '　·　第 ' + (bar+1) + ' 小节　·　修改在下一小节生效';
@@ -299,11 +398,13 @@ const GuitarWorkbench = (() => {
     preview.onclick = () => playing ? stop() : listen();
     chordInput.oninput = () => {
       defaultChords = false;
-      tab.set(R.custom(model.signature,'试听',model.symbols),chordInput.value);
+      tab.set(patternFor(),chordInput.value);
+      if (!playing) tab.show(model.page,null);
     };
     tempo.onchange = chordInput.onchange = () => { if (playing) {stop(); listen();} };
 
     function ask(text, label, action) {
+      if (playing) stop();
       confirm.querySelector('span').textContent = text;
       el('Ok').textContent = label;
       el('Ok').onclick = () => {confirm.hidden = true; action();};
@@ -318,7 +419,7 @@ const GuitarWorkbench = (() => {
     function requestClose() {
       if (!confirm.hidden) {confirm.hidden = true; return;}
       const original = fromTemplate(model.source === '' ? null : R.byId(model.source));
-      if (model.title !== original.title || model.symbols !== original.symbols || model.signature !== original.signature) {
+      if (model.title !== original.title || JSON.stringify(model.bars)!==JSON.stringify(original.bars) || model.signature !== original.signature) {
         ask('放弃未保存的节奏吗？','放弃',close);
       } else close();
     }
@@ -338,9 +439,9 @@ const GuitarWorkbench = (() => {
       });
     };
     el('Save').onclick = () => {
-      const pattern = R.custom(model.signature,title.value,model.symbols);
+      const pattern=patternFor(title.value);
       if (!pattern) {message.textContent = '请输入节奏名称，避开竖线、方括号和花括号。';title.focus();return;}
-      if (!/[^·]/.test(model.symbols)) {message.textContent = '至少添加一个扫弦或拨弦动作。';return;}
+      if (!hasSound()) {message.textContent = '至少添加一个扫弦或拨弦动作。';return;}
       const previous = R.byId(model.source);
       try {R.save(pattern,previous.custom && previous.name === pattern.name ? previous.id : null);}
       catch (error) {message.textContent = error.message;return;}
@@ -376,7 +477,7 @@ const GuitarWorkbench = (() => {
         model = fromTemplate(initial);
         showLibrary(false);
         fillTemplates();
-        selectTool(initial && !/[↓↑⇓×]/.test(initial.symbols) ? 'pick' : 'strum');
+        selectTool(initial && !strums(model.bars) ? 'pick' : 'strum');
         render();
         dialog.showModal();
         dialog.querySelector('.rw-body').scrollTop = 0;

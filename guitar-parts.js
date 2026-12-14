@@ -170,8 +170,19 @@ const GuitarParts = (() => {
     });
     return notes;
   }
-  function patternNotes(pattern,shape,capo,tempo){
-    return strokeNotes(pattern.steps,pattern.meter,shape,capo,tempo);
+  // Reused picking gestures follow the new chord, with one fallback bass
+  // string when every requested string is muted on that fingering.
+  function rhythmStep(step,shape){
+    if(!step.strings || !shape || step.frets || step.fret!=null)return step;
+    const strings=step.strings.filter(n=>shape[6-n]>=0);
+    if(strings.length===step.strings.length)return step;
+    const bass=shape.findIndex(f=>f>=0);
+    if(!strings.length && bass>=0)strings.push(6-bass);
+    return {...step,strings};
   }
-  return {chord,noChord,eventToken,patternNotes,strokeNotes,stringsFor,fretFor,strumDelay,tuning,names};
+  function patternNotes(pattern,shape,capo,tempo,index=0){
+    const steps=pattern.frames?pattern.frames[index%pattern.frames.length].map(s=>rhythmStep(s,shape)):pattern.steps;
+    return strokeNotes(steps,pattern.meter,shape,capo,tempo);
+  }
+  return {chord,noChord,eventToken,rhythmStep,patternNotes,strokeNotes,stringsFor,fretFor,strumDelay,tuning,names};
 })();

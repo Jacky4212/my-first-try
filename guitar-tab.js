@@ -220,7 +220,8 @@ const GuitarTab = (() => {
       for (let start=beat-phase; start<beat+duration; start+=pattern.meter) {
         let bar = bars.at(-1);
         if (!bar || bar.beat !== start) {
-          bar = {beat:start,index:bars.length,section:item.section,pattern,items:[],cells:[],duration:0};
+          const frame=(item.frame || 0)+Math.round((start-beat+phase)/pattern.meter);
+          bar = {beat:start,index:bars.length,section:item.section,pattern,frame,items:[],cells:[],duration:0};
           bars.push(bar);
         }
         bar.items.push(item);
@@ -235,7 +236,7 @@ const GuitarTab = (() => {
             shape = resolve(name)?.strings;
           }
           const tick = ticks(beat-start+step.beat);
-          const action = actionOf(step);
+          const action = actionOf(!item.tab && item.pattern.frames ? GuitarParts.rhythmStep(step,shape) : step);
           const strings = GuitarParts.stringsFor(action,shape || (action.symbol==='品' ? openShape : null));
           const change = !bar.cells.length || bar.cells.at(-1).name !== name || step.beat===0;
           bar.cells.push({item,tick,name,shape,action,strings,change});
@@ -279,7 +280,7 @@ const GuitarTab = (() => {
       const tick = ticks(step.beat);
       if (tick<0 || tick>=ticks(bar.duration)) continue;
       const owner = cellAt(bar.cells,tick);
-      events.set(tick,{...owner,tick,action:fitShape(actionOf(step),owner.shape)});
+      events.set(tick,{...owner,tick,action:fitShape(actionOf(GuitarParts.rhythmStep(step,owner.shape)),owner.shape)});
     }
     // Keep the written chord and lyric changes even if they are off-grid.
     for (const c of bar.cells) {
@@ -312,6 +313,110 @@ const GuitarTab = (() => {
     return cells;
   }
 
+  function span(bar,cell) {
+    return (bar.cells[bar.cells.indexOf(cell)+1]?.tick ?? ticks(bar.duration))-cell.tick;
+  }
+  function beatLabel(tick) {
+    const rem=tick%TICKS;
+    const whole=Math.floor(tick/TICKS);
+    if (!rem) return String(whole);
+    const unit=[6,4,3,2,1].find(n=>rem%n===0);
+    return (whole?whole+' 又 ':'')+(rem/unit)+'/'+(TICKS/unit);
+  }
+
+  // Local edits replace only the selected time interval. A dot keeps a
+  // space for the previous sound to ring, without a second attack.
+  function timing(bar,cell,operation) {
+    const cells=bar.cells, i=cells.indexOf(cell), length=span(bar,cell);
+    const limit=ticks(bar.duration), start=cell.tick, next=cells[i+1];
+    const rest={symbol:'·'};
+    const bad=message=>({error:message});
+    const at=(tick,action)=>({...cell,tick,action,change:false});
+    if (operation==='split' || operation==='third') {
+      const n=operation==='split' ? 2 : 3;
+      if (length%n || length<n) return bad('这格无法再等分，可用时值菜单调整。');
+      const copies=Array.from({length:n-1},(_,j)=>at(start+(j+1)*length/n,cell.action));
+      return {cells:[...cells.slice(0,i+1),...copies,...cells.slice(i+1)]};
+    }
+    if (operation==='pair') {
+      if (cell.action.symbol==='·') return bad('请先选择要并入一拍的第一个音。');
+      const second=cells.findIndex((c,j)=>j>i && c.action.symbol!=='·');
+      if (second<0) return bad('本小节后面没有另一个音。');
+      const stop=cellAt(cells,Math.max(start+TICKS-1,cells[second].tick));
+      if (second===i+1 && next.tick===start+TICKS/2 && span(bar,next)===TICKS/2)
+        return bad('这两个音已经各占半拍。');
+      if (start+TICKS>limit || cells[second+1] && cells[second+1].tick<start+TICKS &&
+          cells.slice(second+1).some(c=>c.tick<start+TICKS && c.action.symbol!=='·'))
+        return bad('这一拍还放不下两个半拍，请先腾出位置。');
+      if (cells.slice(i+1,cells.indexOf(stop)+1).some(c=>c.change || c.item!==cell.item)) {
+        // Compress two adjacent one-beat tokens when no lyric, chord or
+        // other attack would move. Keep the spare beat in the same token.
+        const left=cell.item, other=cells[second], right=other.item;
+        if (left && right && left!==right && left.textAt===right.start && !right.text?.trim() &&
+            left.beat===bar.beat+start/TICKS && left.duration===1 && right.duration===1 &&
+            other.tick===start+TICKS && other.name===cell.name && start+TICKS*2<=limit &&
+            !cells.slice(i+1).some(s=>s.tick<start+TICKS*2 && s!==other && (s.action.symbol!=='·' || s.change))) {
+          const steps=[{...cell.action,beat:0},{...other.action,beat:0.5},{symbol:'·',beat:1}];
+          const token=encode(head(cell.name,2),{signature:bar.pattern.signature,steps});
+          if (decode(token)) return {direct:()=>[{start:left.start,end:right.textAt,text:'['+token+']'}]};
+        }
+        return bad('请在同一个和弦内调整，不移动换和弦和歌词的位置。');
+      }
+      const tail=cells.slice(second+1).filter(c=>c.tick>=start+TICKS);
+      const middle=at(start+TICKS/2,cells[second].action);
+      if ((tail[0]?.tick ?? limit)>start+TICKS) tail.unshift(at(start+TICKS,rest));
+      return {cells:[...cells.slice(0,i+1),middle,...tail]};
+    }
+    if (operation==='merge' && !next) return bad('已经是本小节最后一格。');
+    const amount=operation==='merge'?length+span(bar,next):Number(operation);
+    const end=start+amount;
+    if (!Number.isInteger(amount) || amount<=0 || end>limit) return bad('时值超出本小节。');
+    if (amount===length) return {cells};
+    const covered=cells.slice(i+1).filter(c=>c.tick<end);
+    const removed=covered.filter(c=>c.action.symbol!=='·');
+    const boundary=covered.find(c=>c.change || c.item!==cell.item);
+    if (boundary) {
+      // Two adjacent ChordPro notes can become one, unless there is a
+      // lyric, a directive, or an actual chord change between their tokens.
+      const left=cell.item, right=boundary.item;
+      if (boundary===next && left!==right && left.textAt===right.start && !right.text?.trim() && covered.length===1 &&
+          cell.name===next.name && left.beat===bar.beat+start/TICKS &&
+          left.duration+right.duration===amount/TICKS &&
+          [0.25,0.5,1,1.5,2,3,4].includes(amount/TICKS)) {
+        const direct=action=>{
+          const token=encode(head(cell.name,amount/TICKS),{signature:bar.pattern.signature,steps:[{...action,beat:0}]});
+          if(!decode(token)) throw new Error('这两格暂时不能合并。');
+          return [{start:left.start,end:right.textAt,text:'['+token+']'}];
+        };
+        return {removed,direct};
+      }
+      return bad('这里有换和弦或歌词分界，不能直接合并。');
+    }
+    const result=cells.slice(0,i+1);
+    const tail=cells.slice(i+1+covered.length);
+    if (end<(tail[0]?.tick ?? limit)) result.push(at(end,rest));
+    return {cells:result.concat(tail),removed};
+  }
+
+  // The same token can straddle a bar line. Patch it just once even when
+  // a two-measure rhythm changes both halves, keeping lyrics on either side.
+  function rhythmPatches(bars,frames) {
+    if (bars.length!==frames.length || !bars.length) throw new Error('请先选定完整的节奏范围。');
+    const first=bars[0], items=new Set(), before=[], after=[];
+    let duration=0;
+    bars.forEach((bar,i)=>{
+      if(bar.section!==first.section || bar.pattern.signature!==first.pattern.signature ||
+          bar.beat!==first.beat+duration) throw new Error('请选择同一段内拍号相同的相邻小节。');
+      const offset=ticks(duration);
+      const relative=c=>({...c,tick:c.tick+offset});
+      bar.items.forEach(item=>items.add(item));
+      before.push(...bar.cells.map(relative));
+      after.push(...retime(bar,frames[i]).map(relative));
+      duration+=bar.duration;
+    });
+    return patches({...first,duration,items:[...items],cells:before},after);
+  }
+
   // Write only the affected chord tokens. Keep imported ChordPro comments,
   // lyrics, precise durations and other bars (even across bar lines) intact.
   function patches(bar,cells) {
@@ -323,7 +428,7 @@ const GuitarTab = (() => {
       // Changing just the chord should not opt a normal measure out of
       // later global rhythm changes.
       if (!item.tab && !item.single && old.length===updated.length &&
-          updated.every((c,i)=>c.name===updated[0].name && c.action===old[i].action) &&
+          updated.every((c,i)=>c.tick===old[i].tick && c.name===updated[0].name && c.action===old[i].action) &&
           item.beat>=bar.beat && item.beat+item.duration<=bar.beat+bar.duration) {
         if (item.chord!==updated[0].name) changes.push({
           start:item.start,end:item.textAt,text:'['+head(updated[0].name,item.length)+']'
@@ -383,5 +488,5 @@ const GuitarTab = (() => {
   }
   function label(cell) { return cell.item.single ? nameOf(cell.item) : chordLabel(cell.name); }
   return {TICKS,ticks,head,isStrum,voicing,pins,pinned,decode,encode,transpose,locate,playSteps,tracks,cellAt,
-    changeAction,editString,sweep,changeChord,retime,subdivide,patches,replace,count,describe,fret,nameOf,chordLabel,label};
+    changeAction,editString,sweep,changeChord,retime,subdivide,span,beatLabel,timing,rhythmPatches,patches,replace,count,describe,fret,nameOf,chordLabel,label};
 })();

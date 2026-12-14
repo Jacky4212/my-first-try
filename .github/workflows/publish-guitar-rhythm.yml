@@ -1,0 +1,49 @@
+name: 发布吉他节奏
+on:
+  workflow_dispatch:
+    inputs:
+      change:
+        description: 从公共节奏管理页复制的单条内容
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: guitar-public-rhythms
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Jacky4212/my-first-try' &&
+      github.repository_id == '1236750135' &&
+      github.repository_owner_id == '282657650' &&
+      github.actor_id == github.repository_owner_id &&
+      github.actor == 'Jacky4212' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: main
+      - name: 校验所有者、库版本和节奏内容
+        env:
+          RHYTHM_CHANGE: ${{ inputs.change }}
+        run: node scripts/publish-guitar-rhythm.cjs
+      - name: 仅提交公共节奏库
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --only -m "Update the public guitar rhythm library" -- guitar-public-rhythms.json
+          git push origin HEAD:main
+      # A push using GITHUB_TOKEN does not start a branch-based Pages build.
+      - name: 刷新 GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST repos/Jacky4212/my-first-try/pages/builds --silent

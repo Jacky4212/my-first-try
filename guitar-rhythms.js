@@ -92,17 +92,103 @@ const GuitarRhythms = (() => {
     '对':'二、三弦同拨', '齐':'低音与二、三弦同拨', '捏':'低音与一、二弦同拨', '合':'全部发声弦同拨'
   };
   function describe(pattern) {
-    const used = new Set(pattern.steps.map(s => s.symbol));
+    const steps=frames(pattern).flat();
+    const used = new Set(steps.map(s => s.symbol));
     const text = Object.entries(legend).filter(([s]) => used.has(s)).map(([s, gloss]) => scoreSymbols(s) + ' ' + gloss);
-    if (pattern.steps.some(s => /[1-6]/.test(s.symbol))) text.push('数字从最细的发声弦起算');
+    if (steps.some(s=>s.strings)) text.push('选弦按实际弦号，品位跟随和弦');
+    if (steps.some(s => /[1-6]/.test(s.symbol))) text.push('数字从最细的发声弦起算');
     return text.join('　');
+  }
+  // A saved rhythm contains only the picking hand. A typed fret describes a
+  // pitch in the source song, not a fret to impose on every future chord.
+  function gesture(step){
+    const action={symbol:step.symbol==='品'?'拨':step.symbol};
+    if (step.strings) action.strings=step.strings.slice().sort((a,b)=>b-a);
+    return action;
+  }
+  function capture(bar) {
+    return bar.cells.map(c=>({beat:c.tick/12,...gesture(c.action)}));
+  }
+  function frames(pattern){ return pattern.frames || [pattern.steps]; }
+  function stepsAt(pattern,index=0) {
+    return pattern.frames ? pattern.frames[index%pattern.frames.length] : pattern.steps;
+  }
+  function divisionsOf(steps,signature){
+    const n=steps.length/meters[signature];
+    return Number.isInteger(n) && steps.every((s,i)=>Math.round(s.beat*12)===i*12/n) ? n : 0;
+  }
+  function stepLabel(step){
+    const glyph=step.symbol==='拨'?'':scoreSymbols(step.symbol);
+    const strings=step.strings?.slice().sort((a,b)=>step.symbol==='↑'?a-b:b-a);
+    return glyph+(strings?.join('') || '');
+  }
+  function caption(steps){
+    return steps.map(stepLabel).join(' ');
+  }
+  function countAt(signature,tick){
+    const part=tick%12;
+    if(signature.endsWith('/8'))return tick%4?'&':1+tick/4;
+    return part ? ({3:'e',4:'&',6:'&',8:'a',9:'a'})[part] || '+' : 1+Math.floor(tick/12);
+  }
+  function measureLabel(signature,bars=1){
+    const count=meters[signature]*bars;
+    return count+(signature.endsWith('/8')?' 大拍':' 拍');
+  }
+  function hits(steps){return steps.filter(s=>s.symbol!=='·').length;}
+  function validTitle(title){
+    return typeof title==='string' && title.length<=24 && /^[^|{}\[\]\x00-\x1f]{1,24}$/u.test(title) && !!title.trim();
+  }
+
+  // Preserve exact tick positions and string selections in the pattern ID.
+  // Reuse the validated tab grammar, excluding chords and fixed frets. One
+  // or two measures form a cycle; the time signature never changes.
+  function fromCode(signature,title,code){
+    if (!Object.hasOwn(meters,signature) || !validTitle(title) ||
+        typeof code!=='string' || !code.startsWith('@') || code.length>1500)return null;
+    const parts=code.slice(1).split('~');
+    if(parts.length>2)return null;
+    const measures=[];
+    for(const part of parts){
+      const value=GuitarTab.decode('N.C.|'+signature+';'+part);
+      if(!value || value.tab.steps.some(s=>s.chord || s.frets || s.fret!=null))return null;
+      measures.push(value.tab.steps.map(s=>({...s,count:countAt(signature,Math.round(s.beat*12))})));
+    }
+    const name=signature+' · '+title.trim();
+    return {id:name+' | '+code,signature,title:title.trim(),name,meter:meters[signature],
+      steps:measures[0],symbols:measures[0].map(s=>s.symbol).join(''),
+      divisions:divisionsOf(measures[0],signature),frames:measures,code,custom:true,group:'我的节奏'};
+  }
+  function sequence(signature,title,measures,preferCompact=false){
+    if(!Array.isArray(measures) || ![1,2].includes(measures.length) ||
+       !Object.hasOwn(meters,signature) || !validTitle(title))return null;
+    const parts=[];
+    for(const steps of measures){
+      if(!Array.isArray(steps) || !steps.length || steps.length>meters[signature]*12 ||
+        steps.some(s=>!s || typeof s.symbol!=='string' || s.symbol.length!==1 ||
+          !Number.isFinite(s.beat) || Math.abs(s.beat*12-Math.round(s.beat*12))>1e-7 ||
+          (s.strings && (!Array.isArray(s.strings) || !s.strings.length ||
+            s.strings.some(n=>!Number.isInteger(n)||n<1||n>6)))))return null;
+      const clean=steps.map(s=>({...gesture(s),beat:s.beat}));
+      if(preferCompact && measures.length===1 && divisionsOf(clean,signature) && !clean.some(s=>s.strings)){
+        const compact=custom(signature,title,clean.map(s=>s.symbol).join(''));
+        if(compact)return compact;
+      }
+      parts.push(GuitarTab.encode('N.C.',{signature,steps:clean}).split(';')[1]);
+    }
+    return fromCode(signature,title,'@'+parts.join('~'));
+  }
+  function sameSteps(a,b){
+    return a.length===b.length && a.every((s,i)=>Math.round(s.beat*12)===Math.round(b[i].beat*12) &&
+      s.symbol===b[i].symbol && (s.strings?.join('')||'')===(b[i].strings?.join('')||''));
+  }
+  function rename(pattern,title){
+    return pattern.code?fromCode(pattern.signature,title,pattern.code):custom(pattern.signature,title,pattern.symbols);
   }
   // A custom rhythm carries its own short, readable score. A later edit or
   // removal from the library cannot change archived songs or JSON backups.
   function custom(signature, title, symbols) {
     if (typeof signature !== 'string' || !Object.hasOwn(meters, signature) || typeof symbols !== 'string' ||
-        typeof title !== 'string' || title.length > 24 ||
-        !/^[^|{}\[\]\x00-\x1f]{1,24}$/u.test(title) || !title.trim()) return null;
+        !validTitle(title)) return null;
     const divisions = symbols.length / meters[signature];
     const allowed = signature === '12/8' ? [3] : signature === '6/8' ? [3,6] : [2,3,4];
     if (!allowed.includes(divisions) || /[^↓↑⇓·×低交双对齐捏合123456]/u.test(symbols)) return null;
@@ -110,9 +196,9 @@ const GuitarRhythms = (() => {
     return {...makePattern(id, signature, title.trim(), symbols), custom:true, group:'我的节奏'};
   }
   function decode(value) {
-    if (typeof value !== 'string' || value.length > 64) return null;
+    if (typeof value !== 'string' || value.length > 1560) return null;
     const parts = /^(\d+\/\d+) · (.+) \| (.+)$/.exec(value);
-    return parts && custom(parts[1], parts[2], parts[3]);
+    return parts && (parts[3].startsWith('@') ? fromCode : custom)(parts[1],parts[2],parts[3]);
   }
   function library(strict = false) {
     try {
@@ -141,7 +227,8 @@ const GuitarRhythms = (() => {
     writeLibrary(items);
   }
   function backup() {
-    const patterns = library(true).map(({title,signature,symbols}) => ({title,signature,symbols}));
+    const patterns = library(true).map(({title,signature,symbols,code}) =>
+      code ? {title,signature,code} : {title,signature,symbols});
     return {format:'guitar-rhythms',version:1,patterns};
   }
   function restore(data) {
@@ -151,8 +238,9 @@ const GuitarRhythms = (() => {
     // Validate first. No partially imported library if a record is malformed
     // or the browser cannot persist the final set.
     const incoming = data.patterns.map((row,i) => {
-      const p = custom(row?.signature,row?.title,row?.symbols);
-      if (!p || !/[^·]/.test(p.symbols)) throw new Error('第 ' + (i+1) + ' 个节奏无效，未更改本机节奏库。');
+      const p = row && Object.hasOwn(row,'code') ? fromCode(row.signature,row.title,row.code)
+        : custom(row?.signature,row?.title,row?.symbols);
+      if (!p || !frames(p).some(hits)) throw new Error('第 ' + (i+1) + ' 个节奏无效，未更改本机节奏库。');
       return p;
     });
     const existing = library(true), known = new Map(names), added = [];
@@ -160,10 +248,10 @@ const GuitarRhythms = (() => {
     let renamed = 0;
     for (const original of incoming) {
       let p = original, suffix = 1;
-      while (known.has(p.name) && known.get(p.name).symbols !== p.symbols) {
+      while (known.has(p.name) && known.get(p.name).id !== p.id) {
         const tail = ' (' + (++suffix) + ')';
         const root = original.title.slice(0,24-tail.length).replace(/[\uD800-\uDBFF]$/,'').trimEnd();
-        p = custom(original.signature, root + tail, original.symbols);
+        p = rename(original,root+tail);
       }
       if (known.has(p.name)) continue;
       known.set(p.name,p);
@@ -196,12 +284,38 @@ const GuitarRhythms = (() => {
   }
   function byId(id) { return decode(id) || ids.get(Number(id)) || ids.get(0); }
   function byName(name) { return names.get(name) || decode(name); }
+  // Public entries are rhythm IDs, never Javascript or complete scores.
+  // Decode them with the same grammar used for personal presets and drafts.
+  let published={version:1,revision:-1,patterns:[]};
+  function publicPattern(id) {
+    const p=decode(id);
+    if (!p || p.id!==id || !frames(p).some(hits) || names.has(p.name) ||
+        /[\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(p.title)) throw new Error('公共节奏格式或名称无效。');
+    return {...p,group:'公共节奏',shared:true};
+  }
+  function catalogue(data) {
+    if (!data || data.version!==1 || !Number.isSafeInteger(data.revision) || data.revision<0 ||
+        !Array.isArray(data.patterns) || data.patterns.length>500) throw new Error('公共节奏库格式无效。');
+    const patterns=data.patterns.map(publicPattern);
+    if (new Set(patterns.map(p=>p.name)).size!==patterns.length) throw new Error('公共节奏库中有同名节奏。');
+    return {version:1,revision:data.revision,patterns};
+  }
+  function loadCatalogue(data) {
+    const next=catalogue(data);
+    if(next.revision<=published.revision)return false;
+    published=next;
+    return true;
+  }
+  const shared=()=>published.patterns.slice();
+  const revision=()=>published.revision;
+
   function fill(select, selected, {signature, inherit = false} = {}) {
     select.replaceChildren();
     if (inherit) select.add(new Option('跟随全曲', ''));
     const compatible = p => !signature || p.signature === signature;
     if (selected && !compatible(selected)) selected = null;
-    const groups = new Map(), choices = [...library(), ...list];
+    const groups = new Map(), live=shared(), keys=new Set(live.map(p=>p.id));
+    const choices = [...library().filter(p=>!keys.has(p.id)), ...live, ...list];
     if (selected) {
       const i=choices.findIndex(p=>p.id===selected.id);
       if (i<0) choices.push({...selected,group:'原谱保留'});
@@ -215,12 +329,12 @@ const GuitarRhythms = (() => {
         groups.set(p.group, group);
         select.append(group);
       }
-      const option = new Option(p.name, p.id);
+      const option = new Option(p.name+(p.frames?.length===2?' · 两小节':''), p.id);
       option.title = p.hint || describe(p);
       groups.get(p.group).append(option);
     }
     if (selected) select.value = selected.id;
     else if (!inherit) select.value = 0;
   }
-  return {list, byId, byName, pin, fromPin, fill, describe, scoreSymbols, meters, custom, library, save, backup, restore, storeKey};
+  return {list, byId, byName, publicPattern, catalogue, loadCatalogue, shared, revision, gesture, capture, sequence, frames, stepsAt, divisionsOf, stepLabel, caption, countAt, measureLabel, hits, sameSteps, pin, fromPin, fill, describe, scoreSymbols, meters, custom, library, save, backup, restore, storeKey};
 })();

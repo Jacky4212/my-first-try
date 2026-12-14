@@ -6,11 +6,11 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261214j">
-<link rel="stylesheet" href="guitar-arranger.css?v=20261214j">
-<link rel="stylesheet" href="guitar-workbench.css?v=20261214a">
+<link rel="stylesheet" href="guitar-studio.css?v=20261214k">
+<link rel="stylesheet" href="guitar-arranger.css?v=20261214k">
+<link rel="stylesheet" href="guitar-workbench.css?v=20261214k">
 <link rel="stylesheet" href="guitar-player.css?v=20261214a">
-<link rel="stylesheet" href="guitar-tab.css?v=20261214h">
+<link rel="stylesheet" href="guitar-tab.css?v=20261214k">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -518,6 +518,12 @@
       <button id="rwRepeat">重复前半</button>
       <button id="rwClear">清空</button>
     </div>
+    <div class="rw-cycle" role="group" aria-label="循环小节">
+      <button id="rwBar1" aria-pressed="true">第 1 小节</button>
+      <button id="rwBar2" aria-pressed="false">＋ 第 2 小节</button>
+      <button id="rwRemoveBar" hidden aria-label="移除第 2 小节" title="移除第 2 小节"><svg class="gi" aria-hidden="true"><use href="#gi-minus"></use></svg></button>
+      <span id="rwLength"></span>
+    </div>
     <div id="rwGrid" role="group" aria-label="一小节的拍格"></div>
     <div id="rwTab" class="tab-preview" aria-label="编辑节奏六线谱" hidden></div>
     <p id="rwHelp">先选动作，再点拍格。再点同一格可清空。</p>
@@ -525,6 +531,7 @@
       <button data-palette="strum">扫弦</button>
       <button data-palette="pick">指弹</button>
       <button data-palette="pinch">同拨</button>
+      <button data-palette="time">时值</button>
     </div>
     <div id="rwPalette" role="group" aria-label="选择要填入的动作"></div>
     <div class="rw-preview">
@@ -547,21 +554,54 @@
   </footer>
 </dialog>
 
+<dialog id="rhythmAdmin" aria-labelledby="raTitle">
+  <header>
+    <h2 id="raTitle">公共节奏管理</h2>
+    <button id="raClose" aria-label="关闭公共节奏管理"><svg class="gi" aria-hidden="true"><use href="#gi-close"></use></svg></button>
+  </header>
+  <p class="ra-access">由 GitHub 验证仓库所有者 Jacky4212。只有在 GitHub 确认后，访客才能用到新节奏。</p>
+  <div id="raBrowse">
+    <div class="ra-toolbar">
+      <button id="raMine" aria-pressed="true">我的节奏</button>
+      <button id="raPublic" aria-pressed="false">已公开</button>
+      <button id="raRefresh">刷新</button>
+    </div>
+    <div id="raList"></div>
+  </div>
+  <div id="raPrepare" hidden>
+    <div id="raChoice"></div>
+    <p id="raScope"></p>
+    <ol>
+      <li>复制下方内容，打开 GitHub。</li>
+      <li>用站长账号点 <b>Run workflow</b>，保留 <b>main</b> 分支。</li>
+      <li>粘贴内容并确认运行。完成后回到这里刷新。</li>
+    </ol>
+    <textarea id="raCommand" rows="2" readonly aria-label="待确认的发布内容"></textarea>
+    <div class="ra-actions">
+      <button id="raBack">返回</button>
+      <button id="raCopy">复制内容</button>
+      <a id="raGitHub" href="https://github.com/Jacky4212/my-first-try/actions/workflows/publish-guitar-rhythm.yml" target="_blank" rel="noopener noreferrer">打开 GitHub ↗</a>
+    </div>
+  </div>
+  <p id="raStatus" role="status"></p>
+</dialog>
+
 <script src="guitar-library.js?v=20261214i"></script>
-<script src="guitar-rhythms.js?v=20261214h"></script>
+<script src="guitar-rhythms.js?v=20261214k"></script>
 <script src="guitar-sound.js?v=20261214d"></script>
-<script src="guitar-parts.js?v=20261214j"></script>
+<script src="guitar-parts.js?v=20261214k"></script>
 <script src="guitar-player.js?v=20261214a"></script>
-<script src="guitar-tab.js?v=20261214h"></script>
+<script src="guitar-tab.js?v=20261214k"></script>
 <script src="guitar-keys.js?v=20261214j"></script>
 <script src="guitar-transcriber/score.js?v=20261214j"></script>
 <script src="guitar-transcriber/browser.js?v=20261214i"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
 <script src="guitar-transcriber/tab_renderer.js?v=20261214j"></script>
-<script src="guitar-tab-editor.js?v=20261214i"></script>
+<script src="guitar-tab-editor.js?v=20261214k"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
-<script src="guitar-arranger.js?v=20261214j"></script>
-<script src="guitar-workbench.js?v=20261214h"></script>
+<script src="guitar-arranger.js?v=20261214k"></script>
+<script src="guitar-workbench.js?v=20261214k"></script>
+<script src="guitar-public.js?v=20261214k"></script>
 <script src="angel-score.js"></script>
 <script src="hourai-score.js?v=20261214a"></script>
 <script>
@@ -888,7 +928,7 @@ function playAngel(fromBeat){
   var pattern=GuitarRhythms.byId(songPattern.value),capo=getMeta('tianshi').capo;
   var bars=angelChords.map(function(c,i){
     if(i<8)return {notes:angelIntro(i,capo)};
-    return {notes:GuitarParts.patternNotes(pattern,GuitarParts.chord(c.name,CHORD_DEFS).strings,capo,mBpmV_)};
+    return {notes:GuitarParts.patternNotes(pattern,GuitarParts.chord(c.name,CHORD_DEFS).strings,capo,mBpmV_,i-8)};
   });
   playTab({angel:true,tempo:mBpmV_,fromBeat:scorePosition,bars:bars});
 }
@@ -2016,11 +2056,14 @@ async function playTab(data) {
     if(data.barPreview && beat<scoreEnd)arranger.previewBar(data.barPreview,beat);
     if(data.draft)data.onBeat(beat);
     if(data.rhythm && barIdx<totalBars){
-      var slot=data.steps.findLastIndex(function(step){return step.beat<=beat%meter;});
-      if(lastRhythmCell!==barIdx*data.steps.length+slot){
-        lastRhythmCell=barIdx*data.steps.length+slot;
+      var frame=barIdx%data.frames.length;
+      var slot=data.frames[frame].findLastIndex(function(step){return step.beat<=beat%meter;});
+      if(lastRhythmCell!==barIdx+'-'+slot){
+        lastRhythmCell=barIdx+'-'+slot;
         rhythmTab.show(barIdx,beat%meter);
-        Array.from(rhythmGrid.children).forEach(function(cell,i){cell.classList.toggle('current',i===slot);});
+        Array.from(rhythmGrid.children).forEach(function(cell){
+          cell.classList.toggle('current',Number(cell.dataset.frame)===frame && Number(cell.dataset.slot)===slot);
+        });
       }
       var change=bars[barIdx].changes.findLast(function(c){return c.beat<=beat%meter;});
       if(change!==activeChange){
@@ -2167,14 +2210,25 @@ function drawRhythm(){
   var incompatible=currentSongId==='tianshi' && pattern.signature!=='4/4';
   useRhythm.hidden=currentSongId!=='tianshi' || incompatible || rhythmSelect.value===songPattern.value;
   rhythmGrid.replaceChildren();
-  rhythmGrid.style.setProperty('--slots',pattern.steps.length);
-  var columns=pattern.steps.length<=9?pattern.steps.length:pattern.meter===3?pattern.divisions:pattern.steps.length/2;
+  var frames=GuitarRhythms.frames(pattern);
+  var longest=Math.max(...frames.map(steps=>steps.length));
+  var columns=longest<=9 ? longest : pattern.meter===3 && pattern.divisions ? pattern.divisions : Math.min(8,Math.ceil(longest/2));
   rhythmGrid.style.setProperty('--short-row',columns);
-  pattern.steps.forEach(function(step,i){
-    var cell=document.createElement('span');
-    if(i%pattern.divisions===0)cell.className='strong';
-    cell.append(step.count,document.createElement('br'),GuitarRhythms.scoreSymbols(step.symbol));
-    rhythmGrid.append(cell);
+  frames.forEach(function(steps,frame){
+    steps.forEach(function(step,i){
+      var cell=document.createElement('span');
+      cell.dataset.frame=frame;
+      cell.dataset.slot=i;
+      if(!i)cell.style.gridColumnStart='1';
+      if(Number.isInteger(step.beat))cell.className='strong';
+      var label=GuitarRhythms.stepLabel(step);
+      cell.title='第 '+(frame+1)+' 小节 · '+label;
+      var symbol=document.createElement('b');
+      symbol.textContent=label;
+      if(label.length>2)symbol.className='long';
+      cell.append(step.count,document.createElement('br'),symbol);
+      rhythmGrid.append(cell);
+    });
   });
   updateRhythmTab();
   document.getElementById('rhythmLegend').textContent=GuitarRhythms.describe(pattern);
@@ -2187,7 +2241,7 @@ function previewRhythm(){
     var bars=GuitarArranger.chordBars(document.getElementById('rhythmChords').value,pattern,resolveChord,capo,mBpmV_);
   }catch(error){rhythmStatus.textContent=error.message;return;}
   stopMetro();
-  playTab({rhythm:true,tempo:mBpmV_,meter:pattern.meter,bars:bars,steps:pattern.steps});
+  playTab({rhythm:true,tempo:mBpmV_,meter:pattern.meter,bars:bars,frames:GuitarRhythms.frames(pattern)});
 }
 refreshRhythms(GuitarRhythms.byId(0));
 rhythmSelect.onchange=function(){var playing=rhythmActive;if(playing)stopPlayback();drawRhythm();if(playing)previewRhythm();};
@@ -2627,7 +2681,7 @@ async function ctExportImg(){
   for(const sec of parsed.sections){
     const pattern=ctRhythm(sec.style?.value) || ctPreset(ctPattern.value);
     heading((sec.label || '主歌')+'    '+pattern.name,17,'#93dec5');
-    heading(GuitarRhythms.scoreSymbols(pattern.symbols).split('').join('  '),15,'#d5bffd');
+    GuitarRhythms.frames(pattern).forEach(steps=>heading(GuitarRhythms.caption(steps),15,'#d5bffd'));
     for(const line of sec.lines){
       if(line.type==='blank'){rows.push({height:12});continue;}
       if(line.type==='comment'){heading(line.text,14,'#c1bcd5');continue;}
@@ -2984,6 +3038,7 @@ var arranger=GuitarArranger.mount({
     ctOpenEditor(null,true);
     return true;
   },
+  onLibraryChange:refreshLibraryMenus,
   onWorkbench:function(index,section){openWorkbench('section',{sectionIndex:index,section:section});},
   drawDiagram:drawChordDiagram, onEdit:draftChanged, onPlay:previewDraft, onBeatPlay:previewDraftBeat,
   onCue:function(beat){
@@ -3197,7 +3252,9 @@ window.addEventListener('storage',function(event){
 });
 function updateWorkbenchSummary(){
   var count=GuitarRhythms.library().length;
-  document.getElementById('workbenchSummary').textContent=count?'我的节奏 · '+count+' 种':'点拍格，编扫弦与指弹';
+  var shared=GuitarRhythms.shared().length;
+  document.getElementById('workbenchSummary').textContent=shared ? '公共节奏 '+shared+' 种 · 我的 '+count+' 种' :
+    count?'我的节奏 · '+count+' 种':'点拍格，编扫弦与指弹';
 }
 function openWorkbench(origin,{sectionIndex,section,preset,tempo}={}){
   stopRoll();stopMetro();stopDraftAudio();stopPlayback();
@@ -3219,7 +3276,17 @@ document.getElementById('arrWorkbench').onclick=function(){openWorkbench('draft'
 document.getElementById('readerWorkbench').onclick=function(){openWorkbench(currentSongId==='tianshi'?'song':'reader');};
 document.getElementById('workbenchCard').onclick=function(){openWorkbench('home');};
 updateWorkbenchSummary();
+var publicRhythms=typeof GuitarPublicRhythms==='undefined' ? null : GuitarPublicRhythms.mount(function(){
+  refreshLibraryMenus();
+  workbench.refreshLibrary();
+});
 function openGuitarLink(){
+  if(location.hash==='#rhythm-admin' && !home.inert && !workbench.isOpen() &&
+    !ctOvl.classList.contains('on') && !vwr.classList.contains('on') && !tscOvl.classList.contains('on')){
+    if (publicRhythms) publicRhythms.open();
+    else alert('公共节奏管理暂时没有加载，请联网刷新。编辑本机曲谱仍可使用。');
+    return;
+  }
   // Piano previews cue a written measure without autoplay or changing
   // the normal tempo, capo and saved volume of the score.
   const piano=/^#piano\/(\d{1,2})$/.exec(location.hash);

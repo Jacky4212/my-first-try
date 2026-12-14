@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 function load() {
   const store = new Map();
-  const files = ['guitar-rhythms.js','guitar-parts.js','guitar-arranger.js','hourai-score.js'];
+  const files = ['guitar-rhythms.js','guitar-parts.js','guitar-tab.js','guitar-arranger.js','hourai-score.js'];
   const source = files.map(f => fs.readFileSync(path.join(__dirname,'..',f),'utf8')).join('\n');
   return vm.runInNewContext(source + '\n({R:GuitarRhythms, parts:GuitarParts, arr:GuitarArranger, arrangedBar, scoreShapes})', {
     localStorage:{getItem:key => store.get(key), setItem:(key,value) => store.set(key,value)}
@@ -140,5 +140,68 @@ test('library import is atomic, repeatable and preserves conflicting patterns', 
   ]) {
     assert.throws(()=>b.restore(bad));
     assert.equal(JSON.stringify(b.backup()),before);
+  }
+});
+
+test('mixed subdivisions and two-bar cycles round-trip in backups without depending on the local library',()=>{
+  const {R}=load(), other=load().R;
+  const first=[{beat:0,symbol:'↓',strings:[6,5,4]},{beat:1,symbol:'2'},{beat:1.5,symbol:'品',strings:[1],fret:12},
+    {beat:2,symbol:'拨',strings:[5,1],frets:{1:6}},{beat:7/3,symbol:'3'},{beat:8/3,symbol:'·'},{beat:3,symbol:'×'}];
+  const second=[{beat:0,symbol:'·'},{beat:0.75,symbol:'↑'},{beat:1.25,symbol:'低'}];
+  const p=R.sequence('4/4','错落',[first,second]);
+  const single=R.sequence('4/4','错落一',[first]);
+  assert.equal(R.divisionsOf(first,'4/4'),0);
+  assert.equal(R.hits(p.frames.flat()),8);
+  assert.equal(p.frames[0][2].symbol,'拨');
+  assert.ok(!p.id.includes('.'));
+  assert.ok(p.id.includes('~0:·,9:↑,15:低'));
+  R.save(p);R.save(single);
+  const data=JSON.parse(JSON.stringify(R.backup()));
+  assert.equal(data.patterns[1].code,p.code);
+  assert.equal(other.restore(data).added,2);
+  assert.equal(other.restore(data).skipped,2);
+  assert.equal(other.library()[1].id,p.id);
+  assert.equal(R.byName(p.id).frames[0][4].beat,7/3);
+  const changed=R.sequence('4/4','错落',[first,[{beat:0,symbol:'双'}]]);
+  R.save(changed,p.id);
+  assert.equal(R.restore(data).renamed,1);
+  assert.equal(R.byId(p.id).id,p.id);
+  R.save(null,changed.id);
+  assert.equal(R.byId(changed.id).id,changed.id);
+  assert.equal(R.stepsAt(p,101)[1].beat,0.75);
+  assert.equal(R.stepsAt(p,102)[1].beat,1);
+  assert.equal(R.sequence('4/4','不准确',[[{beat:0,symbol:'低'},{beat:0.13,symbol:'1'}]]),null);
+  assert.equal(R.sequence('4/4','占三节',[first,second,first]),null);
+  const saved=JSON.stringify(other.backup());
+  data.patterns.push({signature:'4/4',title:'故障',code:'@0:低~0:拨77'});
+  assert.throws(()=>other.restore(data));
+  assert.equal(JSON.stringify(other.backup()),saved);
+});
+test('shared library changes do not write into personal storage or alter saved patterns',()=>{
+  const {R}=load();
+  const p=R.custom('4/4','节奏样本','↓·↓↑↓·↓↑');
+  const other=R.sequence('4/4','节奏样本',[[{beat:0,symbol:'捏'},{beat:1.5,symbol:'2'}]]);
+  R.save(p);
+  assert.ok(R.loadCatalogue({version:1,revision:1,patterns:[other.id]}));
+  assert.equal(R.shared()[0].group,'公共节奏');
+  assert.equal(R.library()[0].id,p.id);
+  assert.equal(R.backup().patterns.length,1);
+  assert.throws(()=>R.loadCatalogue({version:1,revision:2,patterns:[p.id,other.id]}));
+  assert.equal(R.revision(),1);
+  assert.ok(!R.loadCatalogue({version:1,revision:0,patterns:[]}));
+  assert.equal(R.shared().length,1);
+  R.loadCatalogue({version:1,revision:2,patterns:[]});
+  assert.equal(R.shared().length,0);
+  assert.equal(R.byId(other.id).steps[1].beat,1.5);
+  assert.equal(R.library()[0].id,p.id);
+});
+test('every existing rhythm can be captured with the same attacks and meter, including swing and compound time',()=>{
+  const {R}=load();
+  for(const p of R.list) {
+    const saved=R.sequence(p.signature,'我的练习',[p.steps]);
+    assert.ok(saved,p.name);
+    assert.ok(R.sameSteps(p.steps,saved.steps),p.name);
+    assert.equal(saved.meter,p.meter);
+    assert.ok(R.sameSteps(saved.steps,R.byId(saved.id).steps));
   }
 });

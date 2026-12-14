@@ -1,4 +1,4 @@
-/* One-bar editor and saved rhythms */
+/* Rhythm editor and saved rhythms */
 body:has(#rhythmWorkbench[open]) { overflow:hidden; }
 #rhythmWorkbench {
   --subtle: #c2bfd9;
@@ -197,4 +197,73 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
   #rwGrid button b { font-size:17px; }
   #rhythmWorkbench #rwPalette:not([data-mode="pick"]) button { font-size:12px; }
   #rhythmWorkbench .rw-tools :is(#rwUndo,#rwRedo) { min-width:31px; }
+}
+/* One or two measures share a meter, with their own subdivisions. */
+.rw-cycle { display:flex; align-items:center; gap:6px; margin:10px 0; }
+#rhythmWorkbench .rw-cycle button {
+  background:#26283e; border:1px solid var(--line); min-height:34px;
+  border-radius:10px; color:var(--subtle); font-size:13px; padding:4px 10px; white-space:nowrap;
+}
+#rhythmWorkbench .rw-cycle button[aria-pressed="true"] { background:#42395e; border-color:#756393; color:var(--ink); }
+#rhythmWorkbench #rwRemoveBar { display:grid; place-items:center; min-width:34px; padding:3px; }
+#rhythmWorkbench #rwRemoveBar[hidden] { display:none; }
+#rwRemoveBar .gi { width:16px; height:16px; }
+#rwLength { margin-left:auto; color:var(--play); font-size:13px; font-variant-numeric:tabular-nums; text-align:right; }
+#rhythmWorkbench #rwGrid.mixed { grid-template-columns:minmax(0,1fr); overflow-x:auto; scrollbar-width:thin; }
+#rwGrid.mixed > div { width:100%; padding-bottom:3px; }
+#rwGrid button b.long { font-size:12px; overflow-wrap:anywhere; word-break:break-all; }
+#rwPalette[data-mode="time"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+#rwLibraryList span:nth-child(3) { overflow-wrap:anywhere; }
+@media (max-width:420px) {
+  .rw-cycle { gap:4px; margin:7px 0; }
+  #rhythmWorkbench .rw-cycle button { padding-inline:7px; font-size:12px; }
+  #rwLength { font-size:12px; }
+}
+@media (min-width:651px) and (max-height:540px) {
+  #rhythmWorkbench .rw-cycle { grid-column:1; grid-row:3; margin:0; }
+  #rhythmWorkbench #rwGrid, #rhythmWorkbench .rw-body #rwTab { grid-column:1; grid-row:4; }
+  #rhythmWorkbench .rw-tools { grid-row:2; grid-column:1; }
+  #rhythmWorkbench :is(#rwPalette,.rw-preview,#rwInfo) { grid-column:2; }
+}
+/* This page prepares one request. GitHub checks the publisher's identity. */
+#rhythmAdmin {
+  width:min(530px,calc(100vw - 24px)); max-height:92dvh; overflow:auto; margin:auto; padding:clamp(15px,4vw,25px);
+  border:1px solid #555575; border-radius:21px; background:var(--card); color:var(--ink);
+  font:480 14px/1.65 var(--ui); color-scheme:dark; box-shadow:var(--lift);
+}
+#rhythmAdmin::backdrop { background:#090a1fcc; backdrop-filter:blur(4px); }
+#rhythmAdmin [hidden] { display:none; }
+#rhythmAdmin :is(header,.ra-toolbar,.ra-row,.ra-actions) { display:flex; align-items:center; gap:8px; }
+#rhythmAdmin header { justify-content:space-between; margin-bottom:8px; }
+#rhythmAdmin h2 { font:680 23px/1.35 var(--display); }
+#rhythmAdmin :is(button,textarea,a) {
+  cursor:pointer; border:1px solid #535470; border-radius:11px; background:var(--raised);
+  min-height:39px; padding:6px 12px; font:570 14px/1.5 var(--ui); color:var(--ink); text-decoration:none;
+}
+#rhythmAdmin :is(button,a) { display:inline-flex; align-items:center; justify-content:center; white-space:nowrap; }
+#rhythmAdmin #raClose { width:39px; border-radius:50%; border:0; padding:0; }
+#rhythmAdmin button[aria-pressed="true"] { background:#493e6d; border-color:#8f78bd; }
+#rhythmAdmin button:disabled { opacity:.65; cursor:default; }
+#rhythmAdmin button:not(:disabled):hover { border-color:var(--blue); }
+#rhythmAdmin #raRefresh { margin-left:auto; background:transparent; color:var(--blue); }
+#rhythmAdmin :is(.ra-access,#raScope,#raList>p,#raStatus,ol) { font-size:13px; color:var(--muted); margin:12px 0; }
+#rhythmAdmin #raList { overflow:auto; max-height:48dvh; }
+#rhythmAdmin :is(.ra-row,#raChoice) { background:#1e2034; padding:13px; border-radius:13px; margin-top:12px; }
+#rhythmAdmin .ra-summary { display:grid; gap:3px; flex:1; overflow-wrap:anywhere; min-width:0; }
+#rhythmAdmin small { color:var(--muted); font-size:12px; }
+#rhythmAdmin .ra-summary span { color:var(--blue); letter-spacing:.03em; font-size:14px; }
+#rhythmAdmin :is(.ra-row button:not(:disabled),#raGitHub) { color:var(--dark-text); background:var(--play); border-color:transparent; }
+#rhythmAdmin .ra-row button[aria-label^="下架"] { color:var(--pink); background:transparent; border-color:#724e64; }
+#rhythmAdmin #raStatus { margin-bottom:0; color:var(--blue); }
+#rhythmAdmin ol { padding-left:22px; }
+#rhythmAdmin textarea { width:100%; display:block; resize:vertical; cursor:text; margin:12px 0; font-size:13px; }
+#rhythmAdmin #raGitHub { margin-left:auto; }
+#rhythmAdmin :is(button,a,textarea):focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+@media (max-width:390px) {
+  #rhythmAdmin :is(button,a) { padding:5px 8px; font-size:13px; }
+  #rhythmAdmin .ra-actions { gap:5px; }
+}
+@media (max-width:440px) {
+  #ctOvl .tab-dialog .tab-preset-tabs:has(button:nth-child(5)) button { font-size:12px; padding-inline:0; }
+  .tab-preset-tabs:has(button:nth-child(5)) { grid-auto-columns:auto; }
 }

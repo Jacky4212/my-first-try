@@ -151,6 +151,7 @@ const GuitarArranger = (() => {
           const duration = single?.duration ?? segment.length ?? pattern.meter;
           Object.assign(segment, {
             single, duration, pattern, section:index, index:items.length, beat:elapsed,
+            frame:Math.floor((elapsed-start)/pattern.meter),
             phase:(elapsed-start)%pattern.meter, bar:bar+Math.floor((elapsed-start)/pattern.meter)
           });
           if (!single) segment.strokes = segment.tab?.steps || strokesFor(segment);
@@ -167,18 +168,23 @@ const GuitarArranger = (() => {
   // A short chord can start in the middle of a pattern. If every subdivision
   // in its window is silent, mark the change with a bass note or downstroke.
   function strokesFor(item) {
-    const {steps, meter} = item.pattern;
+    const {meter} = item.pattern;
+    const steps=GuitarRhythms.stepsAt(item.pattern,item.frame);
     const blank=item.chord===GuitarParts.noChord;
-    if (!item.length && !blank) return steps;
+    if (!item.length && !blank && (!item.phase || !item.pattern.frames)) return steps;
     const strokes = [];
-    for (let start = -item.phase; start < item.duration; start += meter) {
+    let frame=item.frame;
+    for (let start = -item.phase; start < item.duration; start += meter,frame++) {
       const barEnd = Math.min(start + meter, item.duration);
-      for (const step of steps) {
+      for (const step of GuitarRhythms.stepsAt(item.pattern,frame)) {
         const beat = start + step.beat;
-        if (beat >= 0 && beat < item.duration) strokes.push({beat, symbol:blank?'·':step.symbol, barEnd});
+        if (beat >= 0 && beat < item.duration) strokes.push({
+          ...(blank?{symbol:'·'}:step),beat,barEnd
+        });
       }
     }
-    if (!blank && strokes.every(stroke => stroke.symbol === '·')) {
+    // A captured pattern may intentionally leave an entire chord silent.
+    if (!blank && !item.pattern.frames && strokes.every(stroke => stroke.symbol === '·')) {
       const strum = steps.some(s => '↓↑⇓'.includes(s.symbol));
       return [{beat:0, symbol:strum ? '↓' : '低'}];
     }
@@ -191,7 +197,8 @@ const GuitarArranger = (() => {
         pitch:item.single.pitch + capo, string:0, beat:0, duration:item.duration, velocity:90
       }];
     }
-    const steps = item.tab ? GuitarTab.playSteps(item,shape,resolve) : item.strokes;
+    const steps = item.tab ? GuitarTab.playSteps(item,shape,resolve) :
+      item.pattern.frames ? item.strokes.map(s=>GuitarParts.rhythmStep(s,shape)) : item.strokes;
     return GuitarParts.strokeNotes(steps, item.duration, shape, capo, tempo);
   }
 
@@ -223,7 +230,19 @@ const GuitarArranger = (() => {
     if (!tokens.length) throw new Error('请填入试听和弦，例如 C G Am F。');
     const invalid = tokens.find(name => /[\[\]{}@]/.test(name));
     if (invalid) throw new Error('无法识别和弦 ' + invalid);
-    const track = timeline(parse('[' + tokens.join('][') + ']'), pattern);
+    const build=()=>timeline(parse('[' + tokens.join('][') + ']'), pattern);
+    let track=build();
+    if (pattern.frames?.length===2) {
+      // Let even a single preview chord demonstrate both halves of a cycle.
+      let gap=(pattern.meter*2-track.beats%(pattern.meter*2))%(pattern.meter*2);
+      const chordName=track.items.at(-1)?.chord;
+      if (gap && chordName) {
+        for (const n of [4,3,2,1,.5,.25]) {
+          while (gap>=n) {tokens.push(chordName+':'+n);gap-=n;}
+        }
+        track=build();
+      }
+    }
     for (const item of track.items) {
       if (!chord(item.chord)) throw new Error('无法识别和弦 ' + item.chord);
     }
@@ -251,7 +270,7 @@ const GuitarArranger = (() => {
   function mount({
     chord, patternById=GuitarRhythms.byId, patternByName=GuitarRhythms.byName,
     reading=()=>false, getLead=()=>null, setLead=()=>{}, getTuning=()=>null, setTuning=()=>{}, example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue,
-    onStop, onHear, barPreview, isPlaying, onWorkbench
+    onStop, onHear, barPreview, isPlaying, onWorkbench, onLibraryChange
   }) {
     const byId = id => document.getElementById(id);
     const source = byId('ctEText'), sheet = byId('arrSheet'), scroll = byId('arrScroll');
@@ -687,19 +706,19 @@ const GuitarArranger = (() => {
         const pattern=score.sections[index].pattern;
         const heading=el('div','tab-start-heading');
         const title=el('h2','','从节奏开始');
-        const preset=button(pattern.name,()=>tabs.choosePattern(),'tab-choose','选择节奏型');
+        const preset=button(pattern.name+(pattern.frames?.length===2?' · 两小节':''),()=>tabs.choosePattern(),'tab-choose','选择节奏型');
         heading.append(title,preset);
         const begin=(tick,{string=0,blank=false,token='C'}={}) => {
           clearTarget(); activeSection=index;
           if (blank) token=GuitarTab.encode(GuitarParts.noChord,{
             signature:pattern.signature,steps:pattern.steps.map(({beat})=>({beat,symbol:'·'}))
           });
-          addTokens([token],false);
+          addTokens(!blank && pattern.frames?.length===2 ? [token,'C'] : [token],false);
           const bar=track.bars.find(b=>b.section===index);
           if (bar) tabs.select(bar,tick,{string,sound:!blank});
         };
         const choices=el('div','tab-start-buttons');
-        choices.append(button('套用节奏',()=>begin(0),'tab-begin','用当前节奏创建 C 小节'),
+        choices.append(button(pattern.frames?.length===2?'套用两小节':'套用节奏',()=>begin(0),'tab-begin',pattern.frames?.length===2?'用当前节奏创建两个 C 小节':'用当前节奏创建 C 小节'),
           button('空白小节',()=>begin(0,{blank:true}),'tab-blank','只保留拍格，自由填音'));
         if (!source.value.trim()) choices.append(button('混合弹法示例',()=>{
           if (!undo.length && !redo.length && openExample?.()) return;
@@ -969,7 +988,7 @@ const GuitarArranger = (() => {
       return {
         label:keepTiming?'套用本段节奏':'恢复跟随',
         run() {
-          const changes = keepTiming ? GuitarTab.patches(bar,GuitarTab.retime(bar,pattern.steps)) :
+          const changes = keepTiming ? GuitarTab.patches(bar,GuitarTab.retime(bar,GuitarRhythms.stepsAt(pattern,bar.frame))) :
             items.map(i=>({start:i.start,end:i.textAt,text:'['+GuitarTab.head(i.chord,i.length)+']'}));
           applyTab(bar,changes);
           reveal(byId('tab-bar-'+bar.index));
@@ -1015,7 +1034,7 @@ const GuitarArranger = (() => {
 
     const tabs = GuitarTabEditor.mount({
       chord, patternById, drawDiagram, hear:onHear, play:onBeatPlay, barPreview, isPlaying, renderLyric, setPalette, reveal,
-      track:()=>track, apply:applyTab, rhythmReset, barAction,
+      track:()=>track, apply:applyTab, rhythmReset, barAction, onLibraryChange,
       cancelEntry(entry) { if (textGroup===entry) restore(undo,[]); },
       onSelect(index,beat) {
         clearTarget();
@@ -1099,6 +1118,7 @@ const GuitarArranger = (() => {
       previewBar:tabs.previewBar,
       setSectionPattern(index, pattern) { changeStyle(index,pattern.id); },
       refreshRhythms() {
+        tabs.refreshNames();
         for (const select of sheet.querySelectorAll('.arr-section-rhythm')) {
           fillSectionMenu(select,select.value === '' ? null : patternById(select.value));
         }
