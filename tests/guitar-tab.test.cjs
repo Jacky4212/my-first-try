@@ -341,3 +341,55 @@ test('editing an individual string can trim a muted stroke or replace it with a 
   assert.equal(notes[0].pitch,67);
   assert.ok(!notes[0].muted);
 });
+
+test('drag endpoints choose all and only the strings swept in performance order',()=>{
+  for (const chordName of ['G','C','D','G/B','N.C.']) {
+    const src='['+chordName+'|4/4;0:·,6:·,12:·,18:·,24:Am>低,30:·]第一句[G]下一句';
+    const bar=read(src).bars[0], c=bar.cells[1];
+    for (let from=1;from<=6;from++) for (let to=1;to<=6;to++) {
+      const stroke=T.sweep(c,from,to);
+      if (from===to) {
+        assert.equal(stroke,c.action);
+        continue;
+      }
+      const order=Array.from({length:Math.abs(to-from)+1},(_,i)=>from+Math.sign(to-from)*i);
+      const out=patch(src,bar,T.changeAction(bar,c,stroke));
+      const {track,bars}=read(out);
+      const updated=bars[0].cells[1];
+      assert.equal(stroke.symbol,from>to?'↓':'↑');
+      assert.deepEqual(Array.from(updated.strings),order);
+      const notes=sound(track.items[0],2).filter(n=>n.beat<1);
+      assert.deepEqual(Array.from(notes,n=>n.string),order);
+      assert.deepEqual(Array.from(notes,n=>n.pitch),order.map(s=>P.tuning[6-s]+Math.max(0,c.shape[6-s])+2));
+      assert.equal(notes[0].beat,.5);
+      assert.ok(notes.every((n,i)=>n.strum && n.up===(from<to) && (!i || n.beat>notes[i-1].beat)));
+      assert.ok(out.endsWith(',12:·,18:·,24:Am>低,30:·]第一句[G]下一句'));
+    }
+    for (const invalid of [0,7,-2,2.5,'6',null]) {
+      assert.throws(()=>T.sweep(c,invalid,1),/1–6/);
+      assert.throws(()=>T.sweep(c,6,invalid),/1–6/);
+    }
+  }
+});
+
+test('a drag retains manual frets in range and replaces just one beat, including on a triplet grid',()=>{
+  const src='[C|6/8;0:品2.9,4:拨651.1=24/5=12/6=0,8:×,12:G>品4.7,16:·,20:↑12]词';
+  const draw=(text,tick,from,to)=>{
+    const bar=read(text).bars[0], c=T.cellAt(bar.cells,tick);
+    return patch(text,bar,T.changeAction(bar,c,T.sweep(c,from,to)));
+  };
+  const first=draw(src,4,6,3);
+  assert.equal(first,src.replace('拨651.1=24/5=12/6=0','↓6543.5=12/6=0'));
+  const back=draw(first,4,3,6);
+  assert.equal(back,first.replace('↓6543','↑6543'));
+  assert.equal(draw(back,8,1,3),back.replace('8:×','8:↑321'));
+  const fixed=draw(first,12,2,6);
+  assert.equal(fixed,first.replace('品4.7','↑65432.4=7'));
+  const bar=read(fixed).bars[0];
+  const changed=patch(fixed,bar,T.changeChord(bar,bar.cells[0],'G',true,chord));
+  const reread=read(changed).bars[0];
+  assert.equal(T.fret(reread.cells[1],5),12);
+  assert.equal(T.fret(reread.cells[1],4),0);
+  assert.equal(T.fret(reread.cells[3],4),7);
+  assert.equal(T.fret(reread.cells[0],2),9);
+});

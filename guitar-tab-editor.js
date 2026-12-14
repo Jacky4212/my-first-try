@@ -66,6 +66,47 @@ const GuitarTabEditor = (() => {
     if (T.isStrum(symbol)) return symbol==='⇓'?'↓':symbol;
     return cell.strings.length===1 ? '单音' : '同拨';
   }
+  function sweepLabel(from,to) {
+    return (from>to?'↓ 下扫':'↑ 上扫')+'  '+from+' → '+to+' 弦';
+  }
+
+  // Show the prospective frets on the real staff, without touching its
+  // notes, focus or undo history. Only the release writes a stroke.
+  function sweepPreview(grid,button,cell,from) {
+    const row=button.parentElement;
+    const lines=button.querySelector('.tab-lines');
+    const lanes=lines.querySelectorAll('.tab-line');
+    const numbers=row.querySelector('.tab-string-labels').children;
+    const tip=el('span','tab-sweep-tip');
+    const link=el('span','tab-stroke tab-sweep-link');
+    tip.setAttribute('aria-hidden','true');
+    const x=button.getBoundingClientRect().left+button.offsetWidth/2-grid.getBoundingClientRect().left;
+    const center=grid.scrollLeft+Math.max(60,Math.min(grid.clientWidth-60,x));
+    tip.style.left=center+'px';
+    return (to,stroke)=>{
+      row.classList.toggle('drawing-sweep',!!stroke);
+      button.classList.toggle('sweeping',!!stroke);
+      if (stroke) {
+        tip.textContent=sweepLabel(from,to);
+        tip.classList.toggle('above',to>from);
+        row.append(tip);
+        link.style.setProperty('--hi',Math.min(from,to)-1);
+        link.style.setProperty('--lo',Math.max(from,to)-1);
+        lines.append(link);
+      } else {
+        tip.remove();
+        link.remove();
+      }
+      for (const [i,lane] of lanes.entries()) {
+        const included=!!stroke && stroke.strings.includes(i+1);
+        numbers[i].classList.toggle('swept',included);
+        lane.classList.toggle('sweep-fixed',included && T.pinned(stroke,i+1));
+        if (included) lane.dataset.sweep=GuitarParts.fretFor(stroke,i+1,cell.shape);
+        else delete lane.dataset.sweep;
+      }
+    };
+  }
+
   function paintCell(b,bar,i,editable) {
     const c=bar.cells[i];
     const mode = modeOf(c.action.symbol);
@@ -98,7 +139,7 @@ const GuitarTabEditor = (() => {
       lane.dataset.string = string;
       if (editable && c.shape) {
         lane.dataset.default=Math.max(0,c.shape[6-string]);
-        lane.title=string+' 弦 · 点按输入 0–24 品';
+        lane.title=string+' 弦 · 点按输入 0–24 品，拖动扫弦';
       }
       if (c.strings.includes(string)) {
         const fret = c.action.symbol==='×' ? '×' : T.fret(c,string);
@@ -142,6 +183,7 @@ const GuitarTabEditor = (() => {
     let selected, lastCell, lastPlaying, lastBar, dragFrom;
     let rapid=false, finished=false, activeString=0;
     function clear() {
+      cancelSweep?.();
       rapid=finished=false;
       activeString=0;
       lastCell?.parentElement?.querySelector('.tab-fret-input')?.blur();
@@ -173,6 +215,93 @@ const GuitarTabEditor = (() => {
       if (rect.top<top) desk.scrollTop+=rect.top-top;
       else if (rect.bottom>bottom) desk.scrollTop+=rect.bottom-bottom;
     }
+    // Keep taps as native clicks (including the numeric keyboard on mobile).
+    // A completed or cancelled drag can also produce a browser click, even
+    // after the bar has been replaced. Consume only that pointer's click.
+    let cancelSweep, ignoreClick=false;
+    desk.addEventListener('pointerdown',event=>{
+      if (event.isPrimary && event.button===0) ignoreClick=false;
+    },true);
+    desk.addEventListener('click',event=>{
+      if (!ignoreClick || !event.detail) return;
+      ignoreClick=false;
+      event.preventDefault();
+      event.stopPropagation();
+    },true);
+    function enableSweep(grid,readBar,commit) {
+      grid.onpointerdown=down=>{
+        if (!down.isPrimary || down.button!==0 || cancelSweep || isPlaying()) return;
+        const hit=down.target.closest('.tab-line[data-default],.tab-fret-input');
+        if (!hit) return;
+        const button=hit.closest('.tab-cell') || lastCell;
+        const bar=readBar(), cell=T.cellAt(bar.cells,Number(button.dataset.tick));
+        if (!cell.shape) return;
+        const from=Number(hit.dataset.string);
+        const box=button.querySelector('.tab-lines').getBoundingClientRect();
+        const step=box.height/6;
+        const left=grid.scrollLeft, top=desk.scrollTop;
+        const touch=down.pointerType==='touch';
+        const slack=touch?12:6;
+        const id=down.pointerId;
+        const events=new AbortController();
+        const listen=(type,fn)=>window.addEventListener(type,fn,{capture:true,signal:events.signal});
+        let dragging=false, end=0, stroke, preview;
+        // Do not start a native text drag from an already selected fret.
+        if (hit.matches('input')) down.preventDefault();
+        if (down.isTrusted) hit.setPointerCapture(id);
+        function finish(cancel) {
+          events.abort();
+          cancelSweep=null;
+          if (dragging || cancel) ignoreClick=true;
+          if (end) preview(0,null);
+          if (!cancel && stroke && grid.isConnected && readBar()===bar && !isPlaying()) {
+            commit(bar,cell,stroke);
+          }
+        }
+        function update(event) {
+          const dx=event.clientX-down.clientX, dy=event.clientY-down.clientY;
+          if (!dragging) {
+            if (Math.max(Math.abs(dx),Math.abs(dy))<Math.max(touch?9:5,step*.33)) return;
+            if (Math.abs(dx)>Math.abs(dy)) return cancelSweep();
+            dragging=true;
+          }
+          // The starting column owns the gesture. Return to the first
+          // string or move outside the column to release without writing.
+          const x=event.clientX, y=event.clientY;
+          const inside=x>=box.left-slack && x<=box.right+slack && y>=box.top-slack && y<=box.bottom+slack;
+          const lane=Math.max(1,Math.min(6,1+Math.floor((y-box.top)/step)));
+          const next=inside && lane!==from ? lane : 0;
+          if (next===end) return;
+          end=next;
+          stroke=end ? T.sweep(cell,from,end) : null;
+          preview ||= sweepPreview(grid,button,cell,from);
+          preview(end,stroke);
+        }
+        cancelSweep=()=>finish(true);
+        listen('pointermove',event=>{if (event.pointerId===id) update(event);});
+        listen('pointerup',event=>{
+          if (event.pointerId!==id) return;
+          update(event);
+          if (!events.signal.aborted) finish(false);
+        });
+        listen('pointercancel',event=>{if (event.pointerId===id) cancelSweep();});
+        listen('lostpointercapture',event=>{if (event.pointerId===id && event.target===hit) cancelSweep();});
+        listen('pointerdown',cancelSweep);
+        // Scrolling a long score or resizing the window moves the grid out
+        // from under the pointer. Its original coordinates no longer apply.
+        listen('scroll',()=>{
+          if (grid.scrollLeft!==left || desk.scrollTop!==top) cancelSweep();
+        });
+        listen('resize',cancelSweep);
+        listen('blur',event=>{if (event.target===window) cancelSweep();});
+        listen('keydown',event=>{
+          if (event.key!=='Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          cancelSweep();
+        });
+      };
+    }
     new ResizeObserver(revealEntry).observe(desk);
     window.visualViewport?.addEventListener('resize',revealEntry);
     function scrollToCell(node) {
@@ -194,7 +323,7 @@ const GuitarTabEditor = (() => {
       const beat=position(bar,c);
       hear(null,{strings:c.shape},c.action,{beat,offset:beat-c.item.beat});
     }
-    function select(bar,tick,{sound=true,focus=false,rapid:keepRapid=rapid,done=false,string=0,add=true}={}) {
+    function select(bar,tick,{sound=true,focus=false,rapid:keepRapid=rapid,done=false,string=0,add=true,keepFolded=false}={}) {
       if (!bar) return;
       const c = T.cellAt(bar.cells,tick);
       const key = indexOf(bar,c.tick);
@@ -205,7 +334,7 @@ const GuitarTabEditor = (() => {
       lastCell = findCell(bar,c);
       pressedIf(lastCell,true);
       lastCell?.closest('.tab-bar')?.classList.add('selected');
-      if (!activeString || !rail.hidden) setPalette(true);
+      if (!rail.hidden || (!activeString && !keepFolded)) setPalette(true);
       rail.classList.add('inspecting');
       inspector.hidden = false;
       inspect(bar,c);
@@ -232,7 +361,7 @@ const GuitarTabEditor = (() => {
           const across=!next && neighbor?.section===updated.section;
           audition(updated,entry);
           select(across?neighbor:updated,next?.tick ?? (across?0:c.tick),
-            {rapid:true,done:!next&&!across,sound:false,focus:!inside});
+            {rapid:true,done:!next&&!across,sound:false,focus:!inside,keepFolded:options.keepFolded});
         } else select(updated,c.tick,{...options,rapid:keepRapid});
         if (inside) {
           if (focus) Array.from(inspector.querySelectorAll('button,select')).find(b=>b.getAttribute('aria-label')===focus)?.focus({preventScroll:true});
@@ -586,9 +715,13 @@ const GuitarTabEditor = (() => {
         if (c.strings.includes(s)) note.append(btn('tab-remove-note','删音',()=>setString(bar,c,null),
           '只删除 '+s+' 弦的音','trash'));
       } else {
-        info.textContent=rapid ? '点弦填品位，回车到下一格' : '点弦输入 0–24 品，点拍号改弹法';
+        const first=c.strings[0], last=c.strings.at(-1);
+        const sweep=mode==='扫弦' && symbol!=='×' && c.strings.length>1 &&
+          Math.abs(last-first)+1===c.strings.length;
+        info.textContent=sweep ? sweepLabel(first,last) :
+          rapid ? '点弦填品位，回车到下一格' : '点弦填品位，跨弦拖动扫弦';
         if (hasFixed && c.name!==GuitarParts.noChord) {
-          info.textContent='粉色品位不随和弦变化';
+          if (!sweep) info.textContent='粉色品位不随和弦变化';
           const follow=()=>change(bar,c,T.voicing(T.isStrum(symbol)?symbol:'拨',
             c.strings.filter(s=>c.shape?.[6-s]>=0)));
           note.append(btn('tab-follow','随和弦',follow,'这一拍恢复和弦品位'));
@@ -786,6 +919,9 @@ const GuitarTabEditor = (() => {
         const line=e.target.closest('.tab-line');
         select(current,tick,{string:Number(line?.dataset.string)||0});
       },true);
+      enableSweep(grid,()=>getBar(id),(current,cell,stroke)=>{
+        write(current,cell,T.changeAction(current,cell,stroke),{focus:true,advance:rapid,keepFolded:true});
+      });
       grid.onkeydown = e => {
         const node = e.target.closest('[data-tick]');
         if (!node || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -872,8 +1008,14 @@ const GuitarTabEditor = (() => {
       const bar = T.tracks(mock.items,chord)[0];
       const preview = el('div','tab-example');
       preview.setAttribute('role','group');
-      preview.setAttribute('aria-label','点任意拍格，创建 C 小节并从这格开始编辑');
-      preview.append(staff(bar,(tick,e)=>action(tick,Number(e.target.closest('.tab-line')?.dataset.string)||0),true));
+      preview.setAttribute('aria-label','点弦填品位，跨弦拖动扫弦，创建 C 小节');
+      const grid=staff(bar,(tick,e)=>action(tick,{string:Number(e.target.closest('.tab-line')?.dataset.string)||0}),true);
+      enableSweep(grid,()=>bar,(current,cell,stroke)=>{
+        // Insert the starter and its first stroke as one undoable edit.
+        const steps=T.changeAction(current,cell,stroke).map(c=>({...c.action,beat:c.tick/T.TICKS}));
+        action(cell.tick,{token:T.encode('C',{signature:pattern.signature,steps})});
+      });
+      preview.append(grid);
       return preview;
     }
     function refreshPitch() {

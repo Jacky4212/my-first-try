@@ -604,18 +604,18 @@ const GuitarArranger = (() => {
         const title=el('h2','','从节奏开始');
         const preset=button(pattern.name,()=>tabs.choosePattern(),'tab-choose','选择节奏型');
         heading.append(title,preset);
-        const begin=(tick,string=0,blank=false) => {
+        const begin=(tick,{string=0,blank=false,token='C'}={}) => {
           clearTarget(); activeSection=index;
-          const token=blank ? GuitarTab.encode(GuitarParts.noChord,{
+          if (blank) token=GuitarTab.encode(GuitarParts.noChord,{
             signature:pattern.signature,steps:pattern.steps.map(({beat})=>({beat,symbol:'·'}))
-          }) : 'C';
+          });
           addTokens([token],false);
           const bar=track.bars.find(b=>b.section===index);
           if (bar) tabs.select(bar,tick,{string,sound:!blank});
         };
         const choices=el('div','tab-start-buttons');
         choices.append(button('套用节奏',()=>begin(0),'tab-begin','用当前节奏创建 C 小节'),
-          button('空白小节',()=>begin(0,0,true),'tab-blank','只保留拍格，自由填音'));
+          button('空白小节',()=>begin(0,{blank:true}),'tab-blank','只保留拍格，自由填音'));
         if (!source.value.trim()) choices.append(button('混合弹法示例',()=>{
           if (!undo.length && !redo.length && openExample?.()) return;
           clearTarget();
@@ -624,7 +624,7 @@ const GuitarArranger = (() => {
           scroll.scrollTop=0;
         },'tab-demo','加入四小节指弹与扫弦示例'));
         box.append(heading,tabs.example(pattern,begin),choices);
-        box.append(el('p','','点弦输入品位，或用和弦组开始'));
+        box.append(el('p','','点弦填品位，跨弦拖动扫弦'));
       } else box.append(el('h2','','加入和弦组'));
       const rows = el('div','tab-progressions');
       for (const names of [['C','G','Am','F'], ['G','D','Em','C'], ['Am','F','C','G']]) {

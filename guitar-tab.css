@@ -145,7 +145,37 @@
 .tab-staff.editable .tab-string-labels {
   position: sticky; left: 0; background: var(--card); z-index: 3;
 }
+/* Keep hit testing aligned with the strings while the button is held. */
+.tab-staff.editable button.tab-cell:active { transform: none; }
 .tab-staff.editable .tab-line[data-default] { cursor: text; }
+/* String lanes reserve the vertical gesture for a stroke. Horizontal
+   panning and pinch zoom remain native, as does scrolling outside the lanes. */
+#ctOvl:not(:has(#draftPlayer[data-mode="playing"])) .tab-staff.editable :is(.tab-line[data-default],.tab-fret-input) {
+  touch-action: pan-x pinch-zoom; -webkit-touch-callout: none;
+}
+.tab-staff.editable .tab-stroke,.tab-staff.editable .tab-lines::before,.tab-staff.editable .tab-lines::after { pointer-events: none; }
+.tab-staff.drawing-sweep .tab-line[data-default] { cursor: ns-resize; }
+.tab-staff.drawing-sweep .tab-fret-input,
+.tab-cell.sweeping :is(.tab-stroke:not(.tab-sweep-link),.tab-action) { opacity: 0; }
+.tab-cell.sweeping .tab-fret { display: none; }
+.tab-cell.sweeping .tab-line.current-string { background: transparent; }
+.tab-staff.drawing-sweep .tab-string-labels .swept { color: var(--play); font-weight: 700; }
+.tab-cell.sweeping .tab-stroke.tab-sweep-link { width: 2px; left: calc(50% - 1px); background: var(--play); }
+.tab-staff .tab-cell.sweeping .tab-line[data-sweep] { background: #80e2c22b; --wire: #8dd5c6; }
+.tab-cell.sweeping .tab-line[data-sweep]::after {
+  content: attr(data-sweep); position: relative; z-index: 1; min-width: 17px; padding-inline: 2px;
+  color: #acffe8; background: #234846; border-radius: 4px;
+  font-size: var(--digits); font-weight: 700; line-height: calc(var(--lane) - 2px); pointer-events: none;
+}
+.tab-cell.sweeping .tab-line.sweep-fixed::after { color: var(--pink); }
+.tab-sweep-tip {
+  position: absolute; z-index: 4; pointer-events: none; bottom: 1px; transform: translateX(-50%);
+  white-space: nowrap; border-radius: 6px; padding: 0 9px; font-size: 12px; font-weight: 700;
+  line-height: min(21px,var(--count)); color: var(--dark-text); background: var(--play);
+  box-shadow: 0 1px 5px #10112155;
+}
+.tab-sweep-tip.above { top: var(--cap); bottom: auto; }
+
 .tab-staff.editable .tab-line.current-string {
   background: #c4a6fd30; border-radius: 5px;
 }
@@ -165,10 +195,10 @@
 #ctOvl .tab-staff .tab-fret-input[aria-invalid] { color: var(--red); border-color: var(--red); }
 #ctOvl .tab-fret-input::placeholder { color: #b6b5ce; opacity: .8; }
 @media (hover:hover) {
-  #ctOvl .tab-staff.editable .tab-cell:not([aria-current]) .tab-line[data-default]:hover {
+  #ctOvl .tab-staff.editable:not(.drawing-sweep) .tab-cell:not([aria-current]) .tab-line[data-default]:hover {
     background:#c4a6fd29; border-radius:5px;
   }
-  .tab-staff.editable .tab-cell:not([aria-current]) .tab-line[data-default]:empty:hover::after {
+  .tab-staff.editable:not(.drawing-sweep) .tab-cell:not([aria-current]) .tab-line[data-default]:empty:hover::after {
     content: attr(data-default); position:relative; color:var(--blue);
     background:var(--raised); padding:2px 4px; border-radius:4px;
   }

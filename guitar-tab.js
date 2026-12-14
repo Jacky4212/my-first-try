@@ -110,6 +110,21 @@ const GuitarTab = (() => {
     return voicing(symbol,selected,fixed);
   }
 
+  // The highest-numbered string is at the bottom of the tab. A pick moving
+  // from the bass strings to the treble strings is always a downstroke.
+  function sweep(cell,from,to) {
+    if (![from,to].every(s=>Number.isInteger(s) && s>=1 && s<=6)) throw new RangeError('请选择 1–6 弦');
+    if (from===to) return cell.action;
+    const fixed=pins(cell.action);
+    const strings=[];
+    for (let s=Math.max(from,to);s>=Math.min(from,to);s--) {
+      strings.push(s);
+      // A deliberate drag includes even a chord's normally silent strings.
+      if (cell.name===GuitarParts.noChord || cell.shape[6-s]<0) fixed[s]??=0;
+    }
+    return voicing(from>to?'↓':'↑',strings,fixed);
+  }
+
   // Prefer the written strings. At the ends of the fretboard, move only
   // fixed notes and never put two notes on one string or steal a chord note.
   function shiftVoicing(step,delta) {
@@ -368,5 +383,5 @@ const GuitarTab = (() => {
   }
   function label(cell) { return cell.item.single ? nameOf(cell.item) : chordLabel(cell.name); }
   return {TICKS,ticks,head,isStrum,voicing,pins,pinned,decode,encode,transpose,locate,playSteps,tracks,cellAt,
-    changeAction,editString,changeChord,retime,subdivide,patches,replace,count,describe,fret,nameOf,chordLabel,label};
+    changeAction,editString,sweep,changeChord,retime,subdivide,patches,replace,count,describe,fret,nameOf,chordLabel,label};
 })();
