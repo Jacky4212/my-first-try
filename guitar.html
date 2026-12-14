@@ -6,8 +6,8 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261214i">
-<link rel="stylesheet" href="guitar-arranger.css?v=20261214i">
+<link rel="stylesheet" href="guitar-studio.css?v=20261214j">
+<link rel="stylesheet" href="guitar-arranger.css?v=20261214j">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261214a">
 <link rel="stylesheet" href="guitar-player.css?v=20261214a">
 <link rel="stylesheet" href="guitar-tab.css?v=20261214h">
@@ -243,13 +243,14 @@
         <div><strong id="tscDur">–</strong>时长</div>
         <div><strong id="tscTempo">–</strong>BPM</div>
       </div>
+      <label id="tscInclude" hidden><input type="checkbox" class="switch" id="tscIncludeLead" checked>导入时包含钢琴主唱</label>
       <div class="tsc-paths">
         <button id="tscByNote"><strong>按音符编辑</strong><small id="tscNoteTip">逐弦调整品位和拍子</small></button>
         <button id="tscByChord"><strong>按和弦编配</strong><small id="tscChordTip">保留换和弦位置，重选节奏</small></button>
       </div>
       <div id="tscLead">
         <div id="leadMix" hidden>
-          <label><input type="checkbox" class="switch" id="leadOn" checked>钢琴主唱</label>
+          <label><input type="checkbox" class="switch" id="leadOn" checked><span id="leadLabel">钢琴主唱</span></label>
           <input type="range" id="leadVolume" min="0" max="100" value="92" aria-label="钢琴主唱音量">
           <output id="leadPercent" for="leadVolume">92%</output>
           <button id="leadEdit" type="button" hidden>校音</button>
@@ -311,7 +312,8 @@
   <div class="ct-eview" id="ctEView">
     <div class="arr-transport">
       <label class="arr-tempo"><input id="ctETempo" aria-label="速度 BPM" type="number" min="20" max="300" inputmode="numeric" value="90"> BPM</label>
-      <label class="arr-capo"><span>变调夹</span><select id="ctECapo" aria-label="变调夹"><option value="0">不夹</option><option value="1">1品</option><option value="2">2品</option><option value="3">3品</option><option value="4">4品</option><option value="5">5品</option><option value="6">6品</option><option value="7">7品</option><option value="8">8品</option><option value="9">9品</option><option value="10">10品</option><option value="11">11品</option><option value="12">12品</option></select></label>
+      <label class="arr-capo" title="只改变音高，保留每个和弦和品位"><span>变调夹</span><select id="ctECapo" aria-label="变调夹"><option value="0">不夹</option><option value="1">1品</option><option value="2">2品</option><option value="3">3品</option><option value="4">4品</option><option value="5">5品</option><option value="6">6品</option><option value="7">7品</option><option value="8">8品</option><option value="9">9品</option><option value="10">10品</option><option value="11">11品</option><option value="12">12品</option></select></label>
+      <button id="ctKeyButton" aria-haspopup="dialog" aria-controls="ctTune"><span>调性</span><small>换指法</small></button>
       <label class="arr-style"><span>全曲节奏</span><select id="ctPattern" aria-label="全曲节奏"></select></label>
       <button id="arrWorkbench" aria-label="节奏工作台" aria-haspopup="dialog" title="打开节奏工作台"><svg class="gi" aria-hidden="true"><use href="#gi-beat"></use></svg><span>工作台</span></button>
       <output id="ctAudioStatus" role="status"></output>
@@ -396,17 +398,49 @@
     <div class="lead-foot"><button id="leadAdd">＋ 音符</button><button id="leadHear">试听本小节</button><button id="leadApply">应用</button></div>
   </dialog>
 
+  <dialog id="ctTune" aria-labelledby="ctTuneTitle">
+    <div class="arr-dialog-title"><h2 id="ctTuneTitle">指法与调性</h2><button id="ctTuneClose" aria-label="关闭调性设置"><svg class="gi" aria-hidden="true"><use href="#gi-close"></use></svg></button></div>
+    <div class="tune-now">
+      <label id="ctTuneDefine" hidden>当前指法<select id="ctTuneBasis" aria-label="当前指法调"></select></label>
+      <span id="ctTuneNow"></span>
+      <button id="ctTuneCorrect" aria-controls="ctTuneDefine">校正标注</button>
+    </div>
+    <div class="tune-modes" role="group" aria-label="调整方式">
+      <button id="ctToShape" aria-pressed="true">换指法</button>
+      <button id="ctToKey" aria-pressed="false">整体移调</button>
+    </div>
+    <label id="ctKeepWrap" hidden><input class="switch" type="checkbox" id="ctKeepPitch" checked>保持实调，自动调夹位</label>
+    <p id="ctTuneHint"></p>
+    <div id="ctTuneChoices" role="group"></div>
+    <div class="arr-transpose" id="ctTuneFine" hidden>
+      <button type="button" id="ctTpDown" aria-label="降半音">−</button>
+      <output id="ctTpVal">0 半音</output><button type="button" id="ctTpUp" aria-label="升半音">＋</button>
+    </div>
+    <div class="tune-result" role="status">
+      <strong id="ctTuneAfter"></strong>
+      <span id="ctTuneChords"></span>
+    </div>
+    <details id="ctCompare" hidden>
+      <summary></summary>
+      <select id="ctCompareChord" aria-label="对比和弦指法"></select>
+      <div class="tune-shapes">
+        <figure><canvas></canvas><figcaption></figcaption></figure>
+        <span aria-hidden="true">→</span>
+        <figure><canvas></canvas><figcaption></figcaption></figure>
+      </div>
+      <p>从 6 弦到 1 弦 · 0 空弦 · × 不弹</p>
+    </details>
+    <div class="tune-actions"><button id="ctTuneCancel">取消</button><button id="ctTuneApply">应用到全曲</button></div>
+  </dialog>
+
   <dialog id="arrOptions">
     <form method="dialog">
       <div class="arr-dialog-title"><h2>曲谱设置</h2><button aria-label="关闭设置"><svg class="gi" aria-hidden="true"><use href="#gi-close"></use></svg></button></div>
       <div class="arr-fields">
         <label>艺人<input id="ctEArtist" placeholder="原唱或作者" maxlength="60"></label>
-        <label>原调<select id="ctEKey"><option value="">未指定</option><option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option><option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option><option value="Db">D♭</option><option value="Eb">E♭</option><option value="Gb">G♭</option><option value="Ab">A♭</option><option value="Bb">B♭</option></select></label>
+        <label>原调标注<select id="ctEKey"><option value="">未指定</option><option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option><option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option><option value="Db">D♭</option><option value="Eb">E♭</option><option value="Gb">G♭</option><option value="Ab">A♭</option><option value="Bb">B♭</option></select></label>
       </div>
-      <div class="arr-transpose">
-        <span>整体移调</span><button type="button" id="ctTpDown" aria-label="降半音">−</button>
-        <output id="ctTpVal">0</output><button type="button" id="ctTpUp" aria-label="升半音">＋</button><span>半音</span>
-      </div>
+      <button type="button" id="ctTuneMore" aria-haspopup="dialog">换指法或移调</button>
       <button type="button" id="ctAddLead">＋ 钢琴主唱</button>
       <div class="ct-visibility">
         <button type="button" id="ctPublish">加入全部曲谱</button>
@@ -516,16 +550,17 @@
 <script src="guitar-library.js?v=20261214i"></script>
 <script src="guitar-rhythms.js?v=20261214h"></script>
 <script src="guitar-sound.js?v=20261214d"></script>
-<script src="guitar-parts.js?v=20261214e"></script>
+<script src="guitar-parts.js?v=20261214j"></script>
 <script src="guitar-player.js?v=20261214a"></script>
 <script src="guitar-tab.js?v=20261214h"></script>
-<script src="guitar-transcriber/score.js?v=20261214i"></script>
+<script src="guitar-keys.js?v=20261214j"></script>
+<script src="guitar-transcriber/score.js?v=20261214j"></script>
 <script src="guitar-transcriber/browser.js?v=20261214i"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
-<script src="guitar-transcriber/tab_renderer.js?v=20261214i"></script>
+<script src="guitar-transcriber/tab_renderer.js?v=20261214j"></script>
 <script src="guitar-tab-editor.js?v=20261214i"></script>
-<script src="guitar-tab-print.js?v=20261214h"></script>
-<script src="guitar-arranger.js?v=20261214i"></script>
+<script src="guitar-tab-print.js?v=20261214j"></script>
+<script src="guitar-arranger.js?v=20261214j"></script>
 <script src="guitar-workbench.js?v=20261214h"></script>
 <script src="angel-score.js"></script>
 <script src="hourai-score.js?v=20261214a"></script>
@@ -1246,6 +1281,7 @@ const leadVolume=document.getElementById('leadVolume'),leadOn=document.getElemen
 let leadLevel=leadVolume.valueAsNumber,leadBus=null;
 function displayLead(target,visible,editable) {
   document.getElementById(target).append(leadMix);
+  document.getElementById('leadLabel').textContent=target==='tscLead'?'试听钢琴':'钢琴主唱';
   leadMix.hidden=!visible;
   document.getElementById('leadEdit').hidden=!editable;
 }
@@ -1266,7 +1302,8 @@ function assignLead(lead){
   displayLead('ctLeadSlot',!!ctLead,!ctReader);
   document.getElementById('ctAddLead').hidden=!!ctLead;
 }
-let tscFingerCapo=0,tscChartCapo=0,tscChoseCapo=false;
+let tscChosenCapo=null,tscUnplaced=0;
+const tscIncludeLead=document.getElementById('tscIncludeLead');
 document.getElementById('tscImport').onclick=()=>tscImportFile.click();
 tscImportFile.onchange=()=>{
   if(tscImportFile.files.length)handleFile(tscImportFile.files[0]);
@@ -1395,7 +1432,7 @@ function loadHistory(){
       if(current!==historyVersion)return;
       if(!Array.isArray(items))throw new Error('无法读取转录历史');
       tscSaveOption.hidden=false;
-      connection.textContent='本机服务已连接。歌曲模式可用人声分离模型生成钢琴主唱。音频仅在本机处理。';
+      connection.textContent='本机服务已连接。原唱录音选「歌曲 · 含人声」，导入时可只保留吉他。音频仅在本机处理。';
       connection.dataset.state='online';
       if(!items.length)return;
       wrap.style.display='';
@@ -1409,7 +1446,7 @@ function loadHistory(){
     }).catch(function(){
       if(current!==historyVersion)return;
       connection.dataset.state='offline';
-      connection.innerHTML='浏览器可直接估算吉他谱。要分离钢琴主唱，请在电脑上启动 <code>guitar-transcriber/start.bat</code> 后重连。';
+      connection.innerHTML='浏览器可快速估算吉他谱。要分析完整歌曲并分离人声，请双击电脑上的 <code>guitar-transcriber/start.bat</code>，保持窗口开启，再点「重新连接」。';
       reconnect.hidden=false;
     });
 }
@@ -1617,9 +1654,9 @@ document.getElementById('tscDemo').addEventListener('click', function(){
     });
     return {notes:notes,chord:names[index]};
   });
-  var demo = {title:'示例 · Cmaj7 → Am7 → Dm7 → G7', tempo:96, duration:10, num_bars:4, chord_count:4, note_count:20, bars:bars, demo:true};
+  var demo = {key:'C',title:'示例 · Cmaj7 → Am7 → Dm7 → G7', tempo:96, duration:10, num_bars:4, chord_count:4, note_count:20, bars:bars, demo:true};
   showResult(demo);
-  playTab(demo);
+  playResult();
 });
 
 // Show result
@@ -1642,41 +1679,45 @@ function showResult(data){
   currentMidiUrl = data.midi_url ? API + data.midi_url : null;
   document.getElementById('tscDownloadMidi').style.display = currentMidiUrl ? '' : 'none';
 
-  // Store tab data for capo re-render
+  // Moving the capo keeps the rendered frets and changes only playback.
   window._tscTabData = data;
   window._tscCapo = 0;
-  tscChoseCapo=false;
+  tscChosenCapo=null;
+  tscUnplaced=renderTab(data);
+  document.getElementById('tscInclude').hidden=!data.melody.length;
   updateTabCapo(0);
 }
 
+function playResult(fromBeat=0){
+  const data=window._tscTabData;
+  if(data)playTab(GuitarTranscription.preview(data,window._tscCapo,fromBeat));
+}
 function updateTabCapo(shift){
-  window._tscCapo=Math.max(0,Math.min(12,window._tscCapo+shift));
-  document.getElementById('tscCapoVal').textContent=window._tscCapo?window._tscCapo+' 品':'不夹';
-  document.getElementById('tscCapoDown').disabled=window._tscCapo===0;
-  document.getElementById('tscCapoUp').disabled=window._tscCapo===12;
-  var data=window._tscTabData;
-  if(shift)tscChoseCapo=true;
-  const omitted=renderTab(data,data.demo?0:window._tscCapo);
-  tscFingerCapo=omitted?0:window._tscCapo;
-  tscChartCapo=tscChoseCapo || data.demo?window._tscCapo:data.suggested_capo;
+  const data=window._tscTabData;
+  const capo=window._tscCapo=Math.max(0,Math.min(12,window._tscCapo+shift));
+  if(shift)tscChosenCapo=capo;
+  document.getElementById('tscCapoVal').textContent=capo?capo+' 品':'不夹';
+  document.getElementById('tscCapoDown').disabled=capo===0;
+  document.getElementById('tscCapoUp').disabled=capo===12;
+  const chart=GuitarTranscription.importTuning(data,'chords',tscChosenCapo);
   document.getElementById('tscByNote').disabled=!data.note_count;
   document.getElementById('tscByChord').disabled=!data.chord_count;
-  document.getElementById('tscNoteTip').textContent=omitted?'自动不夹，保留原音高':'逐弦修改品位和拍子';
+  document.getElementById('tscNoteTip').textContent=tscUnplaced?'有音超出可用弦位':'逐弦修改品位和拍子';
   document.getElementById('tscChordTip').textContent=data.chord_count?
-    (tscChartCapo?'夹 '+tscChartCapo+' 品':'不夹')+' · 自选扫弦或指弹':'未识别到和弦';
-  const notices=[data.demo?'示例谱会随夹位移调。':'点音符起播。夹位只改指法，试听保留原音高。'];
-  if(omitted)notices.push('所选夹位放不下 '+omitted+' 个音，逐音编辑将改为不夹。');
+    [chart.shapeKey && GuitarKeys.label(chart.shapeKey)+' 指法',chart.capo?'夹 '+chart.capo+' 品':'不夹'].filter(Boolean).join(' · '):'未识别到和弦';
+  const actual=GuitarKeys.add(data.key,capo);
+  const notices=[(actual?'实调 '+GuitarKeys.label(actual)+'。':'')+'变调夹只升降音高，指法不变。进编曲页可换指法或移调。'];
+  if(tscUnplaced)notices.push('有 '+tscUnplaced+' 个音超出可用弦位，请按和弦编配。');
   if(data.omitted)notices.push('另有 '+data.omitted+' 个音无法同时排入六弦。');
   document.getElementById('tscNotice').textContent=notices.concat(data.warnings).join(' ');
-  if(_pbPlaying && data.demo) playTab({...data,fromBeat:Math.max(0,_pbBarIdx)*(data.meter||4)});
-  else if(_pbPlaying && _pbBarIdx>=0)tscAtRender.querySelector('[data-bar-idx="'+_pbBarIdx+'"]')?.classList.add('tsc-bar-playing');
+  if(_pbPlaying && shift)playResult(Math.max(0,_pbBarIdx)*data.meter);
 }
 document.getElementById('tscCapoDown').onclick=function(){updateTabCapo(-1);};
 document.getElementById('tscCapoUp').onclick=function(){updateTabCapo(1);};
 tscAtRender.addEventListener('click',function(event){
   var bar=event.target.closest('[data-bar-idx]');
   var data=window._tscTabData;
-  if(bar && data)playTab({...data,fromBeat:Number(bar.dataset.barIdx)*data.meter+bar.beatAt(event)});
+  if(bar && data)playResult(Number(bar.dataset.barIdx)*data.meter+bar.beatAt(event));
 });
 tscCancel.addEventListener('click',async function(){
   var task=_currentTaskId;
@@ -1700,7 +1741,7 @@ async function editResult(mode){
   const data=window._tscTabData;
   if(!data)return;
   try{
-    const seed=GuitarTranscription.arrange(data,mode,mode==='notes'?tscFingerCapo:tscChartCapo,resolveChord);
+    const seed=GuitarTranscription.forEditor(data,mode,tscChosenCapo,resolveChord,tscIncludeLead.checked);
     if(seed.omitted)throw new Error('有 '+seed.omitted+' 个音超出吉他可用弦位，请尝试按和弦编配。');
     await ctLibrary.ready;
     if(!tscOvl.classList.contains('on') || data!==window._tscTabData)return;
@@ -1878,7 +1919,6 @@ async function playTab(data) {
       const gap=(following?.beat ?? right)-beat;
       if (gap<=0) continue;
       next.set(note.string,event);
-      const sound=data.demo ? {...note,pitch:note.pitch+window._tscCapo} : note;
       const timing=GuitarSound.envelope(note,{
         spb,gap:gap*spb,nextPitch:following?.note.pitch,loop:looping,
         final:!looping && (beat+note.duration>=scoreEnd-.12 ||
@@ -1889,7 +1929,7 @@ async function playTab(data) {
       const end=beat+Math.min(gap,note.duration);
       if (end<=left || (beat<left && (!player || note.muted))) continue;
       queue.push({beat,end,startVoice(at=beat,skip=0) {
-        const voice=GuitarSound.playString(ctx,graph,samples,sound,now+at*spb,
+        const voice=GuitarSound.playString(ctx,graph,samples,note,now+at*spb,
           skip*spb,beat,timing);
         if (voice) ringingUntil=Math.max(ringingUntil,voice.end);
       }});
@@ -2058,10 +2098,10 @@ function stopPlayback(ended=false) {
 
 document.getElementById('tscTone').addEventListener('change',function(){
   var data=window._tscTabData;
-  if(_pbPlaying && data)playTab({...data,fromBeat:Math.max(0,_pbBarIdx)*(data.meter||4)});
+  if(_pbPlaying && data)playResult(Math.max(0,_pbBarIdx)*data.meter);
 });
 document.getElementById('tscPlay').addEventListener('click', function(){
-  if (window._tscTabData) playTab(window._tscTabData);
+  playResult();
 });
 document.getElementById('tscStop').addEventListener('click', function(){
   stopPlayback();
@@ -2201,39 +2241,6 @@ function drawChordDiagram(canvas, chordDef){
 
 function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
-var NOTES_SHARP = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-var NOTES_FLAT = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
-
-function noteIndex(name){
-  var n = name.trim(), idx = NOTES_SHARP.indexOf(n);
-  if(idx >= 0) return idx;
-  var fm = {'Db':'C#','Eb':'D#','Gb':'F#','Ab':'G#','Bb':'A#'};
-  return fm[n] ? NOTES_SHARP.indexOf(fm[n]) : -1;
-}
-function transposeNote(name, semitones){
-  var n = name.trim(), match = n.match(/^([A-G][#b]?)(.*)$/);
-  if(!match) return n;
-  var root = match[1], suffix = match[2], idx = noteIndex(root);
-  if(idx < 0) return n;
-  idx = ((idx + semitones) % 12 + 12) % 12;
-  return NOTES_SHARP[idx] + suffix;
-}
-function transposeChordPro(text, semitones){
-  if(semitones === 0) return text;
-  return text.replace(/\[([^\]]+)\]/g, function(match, chord){
-    var single=GuitarParts.eventToken(chord);
-    if(single){
-      if(single.rest)return match;
-      var pitch=single.pitch+semitones;
-      if(pitch<40||pitch>88)throw new RangeError('移调后有音超出可用品位，请调整音高或改用变调夹。');
-      return '[@'+NOTES_SHARP[pitch%12]+(Math.floor(pitch/12)-1)+':'+single.duration+']';
-    }
-    function shift(name){return name.split('/').map(note=>transposeNote(note,semitones)).join('/');}
-    var token=GuitarTab.transpose(chord,semitones,shift);
-    return '['+(token || shift(chord))+']';
-  });
-}
-
 const ctDefaults=GuitarArranger.music(null,resolveChord);
 const ctLibrary=GuitarLibrary.open(window,{
   snapshot:tab=>ctDefaults.capture(tab.pattern,GuitarArranger.parse(tab.content).sections)
@@ -2329,7 +2336,7 @@ var ctOvl = document.getElementById('ctOvl'), ctLView = document.getElementById(
     ctDelOvl = document.getElementById('ctDelOvl'),
     ctDelMsg = document.getElementById('ctDelMsg');
 
-var ctEditingId = null, ctTpOffset = 0, ctOrigContent = '', ctFilter = '',
+var ctEditingId = null, ctFilter = '',
     ctPendingDel = null, ctPendingBase = null, ctBase = null, ctDirty = false;
 
 function ctUpdateAutoInd(msg){ ctAutoInd.textContent = msg || ''; }
@@ -2341,7 +2348,7 @@ const ctLeave=document.getElementById('ctLeave');
 function ctFields(){
   return {
     title:ctETitle.value.trim(), artist:ctEArtist.value.trim(),
-    key:ctEKey.value, capo:ctECapo.value, tempo:ctETempo.value,
+    key:ctEKey.value, shapeKey:ctTuning.shapeKey, capo:ctECapo.value, tempo:ctETempo.value,
     pattern:ctPreset(ctPattern.value).id, content:ctEText.value,...(ctLead?{lead:ctLead}:{})
   };
 }
@@ -2424,8 +2431,8 @@ function ctRenderList(filter){
     if(t.listed) info.push('已加入全部曲谱');
     if(t.lead?.notes?.length) info.push('钢琴主唱');
     if(t.artist) info.push(t.artist);
-    if(t.key) info.push('原调 ' + t.key);
-    if(t.capo && t.capo !== '0') info.push('变调夹 ' + t.capo + ' 品');
+    const tuning=GuitarKeys.read(t);
+    if(tuning.shapeKey || tuning.capo)info.push(tuningLabel(tuning));
     if(t.tempo) info.push(t.tempo + ' BPM');
     var tm = t.updatedAt ? ctFmtTime(t.updatedAt) : '';
     if(tm) info.push(tm);
@@ -2472,7 +2479,7 @@ function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=readi
   document.getElementById('ctBackup').hidden = true;
   ctSave.textContent = '保存';
   ctAudioStatus.textContent="";
-  ctEditingId = tabId || null; ctTpOffset = 0; ctTpVal.textContent = '0';
+  ctEditingId = tabId || null;
   if(tabId || example || seed){
     const picking=example==='pick';
     var tab = example ? {
@@ -2481,13 +2488,15 @@ function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=readi
     } : seed || original;
     if(tab){
       ctETitle.value = tab.title || ''; ctEArtist.value = tab.artist || '';
-      ctEKey.value = tab.key || ''; ctECapo.value = tab.capo || '0';
-      ctETempo.value = tab.tempo || '90'; ctOrigContent = tab.content || ''; ctEText.value = ctOrigContent;
+      ctEKey.value = tab.key || '';
+      ctETempo.value = tab.tempo || '90'; ctEText.value = tab.content || '';
     }
   } else {
-    ctETitle.value = ''; ctEArtist.value = ''; ctEKey.value = ''; ctECapo.value = '0';
-    ctETempo.value = '90'; ctOrigContent = ''; ctEText.value = '';
+    ctETitle.value = ''; ctEArtist.value = ''; ctEKey.value = '';
+    ctETempo.value = '90'; ctEText.value = '';
   }
+  const originalKey=tab?.key || GuitarArranger.parse(ctEText.value).meta.key;
+  setTuning({key:originalKey,capo:tab?.capo,shapeKey:tab?.shapeKey});
   GuitarRhythms.fill(ctPattern,ctPreset(tab?.pattern));
   ctLView.style.display = 'none'; ctEView.classList.add('on');
   ctReadMode(reading);
@@ -2513,8 +2522,6 @@ function ctCloseEditor(){
   ctFromResult=ctFromHome=false;
   ctMusic=ctDefaults;
   ctEditingId=null;
-  ctTpOffset=0;
-  ctOrigContent='';
   ctRoute('#arrange-library');
   ctShowList();
 }
@@ -2588,7 +2595,7 @@ async function ctExportTab(){
   try{
     const title=ctETitle.value.trim()||'未命名曲谱';
     const canvas=GuitarTabPrint.render(track,arranger.sections(),{
-      title,artist:ctEArtist.value.trim(),key:ctEKey.value,capo:Number(ctECapo.value),bpm:draftBpm()
+      title,artist:ctEArtist.value.trim(),key:ctEKey.value,tuning:tuningLabel(ctTuning),capo:Number(ctECapo.value),bpm:draftBpm()
     });
     canvas.toBlob(function(blob){
       if(!blob){ctExportStatus.textContent='图片导出失败，可先导出备份。';return;}
@@ -2615,7 +2622,7 @@ async function ctExportImg(){
   heading(ctETitle.value || parsed.meta.title,28,'#f5efff');
   heading(ctEArtist.value || parsed.meta.artist,16,'#cfc9e6');
   const key=ctEKey.value || parsed.meta.key;
-  const tags=[key && '原调 '+key,Number(ctECapo.value)?'变调夹 '+ctECapo.value+' 品':'',ctETempo.value+' BPM'];
+  const tags=[key && '原调 '+GuitarKeys.label(key),tuningLabel(ctTuning),ctETempo.value+' BPM'];
   heading(tags.filter(Boolean).join('  ·  '),14,'#babfd9');
   for(const sec of parsed.sections){
     const pattern=ctRhythm(sec.style?.value) || ctPreset(ctPattern.value);
@@ -2780,36 +2787,154 @@ document.getElementById('ctLImport').addEventListener('change',async function(){
 });
 
 // The visual editor and text editor write the same ChordPro document.
+const tuneById=id=>document.getElementById(id);
+const keyButton=tuneById('ctKeyButton'), keyMore=tuneById('ctTuneMore');
+const tuneDialog=tuneById('ctTune'), tuneBasis=tuneById('ctTuneBasis');
+const keepPitch=tuneById('ctKeepPitch'), defineShape=tuneById('ctTuneDefine'), correctShape=tuneById('ctTuneCorrect');
+let ctTuning=GuitarKeys.read(), tuneMode, tuneTarget, tunePreview;
+function tuningLabel(t){
+  return [t.shapeKey && GuitarKeys.label(t.shapeKey)+' 指法',t.capo?'夹 '+t.capo+' 品':'不夹',
+    t.shapeKey && '实调 '+GuitarKeys.label(GuitarKeys.heard(t))].filter(Boolean).join(' · ');
+}
+function setTuning(t) {
+  ctTuning=GuitarKeys.read(t);
+  ctECapo.value=String(ctTuning.capo);
+  const shape=GuitarKeys.label(ctTuning.shapeKey), actual=GuitarKeys.label(GuitarKeys.heard(ctTuning));
+  keyButton.querySelector('span').textContent=shape?shape+' 指法':'调性';
+  keyButton.querySelector('small').textContent=actual?'实调 '+actual:'换指法';
+  keyButton.title='换指法或整体移调 · '+tuningLabel(ctTuning);
+  keyButton.setAttribute('aria-label',keyButton.title);
+  keyMore.textContent='换指法或移调'+(actual?' · 实调 '+actual:'');
+}
 function draftChanged(){
   syncDraftPlayer();
-  ctOrigContent=ctEText.value;
-  ctTpOffset=0;
-  ctTpVal.textContent='0';
   ctMarkChanged();
 }
-[ctETitle,ctEArtist,ctEKey,ctECapo,ctETempo].forEach(function(el){
+[ctETitle,ctEArtist,ctEKey,ctETempo].forEach(function(el){
   el.addEventListener('input',ctMarkChanged);
 });
 
-function shiftDraft(amount){
-  const offset=ctTpOffset+amount;
-  let shifted,lead;
-  try {
-    shifted=transposeChordPro(ctOrigContent,offset);
-    lead=GuitarLead.transpose(ctLead,amount);
-  } catch (error) {
-    ctExportStatus.textContent=error.message;
-    return;
-  }
-  ctExportStatus.textContent='';
-  ctTpOffset=offset;
-  ctTpVal.textContent=ctTpOffset>0?'+'+ctTpOffset:ctTpOffset;
-  arranger.transpose(shifted,lead);
-  syncDraftPlayer();
-  ctMarkChanged();
+function tuningBasis(){return {shapeKey:tuneBasis.value,capo:ctTuning.capo};}
+function chooseTuning(mode){
+  tuneMode=mode;
+  tuneTarget=mode==='shape'?tuneBasis.value:0;
+  tuneById('ctToShape').setAttribute('aria-pressed',mode==='shape');
+  tuneById('ctToKey').setAttribute('aria-pressed',mode==='key');
+  tuneById('ctTuneFine').hidden=mode==='shape';
+  tuneById('ctKeepWrap').hidden=mode!=='shape';
+  showTuning();
 }
-document.getElementById('ctTpUp').onclick=function(){shiftDraft(1);};
-document.getElementById('ctTpDown').onclick=function(){shiftDraft(-1);};
+const comparePanel=tuneById('ctCompare'), compareChord=tuneById('ctCompareChord');
+function compareShapes(){
+  if(!comparePanel.open || !tunePreview?.changes.has(compareChord.value))return;
+  const names=[compareChord.value,tunePreview.changes.get(compareChord.value)];
+  comparePanel.querySelectorAll('figure').forEach((fig,i)=>{
+    const def=ctChord(names[i]);
+    drawChordDiagram(fig.querySelector('canvas'),def);
+    const numbers=def.strings.map(f=>f<0?'×':f).join(' ');
+    fig.querySelector('figcaption').textContent=GuitarKeys.label(names[i])+' · '+numbers;
+  });
+}
+compareChord.onchange=compareShapes;
+comparePanel.ontoggle=()=>{
+  compareShapes();
+  if(comparePanel.open)comparePanel.scrollIntoView({block:'nearest'});
+};
+function showTuning(){
+  const t=tuningBasis(), shape=tuneMode==='shape', K=GuitarKeys;
+  const keys=tuneById('ctTuneChoices'), apply=tuneById('ctTuneApply');
+  const after=tuneById('ctTuneAfter'), changes=tuneById('ctTuneChords');
+  tuneById('ctTuneNow').textContent=defineShape.hidden?tuningLabel(t):(t.capo?'夹 '+t.capo+' 品':'不夹')+
+    (t.shapeKey?' · 实调 '+K.label(K.heard(t)):'');
+  tuneById('ctTuneHint').textContent=!t.shapeKey?
+    (shape?'先选当前指法调，再选择想用的指法。':'选当前指法调，或直接按半音升降。'):
+    !shape?'选要唱的调，夹位不动，全曲和弦一起换。':
+    keepPitch.checked?'选想用的指法，保持现在的演唱调。':'选想用的指法，夹位不动，实调随之改变。';
+  keys.setAttribute('aria-label',shape?'目标指法调':'目标实调');
+  keys.hidden=!t.shapeKey;
+  tunePreview=null;
+  comparePanel.hidden=true;
+  apply.disabled=true;
+  after.parentNode.classList.remove('error');
+  changes.textContent='';
+  if(shape && !t.shapeKey){after.textContent='标明指法调不会改动已写的音。';return;}
+  const next=K.plan(t,tuneMode,tuneTarget,keepPitch.checked);
+  const selection=shape?next.shapeKey:K.heard(next);
+  for(const b of keys.children)b.setAttribute('aria-pressed',K.index(b.value)===K.index(selection));
+  ctTpVal.textContent=(next.delta>0?'+':'')+next.delta+' 半音';
+  tuneById('ctTpDown').disabled=next.delta<=-11;
+  tuneById('ctTpUp').disabled=next.delta>=11;
+  try{
+    const score=K.convert(ctEText.value,next,ctChord);
+    const lead=GuitarLead.transpose(ctLead,next.delta);
+    const changed=next.delta || next.shapeKey!==ctTuning.shapeKey;
+    const samples=Array.from(score.changes).slice(0,3).map(([a,b])=>K.label(a)+' → '+K.label(b));
+    after.textContent=tuningLabel(next);
+    changes.textContent=!changed?'选择与当前不同的调，预览和弦变化。':!next.delta?'只校正指法调标注，音符不变。':
+      (samples.join('　') || '按选定音程调整音符，保留拍位。')+
+      (score.moved?'　有 '+score.moved+' 处拨弦或扫弦将适配新指法。':'');
+    if(changed){
+      tunePreview={...score,lead,next};
+      if(score.changes.size){
+        const previous=compareChord.value;
+        comparePanel.hidden=false;
+        comparePanel.querySelector('summary').textContent='对比 '+score.changes.size+' 组和弦指法';
+        compareChord.replaceChildren(...Array.from(score.changes,([a,b])=>new Option(K.label(a)+' → '+K.label(b),a)));
+        if(score.changes.has(previous))compareChord.value=previous;
+        compareShapes();
+      }
+      apply.disabled=false;
+    }
+  }catch(error){
+    after.textContent='无法应用这次调整';
+    after.parentNode.classList.add('error');
+    changes.textContent=error.message;
+  }
+}
+function openTuning(){
+  tuneBasis.replaceChildren(new Option('未设',''),...Array.from(ctEKey.options).slice(1).map(o=>new Option(GuitarKeys.label(o.value),o.value)));
+  tuneBasis.value=ctTuning.shapeKey;
+  keepPitch.checked=true;
+  comparePanel.open=false;
+  compareChord.replaceChildren();
+  defineShape.hidden=!!ctTuning.shapeKey;
+  correctShape.hidden=!ctTuning.shapeKey;
+  chooseTuning('key');
+  tuneDialog.showModal();
+  tuneDialog.scrollTop=0;
+}
+for(const k of GuitarKeys.choices){
+  const b=document.createElement('button');
+  b.value=k;b.textContent=GuitarKeys.label(k);
+  b.onclick=()=>{tuneTarget=k;showTuning();};
+  tuneById('ctTuneChoices').append(b);
+}
+keyButton.onclick=openTuning;
+keyMore.onclick=()=>{tuneById('arrOptions').close();openTuning();};
+correctShape.onclick=()=>{
+  defineShape.hidden=false;
+  correctShape.hidden=true;
+  chooseTuning(tuneMode);
+  tuneBasis.focus();
+};
+keepPitch.onchange=showTuning;
+tuneBasis.onchange=()=>chooseTuning(tuneMode);
+tuneById('ctToShape').onclick=()=>chooseTuning('shape');
+tuneById('ctToKey').onclick=()=>chooseTuning('key');
+function fineTune(by){
+  tuneTarget=GuitarKeys.plan(tuningBasis(),'key',tuneTarget).delta+by;
+  showTuning();
+}
+tuneById('ctTpUp').onclick=()=>fineTune(1);
+tuneById('ctTpDown').onclick=()=>fineTune(-1);
+tuneById('ctTuneClose').onclick=tuneById('ctTuneCancel').onclick=()=>tuneDialog.close();
+tuneById('ctTuneApply').onclick=()=>{
+  if(!tunePreview)return;
+  const {text,lead,next}=tunePreview;
+  tuneDialog.close();
+  arranger.transpose(text,lead,next);
+  draftChanged();
+};
 
 document.getElementById('ctBackup').addEventListener('click', ctExportJson);
 
@@ -2850,7 +2975,7 @@ GuitarRhythms.fill(ctPattern);
 
 function resolveChord(name){return GuitarParts.chord(name,CHORD_DEFS);}
 var arranger=GuitarArranger.mount({
-  reading:()=>ctReader,getLead:()=>ctLead,setLead:assignLead,chord:ctChord, patternById:ctPreset, patternByName:ctRhythm, example:tabExample,
+  reading:()=>ctReader,getLead:()=>ctLead,setLead:assignLead,getTuning:()=>ctTuning,setTuning,chord:ctChord, patternById:ctPreset, patternByName:ctRhythm, example:tabExample,
   openExample:function(){
     // A demo opened in a fresh editor stays unsaved. Never replace the
     // player's title, tempo or other existing draft settings with defaults.
@@ -2928,7 +3053,12 @@ ctETempo.onchange=function(){
   ctMarkChanged();
   if(draftActive)refreshTransport(draftPlayer,previewDraftBeat);
 };
-ctECapo.addEventListener('change',function(){stopBarPreview();if(draftActive)refreshTransport(draftPlayer,previewDraftBeat);});
+ctECapo.addEventListener('change',function(){
+  stopBarPreview();
+  arranger.changeCapo(Number(ctECapo.value));
+  ctMarkChanged();
+  if(draftActive)refreshTransport(draftPlayer,previewDraftBeat);
+});
 
 var monitorCtx, monitorGraph, monitorRequest=0;
 const monitorVoices=new Map();

@@ -550,3 +550,58 @@
   #ctOvl .lead-foot button { padding-inline:6px;font-size:13px; }
   #ctOvl .lead-note select { padding-inline:6px 20px; }
 }
+/* Keep capo and fingering next to each other, even on a phone. */
+#ctOvl #ctKeyButton {
+  display:flex; flex:none; align-items:center; gap:9px; justify-content:center;
+  background:#342e50; border-color:#655780; color:var(--lilac);
+}
+#ctKeyButton small { font-size:13px; color:var(--blue); }
+#ctOvl #ctTuneMore { margin:16px 0 6px; width:100%; color:var(--lilac); }
+#ctOvl #ctTune { width:min(430px,94vw); overflow-y:auto; max-height:92dvh; }
+#ctTune .tune-now, #ctTune .tune-now label, #ctTune .tune-actions { display:flex; align-items:center; gap:8px; }
+#ctTune .tune-now { justify-content:space-between; margin-bottom:18px; color:var(--muted); }
+#ctOvl #ctTuneBasis { min-width:76px; color:var(--ink); }
+#ctOvl #ctTuneCorrect { background:transparent; border:none; padding:4px; color:var(--blue); font-size:13px; }
+#ctTune #ctKeepWrap:not([hidden]) { display:flex; align-items:center; gap:9px; color:var(--blue); margin:14px 0 0; cursor:pointer; }
+#ctOvl #ctKeepPitch { padding:3px; border:none; border-radius:20px; background:#666983; }
+#ctOvl #ctKeepPitch:checked { background:var(--play); }
+@media (max-width:1340px){ #ctOvl .arr-transport .arr-tip { display:none; } }
+#ctTune .tune-modes { display:grid; grid-template-columns:1fr 1fr; gap:4px; border-radius:12px; padding:4px; background:var(--desk); }
+#ctOvl #ctTune .tune-modes button { background:transparent; border:0; color:var(--muted); }
+#ctOvl #ctTune .tune-modes [aria-pressed="true"] { color:var(--ink); background:#493e6a; }
+#ctTuneHint { margin:14px 0 12px; font-size:14px; }
+#ctTuneChoices { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:7px; }
+#ctOvl #ctTuneChoices button { font-size:16px; min-height:42px; padding:6px 3px; }
+#ctOvl #ctTuneChoices button[aria-pressed="true"] { background:var(--lilac); color:#211d35; border-color:var(--lilac); }
+#ctTune .arr-transpose { justify-content:center; gap:12px; margin-bottom:0; }
+#ctTune .arr-transpose output { min-width:72px; font-variant-numeric:tabular-nums; }
+#ctTune .tune-result { display:grid; gap:5px; padding:14px; margin:16px 0; border-radius:11px; background:var(--desk); }
+#ctTuneAfter { color:var(--play); font-size:16px; }
+#ctTuneChords { color:var(--muted); line-height:1.6; overflow-wrap:anywhere; }
+#ctTune .error #ctTuneAfter { color:var(--pink); }
+#ctTune .tune-actions { justify-content:flex-end; }
+#ctOvl #ctTuneApply { background:var(--lilac); color:#211d35; border-color:var(--lilac); min-width:124px; }
+@media (max-width:920px){
+  #ctOvl #ctKeyButton { flex-direction:column; gap:0; font-size:13px; padding:3px 9px; line-height:1.3; }
+  #ctKeyButton small { font-size:11px; }
+  #ctOvl .arr-style > span { display:none; }
+}
+@media (max-width:520px){
+  #ctOvl #ctKeyButton { min-width:60px; padding-inline:5px; }
+  #ctOvl .arr-capo > span { display:none; }
+  #ctOvl #ctTune { padding:18px 14px; }
+  #ctTuneHint { font-size:13px; }
+}
+@media (max-width:374px){
+  #ctOvl .arr-transport .arr-tempo { font-size:0; gap:0; }
+  #ctTune .tune-now, #ctTune .tune-now label { gap:4px; font-size:13px; }
+  #ctTuneChoices { gap:5px; }
+}
+#ctCompare { margin:-6px 0 12px; color:var(--blue); }
+#ctCompare summary { cursor:pointer; padding-block:7px; width:fit-content; }
+#ctOvl #ctCompareChord { width:100%; color:var(--ink); }
+.tune-shapes { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:5px; }
+.tune-shapes figure { display:grid; justify-items:center; text-align:center; margin:0; }
+.tune-shapes figure:last-child { color:var(--play); }
+.tune-shapes figcaption { font-size:13px; font-variant-numeric:tabular-nums; }
+#ctCompare p { color:var(--muted); text-align:center; font-size:12px; margin-top:8px; }

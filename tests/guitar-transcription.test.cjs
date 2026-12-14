@@ -5,11 +5,11 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const load=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
-const names=['guitar-parts','guitar-rhythms','guitar-tab','guitar-arranger',
+const names=['guitar-parts','guitar-rhythms','guitar-tab','guitar-keys','guitar-arranger',
   'guitar-transcriber/score','guitar-transcriber/lead','guitar-transcriber/browser'];
 const source=names.map(n=>load(n+'.js')).join('\n');
-const {T,X,A,P,R,Q,L}=vm.runInNewContext(source+
-  '\n({T:GuitarTab,X:GuitarTranscription,A:GuitarArranger,P:GuitarParts,R:GuitarRhythms,Q:GuitarQuickTab,L:GuitarLead})');
+const {T,X,A,P,R,Q,L,K}=vm.runInNewContext(source+
+  '\n({T:GuitarTab,X:GuitarTranscription,A:GuitarArranger,P:GuitarParts,R:GuitarRhythms,Q:GuitarQuickTab,L:GuitarLead,K:GuitarKeys})');
 const known=vm.runInNewContext(load('guitar.html').match(/var CHORD_DEFS = \{[^]*?\n\};/)[0]+'\nCHORD_DEFS');
 const chord=name=>P.chord(name,known);
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -100,4 +100,126 @@ test('browser analyser detects sustained common tones at the next chord attack',
   assert.deepEqual(Array.from(scored.bars,b=>b.chord),['C','F','G','Em']);
   assert.deepEqual(copy(scored.bars.map(b=>b.notes.map(n=>n.pitch))),shapes);
   assert.throws(()=>Q.analyse(new Float32Array(sr),{meter:4,bpm:0},()=>{}));
+});
+
+test('a capo raises concert pitches without changing the frets, chart, or imported master',()=>{
+  const data=X.normalize(song), before=JSON.stringify(data);
+  const raised=X.preview(data,2,4.5);
+  assert.equal(raised.fromBeat,4.5);
+  assert.deepEqual(copy(raised.melody.map(n=>n.pitch)),[58,59]);
+  assert.deepEqual(copy(raised.bars[0].notes.map(n=>n.pitch)),[48,52,55,60,61,64]);
+  for(const mode of ['notes','chords']){
+    const base=X.forEditor(data,mode,0,chord);
+    const moved=X.forEditor(data,mode,2,chord);
+    assert.equal(moved.content,base.content);
+    assert.equal(moved.shapeKey,'Bb');
+    assert.equal(moved.capo,'2');
+    assert.equal(K.heard(K.read(moved)),'C');
+    assert.deepEqual(copy(X.leadFor(moved.lead,2)),copy(raised.melody));
+    assert.ok(!('lead' in X.forEditor(data,mode,2,chord,false)));
+  }
+  const recommended=X.forEditor(data,'chords',null,chord,false);
+  assert.equal(recommended.capo,'3');
+  assert.equal(recommended.shapeKey,'G');
+  assert.equal(recommended.content,'[G:2][D:2]\n[N.C.]\n[G]');
+  assert.ok(!('lead' in recommended));
+  assert.equal(JSON.stringify(data),before);
+});
+
+test('saved fingering is independent of original key and subsequent capo edits',()=>{
+  const t=K.read({key:'Bb',capo:'3'});
+  assert.deepEqual(copy(t),{shapeKey:'G',capo:3});
+  assert.equal(K.heard(t),'Bb');
+  assert.equal(K.heard(K.read({key:'Bb',capo:'4',shapeKey:'G'})),'B');
+  assert.equal(K.heard(K.read({key:'C',capo:'12'})),'C');
+  assert.equal(K.read({key:'Bb',capo:'3',shapeKey:''}).shapeKey,'');
+  assert.equal(K.read({key:'foo',capo:'80'}).capo,0);
+  assert.throws(()=>K.plan(K.read(),'shape','C'),/当前指法/);
+  assert.throws(()=>K.plan(K.read(),'key','C'),/半音/);
+  assert.equal(K.plan(K.read(),'key',-1).delta,-1);
+  assert.deepEqual(copy(K.plan(t,'key','C')),{shapeKey:'A',capo:3,delta:2});
+  assert.deepEqual(copy(K.plan(t,'shape','A')),{shapeKey:'A',capo:1,delta:2});
+  assert.deepEqual(copy(K.plan(t,'shape','C',false)),{shapeKey:'C',capo:3,delta:5});
+  assert.equal(K.plan({shapeKey:'D',capo:12},'shape','D').capo,12);
+});
+
+test('all twelve targets revoice every sounding measure, slash bass and half-bar chord in place',()=>{
+  const source='{sov: A}\n[G:2]甲[B7:2]乙\n[D/F#][G/B]\n{soc: B}\n[Em7][Am7:2][Dsus4:2][N.C.]';
+  const track=content=>A.timeline(A.parse(content),R.byId(24));
+  const original=track(source), bars=T.tracks(original.items,chord);
+  const t=K.read({key:'Bb',capo:'3'}), lead=L.read({capo:3,notes:song.melody});
+  for(const key of K.choices)for(const mode of ['key','shape']){
+    const next=K.plan(t,mode,key);
+    const converted=K.convert(source,next,chord);
+    const updated=track(converted.text), measures=T.tracks(updated.items,chord);
+    const change=next.delta+next.capo-t.capo;
+    const line=X.leadFor(L.transpose(lead,next.delta),next.capo);
+    assert.deepEqual(copy(line.map(n=>n.pitch)),song.melody.map(n=>n.pitch+change));
+    assert.equal(K.heard(next),mode==='key'?key:'Bb');
+    if(mode==='shape')assert.equal(change,0);
+    else assert.equal(next.capo,3);
+    assert.equal(updated.beats,original.beats);
+    assert.deepEqual(copy(updated.items.map(i=>[i.beat,i.duration,i.text])),copy(original.items.map(i=>[i.beat,i.duration,i.text])));
+    assert.equal(measures.length,bars.length);
+    for(const [i,m] of measures.entries()){
+      const old=bars[i];
+      assert.deepEqual(copy(m.cells.map(c=>[c.tick,c.change,c.action.symbol])),copy(old.cells.map(c=>[c.tick,c.change,c.action.symbol])));
+      if(i===measures.length-1){
+        assert.equal(m.cells[0].name,'N.C.');
+        assert.ok(m.cells.every(c=>!c.strings.length));
+        continue;
+      }
+      if(next.delta)assert.notDeepEqual(m.cells[0].shape,old.cells[0].shape);
+      for(const [j,c]of m.cells.entries()){
+        const prior=old.cells[j];
+        const root=name=>K.index(name.match(/^[A-G][#b]?/)[0]);
+        assert.equal(root(c.name),(root(prior.name)+next.delta+12)%12);
+        assert.ok(!prior.strings.length || c.strings.length);
+        if(c.name.includes('/')){
+          const lowest=Math.min(...c.shape.flatMap((f,i)=>f>=0?[P.tuning[i]+f]:[]));
+          assert.equal(lowest%12,K.index(c.name.split('/')[1]));
+        }
+      }
+    }
+  }
+});
+
+test('retuning keeps comments, rests, individual frets, sweeps and internal changes aligned',()=>{
+  const src='{comment: [G] 备注}\n{rhythm: 不改}\n[ G:2 ]文字[D/F#:2]\n'+
+    '[G|4/4;0:品6.3,6:·,12:拨52.2=1,18:↑12,24:G/B>↓531.1=3/5=2,30:·,36:×,42:·]尾\n'+
+    '[@G3:0.5][@R:0.5][@B3][N.C.|4/4;0:品1.0,12:·,24:·,36:·]';
+  const next=K.plan(K.read({shapeKey:'G',capo:3}),'key','C');
+  const moved=K.convert(src,next,chord).text;
+  assert.equal(moved,'{comment: [G] 备注}\n{rhythm: 不改}\n[ A:2 ]文字[E/G#:2]\n'+
+    '[A|4/4;0:品6.5,6:·,12:拨52.2=3,18:↑12,24:A/C#>↓531.1=5/5=4,30:·,36:×,42:·]尾\n'+
+    '[@A3:0.5][@R:0.5][@C#4][N.C.|4/4;0:品1.2,12:·,24:·,36:·]');
+  assert.equal(K.convert(moved,{delta:-2,shapeKey:'G'},chord).text,src);
+  const refit=K.convert('[G|4/4;0:拨6,12:拨62.2=2,24:·,36:·]',next,chord);
+  assert.equal(refit.text,'[A|4/4;0:拨5,12:拨52.2=4,24:·,36:·]');
+  assert.equal(refit.moved,2);
+  assert.equal(K.symbol('B♭maj7/D',-2,'Ab'),'Abmaj7/C');
+  assert.equal(K.symbol('Em7b5/G',-2,'F'),'Dm7b5/F');
+  assert.throws(()=>K.convert('[C][@E2]',{delta:-1},chord),/音/);
+  assert.throws(()=>K.convert('[G][N.C.|4/4;0:品6.0]',{delta:-1},chord),/品位/);
+  assert.throws(()=>K.convert('[C][Unknown]',next,chord),/无法转换/);
+  assert.throws(()=>K.convert('[C:2:4]',next,chord),/拍数/);
+  assert.throws(()=>K.plan({shapeKey:'G',capo:3},'key',12),/八度/);
+  assert.throws(()=>X.arrange(X.normalize({bars:[{notes:[],chord:'G/B'}]}),'chords',0,()=>null),/G\/B/);
+});
+test('inversions keep the requested bass and the other tones even when the default shape fails',()=>{
+  for(const original of ['D7/F#','Dm7/F','Cadd9/E','Cmaj7/E','Am7/G','D/F#','G/B']){
+    for(let delta=0;delta<12;delta++){
+      const name=K.symbol(original,delta,'G');
+      const tones=shape=>shape.flatMap((f,i)=>f>=0?[P.tuning[i]+f]:[]);
+      const actual=chord(name);
+      assert.ok(actual,name);
+      const pitches=tones(actual.strings);
+      assert.equal(Math.min(...pitches)%12,K.index(name.split('/')[1]),name);
+      const required=tones(chord(name.split('/')[0]).strings);
+      assert.ok(required.every(n=>pitches.some(p=>p%12===n%12)),name);
+      const pressed=actual.strings.filter(f=>f>0);
+      assert.ok(Math.max(...pressed)-Math.min(...pressed)<=4,name);
+    }
+  }
+  assert.deepEqual(copy(chord('E/G#').strings),[4,2,2,1,0,0]);
 });

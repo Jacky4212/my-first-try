@@ -14,6 +14,43 @@ const GuitarParts = (() => {
     add9:[-1,0,2,4,2,0],dim:[-1,0,1,2,1,-1],dim7:[-1,0,1,2,1,2],
     aug:[-1,0,3,2,2,1],m7b5:[-1,0,1,0,1,-1], '9':[-1,12,11,12,12,-1]
   };
+  // A slash bass is part of the harmony. When substituting the bass on an
+  // open chord would lose another tone, find a compact inversion instead.
+  const inversions=new Map();
+  function inversion(shape,bass){
+    const pcs=new Set(shape.flatMap((f,i)=>f<0?[]:[(tuning[i]+f)%12]));
+    const key=bass+':'+[...pcs].sort().join(',');
+    if(inversions.has(key))return inversions.get(key)?.slice();
+    const strings=Array(6).fill(-1);
+    let best=null, lowest=Infinity;
+    function search(i,last,low,high,tones,n,skips,fingers){
+      if(fingers>4 || pcs.size-tones.size>6-i)return;
+      if(i===6){
+        if(n<3 || [...pcs].some(p=>!tones.has(p)))return;
+        const cost=high+(high?high-low:0)*2+fingers+skips*3-n*2;
+        if(cost<lowest){lowest=cost;best=strings.slice();}
+        return;
+      }
+      strings[i]=-1;
+      search(i+1,last,low,high,tones,n,skips+(n?1:0),fingers);
+      if(!n && i>2)return;
+      for(const pc of n?pcs:[bass]){
+        const f=(pc-tuning[i]%12+12)%12;
+        if(tuning[i]+f<=last)continue;
+        const nextLow=f?Math.min(low,f):low, nextHigh=Math.max(high,f);
+        if(nextHigh-nextLow>4)continue;
+        // A partial barre may cover equal frets with only higher frets in between.
+        let press=f?1:0;
+        for(let j=i-1;j>=0 && strings[j]>=f;j--)if(strings[j]===f){press=0;break;}
+        strings[i]=f;
+        search(i+1,tuning[i]+f,nextLow,nextHigh,
+          pcs.has(pc)?new Set(tones).add(pc):tones,n+1,skips,fingers+press);
+      }
+    }
+    search(0,-1,24,0,new Set(),0,0,0);
+    inversions.set(key,best);
+    return best?.slice();
+  }
   function chord(input,known){
     const name=input.trim().replace(/♯/g,'#').replace(/♭/g,'b');
     // A free tablature measure has no chord fingering. The open strings
@@ -40,6 +77,12 @@ const GuitarParts = (() => {
         if(pitches.length<3 || Math.min(...pitches)!==pitches[0] || !desired.every(n=>pitches.some(p=>p%12===n)))continue;
         const frets=candidate.filter(f=>f>0), spread=Math.max(...frets)-Math.min(...frets);
         if(spread<=4 && (!best||spread<best.spread))best={spread,strings:candidate};
+      }
+      // Prefer a low bass over a treble-only triad in the top three strings.
+      const low=best?.strings.findIndex(f=>f>=0);
+      if(!best || tuning[low]+best.strings[low]>51){
+        const alternative=inversion(strings,bass);
+        if(alternative)best={strings:alternative};
       }
       if(!best)return null;
       strings=best.strings;

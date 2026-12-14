@@ -109,7 +109,7 @@ const GuitarTabPrint = (() => {
     }
     text(meta.title || '未命名曲谱',margin,52,34,'#f1edf9',730,width-margin*2-138);
     text('六线谱',width-margin,52,22,'#d1bdfd',680,125,'right');
-    const subtitle=[meta.artist,meta.key && meta.key+' 调',meta.capo?'变调夹 '+meta.capo+' 品':'不夹',meta.bpm+' BPM',track.bars.length+' 小节'];
+    const subtitle=[meta.artist,meta.key && '原调 '+meta.key,meta.tuning || (meta.capo?'变调夹 '+meta.capo+' 品':'不夹'),meta.bpm+' BPM',track.bars.length+' 小节'];
     text(subtitle.filter(Boolean).join('   ·   '),margin,96,18,'#b9c9e6',520);
     stroke(margin,124,width-margin,124,'#4a4964');
     for (const row of rows) {

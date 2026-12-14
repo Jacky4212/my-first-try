@@ -250,7 +250,7 @@ const GuitarArranger = (() => {
 
   function mount({
     chord, patternById=GuitarRhythms.byId, patternByName=GuitarRhythms.byName,
-    reading=()=>false, getLead=()=>null, setLead=()=>{}, example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue,
+    reading=()=>false, getLead=()=>null, setLead=()=>{}, getTuning=()=>null, setTuning=()=>{}, example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue,
     onStop, onHear, barPreview, isPlaying, onWorkbench
   }) {
     const byId = id => document.getElementById(id);
@@ -320,7 +320,7 @@ const GuitarArranger = (() => {
       const focus = tabs.target;
       return {
         text:lastSource, section:activeSection, pattern:lastPattern,rapid:tabs.rapid,done:tabs.finished,
-        lead:getLead(),
+        lead:getLead(), tuning:getTuning(),
         bar:focus ? Number(focus.closest('.tab-bar').dataset.bar) : null,
         tick:focus ? Number(focus.dataset.tick) : 0
       };
@@ -340,6 +340,7 @@ const GuitarArranger = (() => {
       to.push(historyEntry());
       const state = from.pop();
       source.value = state.text;
+      setTuning(state.tuning);
       setLead(state.lead);
       if (state.pattern!==style.value) GuitarRhythms.fill(style,patternById(state.pattern));
       activeSection = state.section;
@@ -1023,7 +1024,6 @@ const GuitarArranger = (() => {
         if (!isPlaying()) {mark(-1);onCue(beat);}
       }
     });
-    byId('ctECapo').addEventListener('change',()=>tabs.refreshPitch());
     function mark(index, localBeat = 0) {
       playing=index;
       const item = track?.items[index];
@@ -1086,8 +1086,13 @@ const GuitarArranger = (() => {
       setMelody(lead) {
         onStop(); remember(); setLead(lead); onEdit();
       },
-      transpose(text,lead=getLead()) {
-        onStop(); remember(); source.value = text; setLead(lead);
+      changeCapo(capo) {
+        const tuning=getTuning();
+        if(!tuning || tuning.capo===capo)return;
+        remember(); setTuning({...tuning,capo}); tabs.refreshPitch();
+      },
+      transpose(text,lead=getLead(),tuning=getTuning()) {
+        onStop(); remember(); source.value = text; setTuning(tuning); setLead(lead);
         clearTarget(); render();
       },
       track:() => track, sections:() => score.sections, mark, keyboard, displayName,
@@ -1098,7 +1103,7 @@ const GuitarArranger = (() => {
           fillSectionMenu(select,select.value === '' ? null : patternById(select.value));
         }
       },
-      hasDialog:() => options.open || paste.open || !!layout.querySelector('dialog[open]')
+      hasDialog:() => options.open || paste.open || byId('ctTune').open || !!layout.querySelector('dialog[open]')
     };
   }
 

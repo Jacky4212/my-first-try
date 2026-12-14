@@ -1,13 +1,13 @@
 /* Type is served with the score page. User-entered words outside the subset use the device's CJK font. */
 @font-face {
   font-family: "Score Sans";
-  src: url("guitar-fonts/score-ui.woff2?v=20261214i") format("woff2");
+  src: url("guitar-fonts/score-ui.woff2?v=20261214j") format("woff2");
   font-weight: 400 760;
   font-display: swap;
 }
 @font-face {
   font-family: "Score Serif";
-  src: url("guitar-fonts/score-title.woff2?v=20261214i") format("woff2");
+  src: url("guitar-fonts/score-title.woff2?v=20261214j") format("woff2");
   font-weight: 680;
   font-display: swap;
 }
@@ -652,3 +652,4 @@ body button:has(.gi) { align-items:center; }
   .tsc-config { gap:6px; }
   #tscMode,#tscMeter { padding-inline:6px 21px;font-size:13px; }
 }
+#tscInclude:not([hidden]) { display:flex; align-items:center; gap:9px; color:var(--blue); font-size:14px; margin-top:14px; cursor:pointer; width:fit-content; }

@@ -2,7 +2,7 @@
 
 // Lay out complete attacks in their own columns. Closely spaced notes can
 // scroll inside a measure, instead of drawing two frets on top of each other.
-function renderTab(data,capo) {
+function renderTab(data) {
   const wrap=document.getElementById('tscAtRender');
   wrap.replaceChildren();
   const meter=data.meter || 4;
@@ -13,8 +13,8 @@ function renderTab(data,capo) {
     const ticks=new Set([...groups.keys(),...bar.changes.map(c=>c.beat*12)]);
     if(!ticks.size)ticks.add(0);
     const ordered=[...ticks].sort((a,b)=>a-b);
-    const slots=ordered.map(tick=>({tick,notes:GuitarTranscription.assign(groups.get(tick)||[],capo)}));
-    const labels=bar.changes.map(c=>data.demo||!capo?c.name:GuitarTranscription.shift(c.name,-capo));
+    const slots=ordered.map(tick=>({tick,notes:GuitarTranscription.assign(groups.get(tick)||[])}));
+    const labels=bar.changes.map(c=>c.name);
     const changes=labels.join('  →  ');
     const holder=document.createElement('div'), measure=document.createElement('button');
     holder.className='tsc-measure-scroll';

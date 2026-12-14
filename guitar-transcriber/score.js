@@ -134,7 +134,8 @@ const GuitarTranscription = (()=>{
     if(mode==='chords' && !data.chord_count)throw new Error('未辨认出和弦，请按音符编辑。');
     const transpose=name=>{
       const symbol=data.demo || !capo?name:shift(name,-capo);
-      return resolve(symbol)?symbol:symbol.split('/')[0];
+      if(symbol!==silent && !resolve(symbol))throw new Error('无法演奏 '+symbol+'，请尝试换一套指法。');
+      return symbol;
     };
     let omitted=0;
     for(const [i,bar] of data.bars.entries()){
@@ -175,5 +176,24 @@ const GuitarTranscription = (()=>{
     return {title:data.title,artist:data.artist,key:data.key,capo:String(capo),
       tempo:String(data.tempo),pattern:meter===3?12:24,content:lines.join('\n'),omitted,...lead};
   }
-  return {normalize,shift,suggest,group,assign,finger,arrange,leadFor,cleanLead,chordGuess};
+  // The recommended capo revoices a new chart at the recording's pitch.
+  // A capo chosen in the result viewer raises the existing concert chart.
+  function importTuning(data,mode,selected){
+    const auto=mode==='chords' && selected==null && !data.demo;
+    const anchor=auto?data.suggested_capo:0;
+    return {anchor,capo:selected??anchor,shapeKey:GuitarKeys.add(data.key,-anchor)};
+  }
+  function forEditor(data,mode,selected,resolve,includeLead=true){
+    const {anchor,capo,shapeKey}=importTuning(data,mode,selected);
+    const draft=arrange(includeLead?data:{...data,melody:[]},mode,anchor,resolve);
+    return {...draft,shapeKey,capo:String(capo)};
+  }
+  function preview(data,capo,fromBeat=0){
+    if(!capo)return {...data,fromBeat};
+    const raise=n=>({...n,pitch:n.pitch+capo});
+    return {...data,fromBeat,bars:data.bars.map(bar=>({...bar,notes:bar.notes.map(raise)})),
+      melody:data.melody.map(raise)};
+  }
+  return {normalize,shift,suggest,group,assign,finger,arrange,leadFor,cleanLead,chordGuess,
+    importTuning,forEditor,preview};
 })();
