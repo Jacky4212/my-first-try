@@ -170,8 +170,18 @@ const GuitarLibrary = (() => {
         // Preserve data added by other releases. A stale editor always
         // forks its changes instead of replacing the newer saved music.
         const saved={...(original || base),...sheet,title,id,createdAt:original?.createdAt ?? now,updatedAt:now};
+        if (stale && sheet.listed!==true) delete saved.listed;
         tabs[id]=saved;
         return {saved,conflict:!!stale};
+      });
+    }
+    // A visibility change must never pick up unsaved notes or lyrics
+    // from an open editor. Refuse a stale toggle rather than forking.
+    function listSheet(id,base,listed) {
+      return change(tabs=>{
+        if (!tabs[id] || !same(tabs[id],base)) return false;
+        tabs[id]={...tabs[id],listed:!!listed};
+        return {saved:tabs[id]};
       });
     }
     function remove(id,base) {
@@ -212,7 +222,7 @@ const GuitarLibrary = (() => {
       if (!blocked) return null;
       try {return raw();} catch {return null;}
     }
-    return {ready,all,save,remove,importSongs,remember,recent,unreadable,
+    return {ready,all,save,listSheet,remove,importSongs,remember,recent,unreadable,
       get blocked(){return blocked;},get recovered(){return recovered;},get backedUp(){return backedUp;}};
   }
   return {key,open};

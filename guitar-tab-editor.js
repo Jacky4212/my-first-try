@@ -159,7 +159,10 @@ const GuitarTabEditor = (() => {
     const spans = bar.cells.map((cell,i)=>(bar.cells[i+1]?.tick ?? T.ticks(bar.duration))-cell.tick);
     const units = Math.min(20,T.ticks(bar.duration)/Math.min(...spans));
     row.style.setProperty('--cells',Math.max(bar.cells.length,units));
-    row.style.setProperty('--cols',spans.map(n=>'minmax(0,'+n+'fr)').join(' '));
+    // Triplets and transcribed subdivisions can be one tick apart. Leave
+    // room for two-digit frets even when the next column spans a long rest.
+    const min=spans.some(n=>n<3)?'24px':'0';
+    row.style.setProperty('--cols',spans.map(n=>'minmax('+min+','+n+'fr)').join(' '));
     row.classList.toggle('dense',bar.cells.length>10 || units>10);
     const labels = el('div','tab-string-labels');
     labels.setAttribute('aria-hidden','true');
@@ -935,7 +938,7 @@ const GuitarTabEditor = (() => {
       set('.tab-bar-head .tab-pattern',pattern,'第 '+(bar.index+1)+' 小节节奏型，'+bar.pattern.signature+' '+pattern)
         .classList.toggle('custom',isCustom(bar));
     }
-    function renderBar(bar) {
+    function renderBar(bar,reading=false) {
       const id = bar.index;
       const card = el('article','tab-bar');
       card.id = 'tab-bar-'+id;
@@ -943,6 +946,15 @@ const GuitarTabEditor = (() => {
       const top = el('div','tab-bar-head');
       const counter = el('span','tab-number',String(id+1).padStart(2,'0'));
       const start = btn('tab-play','',()=>play(getBar(id).beat),'从第 '+(id+1)+' 小节播放','play');
+      if (reading) {
+        const names=bar.cells.filter(c=>c.change).map(c=>T.label(c));
+        const label=el('strong','tab-read-name',names.join(' → ') || T.label(bar.cells[0]));
+        top.append(counter,label,start);
+        card.append(top,staff(bar,tick=>play(bar.beat+tick/T.TICKS),false));
+        const words=bar.items.filter(item=>item.beat>=bar.beat && item.text).map(item=>item.text).join(' ');
+        if (words) card.append(el('p','tab-read-words',words));
+        return card;
+      }
       const edit=btn('tab-chord','和弦',()=>chooseChord(getBar(id),getBar(id).cells[0],true));
       const rhythm=btn('tab-pattern','节奏',()=>choosePattern(getBar(id),getBar(id).cells[0]),null,'beat');
       const actions = btn('tab-more','',()=>more(getBar(id)),'第 '+(id+1)+' 小节更多操作','more');

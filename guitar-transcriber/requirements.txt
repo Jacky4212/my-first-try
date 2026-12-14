@@ -1,11 +1,11 @@
-fastapi>=0.104.0
-uvicorn[standard]>=0.24.0
-python-multipart>=0.0.6
-basic-pitch[tf]>=0.3.0
+fastapi>=0.104,<1
+uvicorn>=0.24,<1
+python-multipart>=0.0.18
 pretty-midi>=0.2.10
-librosa>=0.10.0
-soundfile>=0.12.0
-numpy>=1.26.0
-imageio-ffmpeg>=0.5.0
-audio-separator>=0.30.0
-onnxruntime>=1.17.0
+librosa>=0.10.2,<1
+soundfile>=0.12
+numpy>=1.26,<3
+scipy>=1.11
+imageio-ffmpeg>=0.5
+onnxruntime>=1.17,<2
+# start.bat installs basic-pitch==0.4.0 with --no-deps for nmp.onnx only.

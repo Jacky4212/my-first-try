@@ -139,3 +139,22 @@ test('backup import skips the same record and never replaces a different song wi
   assert.equal(lib.all().old.content,source);
   assert.equal(Object.keys(lib.all()).length,2);
 });
+test('listing is explicit, reflects manual edits and never applies an unsaved draft',async()=>{
+  const {open,primary}=stores(), library=await open();
+  const lead={capo:0,notes:[{beat:1,pitch:64,duration:.5}]};
+  const created=library.save({...original,id:null,lead},null).saved;
+  assert.ok(!created.listed);
+  const listed=library.listSheet(created.id,created,true).saved;
+  assert.equal(listed.listed,true);
+  assert.equal(listed.content,original.content);
+  assert.equal(library.listSheet(created.id,created,false),null);
+  const saved=library.save({...listed,content:'[C]新歌词'},listed).saved;
+  assert.equal(saved.listed,true);
+  const other=library.save({id:created.id,content:'[G]不同版本'},listed);
+  assert.equal(other.conflict,true);
+  assert.ok(!other.saved.listed);
+  const hidden=library.listSheet(saved.id,saved,false).saved;
+  assert.equal(hidden.listed,false);
+  assert.equal(hidden.content,'[C]新歌词');
+  assert.deepEqual(JSON.parse(primary.get(key))[saved.id].lead,lead);
+});

@@ -250,7 +250,7 @@ const GuitarArranger = (() => {
 
   function mount({
     chord, patternById=GuitarRhythms.byId, patternByName=GuitarRhythms.byName,
-    example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue,
+    reading=()=>false, getLead=()=>null, setLead=()=>{}, example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue,
     onStop, onHear, barPreview, isPlaying, onWorkbench
   }) {
     const byId = id => document.getElementById(id);
@@ -320,6 +320,7 @@ const GuitarArranger = (() => {
       const focus = tabs.target;
       return {
         text:lastSource, section:activeSection, pattern:lastPattern,rapid:tabs.rapid,done:tabs.finished,
+        lead:getLead(),
         bar:focus ? Number(focus.closest('.tab-bar').dataset.bar) : null,
         tick:focus ? Number(focus.dataset.tick) : 0
       };
@@ -339,6 +340,7 @@ const GuitarArranger = (() => {
       to.push(historyEntry());
       const state = from.pop();
       source.value = state.text;
+      setLead(state.lead);
       if (state.pattern!==style.value) GuitarRhythms.fill(style,patternById(state.pattern));
       activeSection = state.section;
       clearTarget();
@@ -390,7 +392,9 @@ const GuitarArranger = (() => {
       // Insert beyond an explicit end directive, if present in an imported song.
       const at = sec.close?.end ?? sec.end;
       const prefix = at && source.value[at-1] !== '\n' ? '\n' : '';
+      const original=track.bars.filter(b=>b.section===index);
       edit(at, at, prefix + header(name) + '\n' + body, {section:next});
+      if(copy && getLead()) {setLead(GuitarLead.reorder(getLead(),original,'copy'));onEdit();}
       reveal(sheet.querySelector('.arr-section.active .arr-section-head'));
     }
     function rename(index, name) {
@@ -730,6 +734,22 @@ const GuitarArranger = (() => {
     function renderSection(sec, index) {
       const node = el('section', 'arr-section');
       node.dataset.section = index;
+      if (reading()) {
+        if (sec.label) node.append(el('h3','arr-read-title',sec.label));
+        let grid;
+        for (const line of sec.lines) {
+          const text=line.text || (line.segments?.[0]?.chord===null ? line.segments[0].text : '');
+          if (text) {
+            grid=null;
+            node.append(el('p','arr-comment',text));
+          }
+          for (const item of line.segments || []) for (const bar of item.bars || []) {
+            if (!grid) {grid=el('div','tab-grid');node.append(grid);}
+            grid.append(tabs.renderBar(bar,true));
+          }
+        }
+        return node;
+      }
       const top = el('div','arr-section-head');
       const names = Array.from(new Set([...sectionChoices, sec.label || '主歌']));
       const name = choice('段落名称', names.map(n => [n,n]), sec.label || '主歌', value => rename(index, value));
@@ -960,7 +980,7 @@ const GuitarArranger = (() => {
       const end = b => b.items.at(-1).end;
       const text = b => source.value.slice(start(b),end(b));
       const opts = {section:bar.section};
-      let focus = bar.index;
+      let focus = bar.index, changed=[bar];
       if (typeof action==='number') {
         const target = bar.index+action;
         const bars = track.bars.slice(Math.min(target,bar.index),Math.max(target,bar.index)+1);
@@ -968,6 +988,7 @@ const GuitarArranger = (() => {
           status.textContent='请先在歌词谱里调整跨小节音符的时值';
           return;
         }
+        changed=bars;
         const parts = bars.map(text);
         parts.splice(action<0?0:parts.length-1,0,parts.splice(action<0?parts.length-1:0,1)[0]);
         applyTab(bar,bars.map((b,i)=>({start:start(b),end:end(b),text:parts[i]})));
@@ -987,6 +1008,7 @@ const GuitarArranger = (() => {
         edit(end(bar),end(bar),next,opts);
         focus++;
       }
+      if(getLead()){setLead(GuitarLead.reorder(getLead(),changed,action));onEdit();}
       reveal(byId('tab-bar-'+focus));
     }
 
@@ -1055,14 +1077,17 @@ const GuitarArranger = (() => {
         activeSection = 0; playing = -1; textGroup = null;
         octave.value = '4'; length.value = '1'; custom.value = 'C';
         byId('arrWords').value = '';
-        setPalette(true); setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
+        setPalette(!reading()); setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
       },
       refresh() {
         if (style.value!==lastPattern) remember();
         clearTarget(); render();
       },
-      transpose(text) {
-        onStop(); remember(); source.value = text;
+      setMelody(lead) {
+        onStop(); remember(); setLead(lead); onEdit();
+      },
+      transpose(text,lead=getLead()) {
+        onStop(); remember(); source.value = text; setLead(lead);
         clearTarget(); render();
       },
       track:() => track, sections:() => score.sections, mark, keyboard, displayName,

@@ -2,32 +2,49 @@
 import json
 import os
 import uuid
-import shutil
+import io
+import re
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, File, UploadFile, HTTPException, Request
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Form, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from transcribe import transcribe
+from transcribe import transcribe, export_midi
 
 BASE_DIR = Path(__file__).parent
-OUTPUT_DIR = BASE_DIR / "outputs"
-OUTPUT_DIR.mkdir(exist_ok=True)
-UPLOAD_DIR = BASE_DIR / "uploads"
+OUTPUT_DIR = Path(os.environ.get("GUITAR_OUTPUT_DIR", BASE_DIR / "outputs"))
+OUTPUT_DIR.mkdir(exist_ok=True, parents=True)
+UPLOAD_DIR = Path(os.environ.get("GUITAR_UPLOAD_DIR", BASE_DIR / "uploads"))
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 app = FastAPI(title="Guitar Transcriber")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
+    allow_origins=["https://jacky4212.github.io", "null"],
+    allow_origin_regex=r"^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?$",
+    allow_methods=["GET","POST"],
     allow_headers=["*"],
 )
 
+@app.middleware("http")
+async def local_only(request, call_next):
+    # CORS alone doesn't block an arbitrary origin from submitting a form.
+    origin = request.headers.get("origin")
+    if origin and origin not in ("null","https://jacky4212.github.io") and not re.fullmatch(
+            r"https?://(?:localhost|127\.0\.0\.1)(?::\d+)?", origin):
+        return Response(status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    if request.headers.get("access-control-request-private-network") == "true":
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
+
+
+# Serialize CPU-heavy models and bound session-only history.
+_worker = threading.Semaphore(1)
 # In-memory task store (access guarded by Lock for thread safety)
 tasks: dict = {}
 _tasks_lock = threading.Lock()
@@ -58,8 +75,9 @@ def _write_cache(task_id: str, data: dict) -> None:
     try:
         with open(cache_path, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False)
+        return True
     except OSError:
-        pass  # cache write failure is non-fatal
+        return False
 
 
 def _update_progress(task_id: str, progress: int, message: str = ''):
@@ -71,29 +89,31 @@ def _update_progress(task_id: str, progress: int, message: str = ''):
                 tasks[task_id]['message'] = message
 
 
-def run_transcribe(task_id: str, audio_path: str, title: str = ''):
+def run_transcribe(task_id, audio_path, title, mode, bpm, meter, keep):
     """Run transcription in background thread with cancel support."""
     cancel_event = _cancel_events.get(task_id)
     if not cancel_event:
         cancel_event = threading.Event()
         _cancel_events[task_id] = cancel_event
 
-    _update_progress(task_id, 5, '准备中...')
+    _update_progress(task_id, 3, '等待本机处理…')
+    acquired = False
     try:
-        # Check cancel before starting
+        while not cancel_event.is_set() and not acquired:
+            acquired = _worker.acquire(timeout=.3)
         if cancel_event.is_set():
             _update_progress(task_id, 0, '已取消')
             with _tasks_lock:
                 tasks[task_id]['status'] = 'cancelled'
             return
 
-        _update_progress(task_id, 10, '正在分析音频特征...')
+        _update_progress(task_id, 5, '正在分析音频特征…')
 
         result = transcribe(
             audio_path,
             str(OUTPUT_DIR),
             task_id,
-            remove_vocals=True,
+            remove_vocals=mode=="song", bpm=bpm, meter=meter, keep=keep,
             progress_callback=lambda p, m: _update_progress(task_id, p, m),
             cancel_event=cancel_event,
         )
@@ -104,14 +124,15 @@ def run_transcribe(task_id: str, audio_path: str, title: str = ''):
                 tasks[task_id]['status'] = 'cancelled'
             return
 
+        if result.get("status") == "done":
+            result.update(title=title, task_id=task_id, progress=100, message="完成")
+            if keep and not _write_cache(task_id,result):
+                result["warnings"].append("未能保存转录记录，请下载结果。")
         with _tasks_lock:
             tasks[task_id].update(result)
-            tasks[task_id]['progress'] = 100
-            tasks[task_id]['message'] = '完成'
-            tasks[task_id]['title'] = title
-        if result.get('status') == 'done':
-            result['title'] = title
-            _write_cache(task_id, result)
+            done = [key for key,task in tasks.items() if task.get("status")!="pending"]
+            for key in done[:-20]:
+                tasks.pop(key,None)
     except Exception as e:
         if not cancel_event.is_set():
             with _tasks_lock:
@@ -125,11 +146,16 @@ def run_transcribe(task_id: str, audio_path: str, title: str = ''):
             pass
         finally:
             _cancel_events.pop(task_id, None)
+            if acquired:
+                _worker.release()
 
 
 @app.post("/api/transcribe")
-async def api_transcribe(audio: UploadFile = File(...)):
+async def api_transcribe(audio: UploadFile = File(...), mode: str = Form("song"),
+                         bpm: int = Form(0), meter: int = Form(4), keep: bool = Form(False)):
     """Upload audio file for transcription."""
+    if mode not in ("song","guitar") or (bpm and not 20 <= bpm <= 300) or meter not in (3,4):
+        raise HTTPException(400,"请检查模式、拍号和速度")
     if not audio or not audio.filename:
         raise HTTPException(400, "No file provided")
 
@@ -154,14 +180,13 @@ async def api_transcribe(audio: UploadFile = File(...)):
                     break
                 written += len(chunk)
                 if written > MAX_FILE_SIZE:
-                    audio.file.close()
-                    os.remove(save_path)
                     raise HTTPException(413, f"文件过大 (最大 {MAX_FILE_SIZE // 1024 // 1024}MB)")
                 f.write(chunk)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(500, f"Failed to save uploaded file: {e}")
+    except Exception as error:
+        save_path.unlink(missing_ok=True)
+        if isinstance(error,HTTPException):
+            raise
+        raise HTTPException(500, "本机无法写入临时文件") from error
     finally:
         if audio.file:
             audio.file.close()
@@ -178,7 +203,7 @@ async def api_transcribe(audio: UploadFile = File(...)):
 
     thread = threading.Thread(
         target=run_transcribe,
-        args=(task_id, str(save_path), title),
+        args=(task_id, str(save_path), title, mode, bpm, meter, keep),
         daemon=True,
     )
     thread.start()
@@ -193,6 +218,8 @@ async def api_status(task_id: str):
         task = tasks.get(task_id)
     if task:
         return task
+    if not re.fullmatch("[0-9a-f]{12}",task_id):
+        raise HTTPException(404,"未找到转录记录")
     # Check disk cache
     cached = _read_cache(task_id)
     if cached:
@@ -221,14 +248,18 @@ async def api_list_transcriptions():
                 'num_bars': data.get('num_bars', 0),
                 'timestamp': mtime,
             })
-        except Exception:
-            pass
-    return results[:20]
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if len(results)>=20:
+            break
+    return results
 
 
 @app.post("/api/transcriptions/{task_id}/rename")
 async def api_rename_transcription(task_id: str, request: Request):
     """Rename a cached transcription."""
+    if not re.fullmatch("[0-9a-f]{12}",task_id):
+        raise HTTPException(404,"未找到转录记录")
     body = await request.json()
     new_title = body.get('title', '').strip()
     if not new_title or len(new_title) > 100:
@@ -253,11 +284,21 @@ async def api_rename_transcription(task_id: str, request: Request):
     return {'status': 'ok', 'title': new_title}
 
 
-# Serve output files
-try:
-    app.mount("/outputs", StaticFiles(directory=str(OUTPUT_DIR)), name="outputs")
-except Exception:
-    pass  # static dir may not exist at import time
+@app.get("/outputs/{task_id}.mid")
+async def midi_file(task_id: str):
+    if not re.fullmatch("[0-9a-f]{12}",task_id):
+        raise HTTPException(404,"文件不存在")
+    path = OUTPUT_DIR / f"{task_id}.mid"
+    if path.is_file():
+        return FileResponse(path, media_type="audio/midi", filename=path.name)
+    with _tasks_lock:
+        data = tasks.get(task_id)
+    if not data or data.get("status")!="done":
+        raise HTTPException(404,"本次转录已过期")
+    buf = io.BytesIO()
+    export_midi(buf, data)
+    return Response(content=buf.getvalue(),media_type="audio/midi",
+                    headers={"Content-Disposition":f'attachment; filename="{path.name}"'})
 
 
 @app.post("/api/cancel/{task_id}")
@@ -290,7 +331,7 @@ if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
         app,
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=8765,
         log_level="info",
         reload=False,

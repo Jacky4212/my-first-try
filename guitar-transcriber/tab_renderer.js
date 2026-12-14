@@ -1,280 +1,84 @@
-// Guitar Tab Canvas Renderer
-// Renders tab data (bars/notes) onto Canvas elements with chord detection
-var _tabTuningNames = ['e','B','G','D','A','E'];
+'use strict';
 
-// Chord pattern dictionary: interval set -> chord name
-var _CHORD_PATTERNS = [
-  {name:'maj',  ints:[0,4,7]},
-  {name:'m',    ints:[0,3,7]},
-  {name:'dim',  ints:[0,3,6]},
-  {name:'aug',  ints:[0,4,8]},
-  {name:'sus2', ints:[0,2,7]},
-  {name:'sus4', ints:[0,5,7]},
-  {name:'7',    ints:[0,4,7,10]},
-  {name:'maj7', ints:[0,4,7,11]},
-  {name:'m7',   ints:[0,3,7,10]},
-  {name:'dim7', ints:[0,3,6,9]},
-  {name:'m7b5', ints:[0,3,6,10]},
-  {name:'aug7', ints:[0,4,8,10]},
-  {name:'6',    ints:[0,4,7,9]},
-  {name:'m6',   ints:[0,3,7,9]},
-  {name:'9',    ints:[0,4,7,10,2]},
-  {name:'m9',   ints:[0,3,7,10,2]},
-  {name:'add9', ints:[0,4,7,2]},
-  {name:'7sus4',ints:[0,5,7,10]},
-];
-
-var _NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-
-function _notesToChord(notes, capo){
-  // notes: array of {string, fret, pitch} (or just pitch values)
-  // capo: number of frets (0 = no capo)
-  // Returns {name: 'Am', score: 0.8} or null
-
-  if(!notes || notes.length < 2) return null;
-
-  // Collect unique pitch classes
-  var pcs = {};
-  for(var i = 0; i < notes.length; i++){
-    var pitch = typeof notes[i] === 'number' ? notes[i] : notes[i].pitch;
-    if(pitch != null) pcs[pitch % 12] = true;
-  }
-  var pcList = Object.keys(pcs).map(Number);
-  if(pcList.length < 2) return null;
-
-  var best = null;
-  for(var r = 0; r < 12; r++){
-    // Transpose all pitch classes relative to root r
-    var rel = {};
-    for(var k in pcs) rel[(parseInt(k) - r + 12) % 12] = true;
-    var relArr = Object.keys(rel).map(Number);
-
-    // Try each chord pattern
-    for(var ci = 0; ci < _CHORD_PATTERNS.length; ci++){
-      var pat = _CHORD_PATTERNS[ci];
-      var match = 0;
-      for(var pi = 0; pi < pat.ints.length; pi++){
-        if(rel[pat.ints[pi]]) match++;
-      }
-      var extra = relArr.length - pat.ints.length;
-      var score = match / Math.max(pat.ints.length, relArr.length);
-      // Penalty for extra notes not in chord
-      if(extra > 0) score -= extra * 0.1;
-      if(score > 0.5 && (!best || score > best.score)){
-        best = { root: r, type: pat.name, score: score };
-      }
+// Lay out complete attacks in their own columns. Closely spaced notes can
+// scroll inside a measure, instead of drawing two frets on top of each other.
+function renderTab(data,capo) {
+  const wrap=document.getElementById('tscAtRender');
+  wrap.replaceChildren();
+  const meter=data.meter || 4;
+  let omitted=0;
+  const fragment=document.createDocumentFragment();
+  for(const [index,bar] of data.bars.entries()){
+    const groups=GuitarTranscription.group(bar.notes,meter,data.demo);
+    const ticks=new Set([...groups.keys(),...bar.changes.map(c=>c.beat*12)]);
+    if(!ticks.size)ticks.add(0);
+    const ordered=[...ticks].sort((a,b)=>a-b);
+    const slots=ordered.map(tick=>({tick,notes:GuitarTranscription.assign(groups.get(tick)||[],capo)}));
+    const labels=bar.changes.map(c=>data.demo||!capo?c.name:GuitarTranscription.shift(c.name,-capo));
+    const changes=labels.join('  →  ');
+    const holder=document.createElement('div'), measure=document.createElement('button');
+    holder.className='tsc-measure-scroll';
+    measure.className='tab-measure';
+    measure.dataset.barIdx=index;
+    measure.setAttribute('aria-label','从第 '+(index+1)+' 小节 '+changes+' 开始播放');
+    const canvas=document.createElement('canvas');
+    const left=31,top=48,gap=20,height=169;
+    const width=Math.max(260,ordered.length*23+55);
+    let x=left+11;
+    for(const [i,slot] of slots.entries()){
+      const ideal=left+11+(width-left-28)*slot.tick/(meter*12);
+      slot.x=Math.min(Math.max(x,ideal),width-17-(slots.length-i-1)*23);
+      x=slot.x+23;
+      omitted+=(groups.get(slot.tick)?.length || 0)-slot.notes.length;
     }
-  }
-
-  if(!best) return null;
-
-  // Apply capo: shift root down by capo frets
-  var displayRoot = (best.root - (capo || 0) + 12) % 12;
-  var rootName = _NOTE_NAMES[displayRoot];
-  var suffix = best.type === 'maj' ? '' : best.type;
-  return rootName + suffix;
-}
-
-function detectChords(bars, capo){
-  // Detect chord for each bar based on its notes
-  capo = capo || 0;
-  var chords = [];
-  for(var i = 0; i < bars.length; i++){
-    var notes = bars[i].notes || [];
-    var chord = _notesToChord(notes, capo);
-    chords.push({ barIndex: i, chord: chord ? chord : null });
-  }
-
-  // Smooth: remove single-bar anomalies (A ? B ? A becomes A ? A ? A)
-  for(var i = 1; i < chords.length - 1; i++){
-    var prev = chords[i-1].chord;
-    var cur = chords[i].chord;
-    var next = chords[i+1].chord;
-    if(cur && prev && next && cur !== prev && prev === next){
-      chords[i].chord = prev;
+    const dpr=Math.min(2,Math.max(1.5,window.devicePixelRatio || 1));
+    canvas.width=width*dpr;canvas.height=height*dpr;
+    if(width>260)measure.style.minWidth=width+'px';
+    canvas.setAttribute('aria-hidden','true');
+    const ctx=canvas.getContext('2d');
+    ctx.scale(dpr,dpr);
+    function text(content,x,y,size,color,align='center'){
+      ctx.fillStyle=color;
+      ctx.font='650 '+size+'px "Score Latin",sans-serif';
+      ctx.textAlign=align;
+      ctx.fillText(content,x,y);
     }
-  }
-
-  // Fill gaps: if a bar has no chord but neighbors share the same chord
-  for(var i = 1; i < chords.length - 1; i++){
-    if(!chords[i].chord && chords[i-1].chord && chords[i+1].chord){
-      if(chords[i-1].chord === chords[i+1].chord){
-        chords[i].chord = chords[i-1].chord;
-      }
+    text(String(index+1).padStart(2,'0'),12,25,13,'#b8b8d0','left');
+    text(changes,width/2,27,18,'#ffafd0');
+    for(let s=0;s<6;s++){
+      const y=top+s*gap;
+      ctx.beginPath();
+      ctx.moveTo(left,y);ctx.lineTo(width-9,y);
+      ctx.strokeStyle=s>=3?'#b1b3cc':'#858ba6';
+      ctx.lineWidth=s>=3?1.4:1;
+      ctx.stroke();
+      text('eBGDAE'[s],left-9,y+4,13,'#c4c8e0','right');
     }
-  }
-
-  // Propagate: fill leading nulls with first detected chord
-  var firstChord = null;
-  for(var i = 0; i < chords.length; i++){
-    if(chords[i].chord){ firstChord = chords[i].chord; break; }
-  }
-  if(firstChord){
-    for(var i = 0; i < chords.length; i++){
-      if(!chords[i].chord) chords[i].chord = firstChord;
-      else break;
+    for(let beat=1;beat<meter;beat++){
+      const next=slots.find(s=>s.tick>=beat*12);
+      const prev=slots.findLast(s=>s.tick<beat*12);
+      const x=Math.min((next?.x??width)-12,Math.max((prev?.x??left)+12,left+(width-left-10)*beat/meter));
+      ctx.setLineDash([2,4]);
+      ctx.beginPath();ctx.moveTo(x,top-6);ctx.lineTo(x,top+5*gap+6);
+      ctx.strokeStyle='#858ba6';ctx.lineWidth=.65;ctx.stroke();ctx.setLineDash([]);
     }
-  }
-
-  return chords;
-}
-
-// Place simultaneous notes on distinct strings, keeping their concert pitches.
-function capoTabNotes(notes,capo){
-  var tuning=[64,59,55,50,45,40], groups=new Map(), result=[];
-  for(var note of notes){
-    if(!groups.has(note.beat))groups.set(note.beat,[]);
-    groups.get(note.beat).push(note);
-  }
-  for(var group of groups.values()){
-    var used=new Set();
-    for(var n of group.slice().sort((a,b)=>a.pitch-b.pitch)){
-      var options=tuning.map((open,i)=>({string:i+1,fret:n.pitch-open-capo}))
-        .filter(o=>o.fret>=0 && o.fret+capo<=24 && !used.has(o.string))
-        .sort((a,b)=>b.string-a.string);
-      if(options.length){used.add(options[0].string);result.push({...n,...options[0]});}
+    for(const slot of slots)for(const n of slot.notes){
+      const y=top+(n.string-1)*gap;
+      ctx.beginPath();ctx.arc(slot.x,y,n.fret>9?10:8,0,Math.PI*2);
+      ctx.fillStyle=n.fret===0?'#282d45':'#cbb6f9';ctx.fill();
+      text(String(n.fret),slot.x,y+4.5,13,n.fret===0?'#aae3fb':'#201937');
     }
+    measure.beatAt=event=>{
+      if(!event.detail)return 0;
+      const rect=canvas.getBoundingClientRect();
+      if((event.clientY-rect.top)*height/rect.height<top-15)return 0;
+      const x=(event.clientX-rect.left)*width/rect.width;
+      if(x<left)return 0;
+      return slots.reduce((best,s)=>Math.abs(s.x-x)<Math.abs(best.x-x)?s:best).tick/12;
+    };
+    measure.append(canvas);
+    holder.append(measure);fragment.append(holder);
   }
-  return result;
-}
-function renderTab(data, capo){
-  var bars = data.bars || [];
-  var chords = detectChords(bars, capo || 0);
-  var wrap = document.getElementById('tscAtRender');
-  wrap.innerHTML = '';
-
-  if(!bars.length){
-    wrap.innerHTML = '<p>未检测到音符，请尝试更清晰的音频。</p>';
-    return;
-  }
-
-  if(capo){
-    var omitted=0;
-    bars=bars.map(function(bar){
-      var notes=capoTabNotes(bar.notes||[],capo);
-      omitted+=(bar.notes||[]).length-notes.length;
-      return {...bar,notes:notes};
-    });
-    if(omitted){
-      var notice=document.createElement('p');
-      notice.textContent='当前夹位有 '+omitted+' 个音无法按原音高排入六线谱，试听仍保留原音。';
-      wrap.appendChild(notice);
-    }
-  }
-  var barWidth = 250;
-  var leftPad = 30;
-  var rightPad = 17;
-  var stringSpacing = 21;
-  var topPad = 48;
-  var bottomPad = 20;
-  var barHeight = topPad + (5 * stringSpacing) + bottomPad;
-  var maxBeat = data.meter || 4;
-
-  // CSS reflows measures without slicing them into fixed rows at the opening width.
-  bars.forEach(function(bar,barIdx){
-      var measure=document.createElement('button');
-      var chordData=chords[barIdx];
-      var chord=data.demo && bar.chord ? bar.chord : chordData && chordData.chord;
-      measure.className='tab-measure';
-      measure.dataset.barIdx=barIdx;
-      measure.setAttribute('aria-label','从第 '+(barIdx+1)+' 小节'+(chord?' '+chord:'')+' 开始播放');
-      var canvas = document.createElement('canvas');
-      var dpr = Math.min(2,Math.max(1.5,window.devicePixelRatio || 1));
-      canvas.width = barWidth * dpr;
-      canvas.height = barHeight * dpr;
-      canvas.setAttribute('aria-hidden','true');
-
-      var ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-
-      ctx.fillStyle='#b8b8d0';
-      ctx.font='600 13px "Score Latin",sans-serif';
-      ctx.textAlign='left';
-      ctx.fillText(String(barIdx+1).padStart(2,'0'),14,25);
-      if(chord){
-        ctx.fillStyle='#ffafd0';
-        ctx.font='700 19px "Score Latin",sans-serif';
-        ctx.textAlign='center';
-        ctx.fillText(chord,barWidth/2,27);
-      }
-
-      // Draw 6 strings
-      for(var s = 0; s < 6; s++){
-        var y = topPad + s * stringSpacing;
-        ctx.beginPath();
-        ctx.moveTo(leftPad, y);
-        ctx.lineTo(barWidth - rightPad, y);
-        var isBass = s >= 3;
-        ctx.strokeStyle = isBass ? '#b1b3cc' : '#858ba6';
-        ctx.lineWidth = isBass ? 1.5 : 1;
-        ctx.stroke();
-      }
-
-      // String names
-      ctx.fillStyle = '#c4c8e0';
-      ctx.font = '600 13px "Score Latin",sans-serif';
-      ctx.textAlign = 'right';
-      for(var s = 0; s < 6; s++){
-        ctx.fillText(_tabTuningNames[s], leftPad - 7, topPad + s * stringSpacing + 4);
-      }
-
-      // Beat separator lines (dashed)
-      var noteArea = barWidth - leftPad - rightPad - 16;
-      for(var beat = 1; beat < maxBeat; beat++){
-        var bx = leftPad + 10 + noteArea * (beat / maxBeat);
-        ctx.setLineDash([2, 4]);
-        ctx.beginPath();
-        ctx.moveTo(bx, topPad - 4);
-        ctx.lineTo(bx, topPad + 5 * stringSpacing);
-        ctx.strokeStyle = '#8285a4';
-        ctx.lineWidth = 0.5;
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      // Draw notes with chord-aware layout
-      var notes = bar.notes || [];
-      // Group notes by (string, beat) for overlap resolution
-      var groups = {};
-      notes.forEach(function(n){
-        var beatKey = Math.round(n.beat * 10) / 10;
-        var key = n.string + '_' + beatKey;
-        if(!groups[key]) groups[key] = [];
-        groups[key].push(n);
-      });
-
-      notes.forEach(function(n){
-        var bx = leftPad + 10 + noteArea * (Math.min(n.beat, maxBeat - 0.01) / maxBeat);
-        var by = topPad + (n.string - 1) * stringSpacing;
-        var fret = n.fret;
-
-        // Layout multiple notes at same (string, beat): fan outward
-        var beatKey = Math.round(n.beat * 10) / 10;
-        var groupKey = n.string + '_' + beatKey;
-        var group = groups[groupKey];
-        if(group && group.length > 1){
-          var idx = group.indexOf(n);
-          var total = group.length;
-          // Spread from -8px to +8px per note, alternating
-          var span = Math.min(total * 8, 20);
-          var offset = -span/2 + (idx + 0.5) * (span / total);
-          by += offset;
-        }
-
-        // Put high-contrast fret numbers directly on each string.
-        var radius=fret>9?10:8;
-        if(!group || group.length<=3){
-          ctx.beginPath();
-          ctx.arc(bx,by,radius,0,Math.PI*2);
-          ctx.fillStyle=fret===0?'#282d45':'#cbb6f9';
-          ctx.fill();
-          ctx.fillStyle=fret===0?'#aae3fb':'#201937';
-          ctx.font='650 13px "Score Latin",sans-serif';
-          ctx.textAlign='center';
-          ctx.fillText(String(fret),bx,by+4.5);
-        }
-      });
-      measure.appendChild(canvas);
-      wrap.appendChild(measure);
-  });
+  wrap.append(fragment);
+  return omitted;
 }

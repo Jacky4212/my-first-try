@@ -5,6 +5,14 @@ guitar-transcriber/ffmpeg.exe
 guitar-transcriber/.models/
 guitar-transcriber/__pycache__/
 guitar-transcriber/uploads/
-guitar-transcriber/outputs/*.wav
+guitar-transcriber/outputs/*
+!guitar-transcriber/outputs/.gitkeep
+guitar-transcriber/venv/
+guitar-transcriber/.runtime/
+guitar-transcriber/*.m4a
+guitar-transcriber/*.mp3
+guitar-transcriber/*.flac
+guitar-transcriber/*.wav
+guitar-transcriber/*.webm
 guitar-transcriber/server.log
 .mcp.json
