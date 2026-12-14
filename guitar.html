@@ -6,7 +6,7 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261214c">
+<link rel="stylesheet" href="guitar-studio.css?v=20261214d">
 <link rel="stylesheet" href="guitar-arranger.css?v=20261214c">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261214a">
 <link rel="stylesheet" href="guitar-player.css?v=20261214a">
@@ -122,7 +122,13 @@
     <div class="pane-title"><h2 id="settingsTitle">读谱设置</h2><button class="icon-btn" aria-label="收起设置" data-hide-pane><svg class="gi" aria-hidden="true"><use href="#gi-close"></use></svg></button></div>
     <div id="scoreOptions" hidden>
       <label>点谱跳转<input class="switch" type="checkbox" id="seekScore" checked></label>
-      <label>钢琴主唱<input class="switch" type="checkbox" id="vocalTrack" checked></label>
+      <label id="pianoSwitch">钢琴主唱<input class="switch" type="checkbox" id="vocalTrack" aria-controls="pianoVolume" checked></label>
+      <div id="pianoMix">
+        <label for="pianoVolume">钢琴音量</label>
+        <input type="range" id="pianoVolume" min="0" max="100" step="1" value="80">
+        <output id="pianoPercent" for="pianoVolume" aria-live="off">80%</output>
+        <button type="button" id="pianoReset" aria-label="恢复钢琴默认音量 80%" title="恢复钢琴默认音量 80%">默认</button>
+      </div>
     </div>
     <div class="cgrp">
       <label for="spdRng">滚动速度</label>
@@ -458,7 +464,7 @@
 </dialog>
 
 <script src="guitar-rhythms.js?v=20261214a"></script>
-<script src="guitar-sound.js?v=20261214b"></script>
+<script src="guitar-sound.js?v=20261214d"></script>
 <script src="guitar-parts.js?v=20261214c"></script>
 <script src="guitar-player.js?v=20261214a"></script>
 <script src="guitar-tab.js?v=20261214c"></script>
@@ -481,7 +487,7 @@ var SONGS = [
   {id:'coldday', title:'最冷一天',       artist:'张国荣',   file:'coldday.jpg', key:'A', capo:5, bpm:70,  start:465}
 ];
 
-// ===== localStorage meta (favorites + capo) =====
+// ===== Local settings (favorites, capo and piano volume) =====
 var STORE = 'guitar-meta';
 function loadMeta(){
   try{ return JSON.parse(localStorage.getItem(STORE)) || {}; }catch(e){ return {}; }
@@ -683,8 +689,40 @@ var scorePlayer=GuitarPlayer.mount(document.getElementById('scorePlayer'),{
   play:playIntro, toggle:function(){return toggleTransport(scorePlayer);},
   stop:function(){if(introActive)stopPlayback();}, cue:function(beat){showScoreCursor(beat,true);}
 });
+const pianoVolume=document.getElementById('pianoVolume');
+const pianoPercent=document.getElementById('pianoPercent');
+const pianoReset=document.getElementById('pianoReset');
+const defaultPianoVolume=Number(pianoVolume.defaultValue);
+const savedPiano=getMeta('hourai');
+let lastPianoVolume=Number.isInteger(savedPiano.pianoVolume) && savedPiano.pianoVolume>0 && savedPiano.pianoVolume<=100
+  ? savedPiano.pianoVolume : defaultPianoVolume;
+
+function showPianoVolume(percent){
+  pianoVolume.value=percent;
+  pianoPercent.value=percent+'%';
+  pianoVolume.style.setProperty('--level',percent+'%');
+  pianoVolume.setAttribute('aria-valuetext',percent ? percent+'%' : '静音');
+  vocalTrack.checked=percent>0;
+  pianoReset.disabled=percent===defaultPianoVolume;
+  if(pianoBus) GuitarSound.setPianoVolume(pianoBus,percent);
+}
+function savePianoVolume(){
+  // Only remember a completed adjustment, not the last 1% crossed on
+  // the way down to zero. Switching the lead back on restores that level.
+  const percent=pianoVolume.valueAsNumber;
+  if(percent)lastPianoVolume=percent;
+  setMeta('hourai',{pianoVolume:lastPianoVolume,pianoMuted:!percent});
+}
+showPianoVolume(savedPiano.pianoMuted===true ? 0 : lastPianoVolume);
+pianoVolume.oninput=function(){showPianoVolume(pianoVolume.valueAsNumber);};
+pianoVolume.onchange=savePianoVolume;
 vocalTrack.onchange=function(){
-  if(pianoBus && _pbCtx) pianoBus.gain.setTargetAtTime(vocalTrack.checked?0.32:0,_pbCtx.currentTime,0.012);
+  showPianoVolume(vocalTrack.checked ? lastPianoVolume : 0);
+  savePianoVolume();
+};
+pianoReset.onclick=function(){
+  showPianoVolume(defaultPianoVolume);
+  savePianoVolume();
 };
 vImg.addEventListener('click',function(e){
   if(currentSongId==='tianshi' && document.getElementById('seekScore').checked){
@@ -809,8 +847,12 @@ function highlightIntro(beat){
   var y=img.top+row*scale;
   if(row!==highlightedRow){
     highlightedRow=row;
-    if(y<body.top || y+205*scale>body.bottom){
-      vBody.scrollTop+=y-body.top-20;
+    // Keep the chord diagrams above and the vocal line below the staff
+    // in view when the settings panel leaves enough room for both.
+    const below=Math.min(body.height,390*scale);
+    const above=Math.min(200*scale,body.height-below);
+    if(y<body.top+above-1 || y+below>body.bottom+1){
+      vBody.scrollTop+=y-body.top-above;
       img=vImg.getBoundingClientRect(); y=img.top+row*scale;
     }
   }
@@ -865,7 +907,10 @@ function defaultZoom(){
   return Math.min(100,Math.max(25,5*Math.round(780/width*20)));
 }
 window.addEventListener('resize',function(){
-  if(currentSongId && autoZoom)setZoom(defaultZoom(),true);
+  if(!currentSongId)return;
+  const following=!introMark.hidden || scorePlayer.running;
+  if(autoZoom)setZoom(defaultZoom(),true);
+  if(following && !vImg.hidden)showScoreCursor(scorePlayer.beat,true);
 });
 function loadScore(song){
   vLd.style.display='block'; vLd.disabled=true; vLd.textContent='正在加载曲谱…';
@@ -874,6 +919,7 @@ function loadScore(song){
     vLd.style.display='none'; vImg.hidden=false;
     vBody.scrollTop=Math.round(song.start*vImg.getBoundingClientRect().width/1080);
     vBody.scrollLeft=0;
+    if(scorePlayer.beat>0 && currentSongId===song.id) showScoreCursor(scorePlayer.beat,true);
   };
   vImg.onerror=function(){
     vLd.disabled=false; vLd.textContent='加载失败，点此重试';
@@ -903,9 +949,8 @@ function openViewer(song){
   document.getElementById('songPatternLabel').hidden=song.id!=='tianshi';
   refreshRhythms(song.id==='tianshi' ? songRhythm() : GuitarRhythms.byId(rhythmSelect.value));
   scorePosition=0; document.getElementById('scorePosition').value='';
-  if(!introPlay.hidden){
-    document.getElementById('vocalTrack').parentElement.hidden=song.id==='tianshi';
-  }
+  document.getElementById('pianoSwitch').hidden=song.id!=='hourai';
+  document.getElementById('pianoMix').hidden=song.id!=='hourai';
   mBpm.value=song.bpm; mBpm.dispatchEvent(new Event('input'));
   showCapo(getMeta(song.id).capo);
   loadScore(song);
@@ -1501,7 +1546,6 @@ var _pbBarIdx = -1;
 var sampleRoots = [[40,'E2'],[45,'A2'],[50,'D3'],[55,'G3'],[59,'B3'],[64,'E4'],[69,'A4'],[74,'D5']];
 // Lead-in measured from the MP3 attack. Keep a few milliseconds of the pick transient.
 var guitarLeadIn=[.048,.046,.041,.044,.041,.048,.047,.050];
-var pianoRoots=[[51,'Ds3'],[54,'Fs3'],[57,'A3'],[60,'C4'],[63,'Ds4'],[66,'Fs4'],[69,'A4'],[72,'C5']];
 var banks={};
 function offlineBank(instrument){
   var key=instrument+'OfflineSamples';
@@ -1587,7 +1631,7 @@ async function playTab(data) {
     _pbPlaying=true;
     if(player)currentTransport=session={player:player,ctx:ctx,paused:false};
     await ctx.resume();
-    if(data.intro) [samples,piano]=await Promise.all([loadGuitar(ctx),loadBank(ctx,'piano',pianoRoots)]);
+    if(data.intro) [samples,piano]=await Promise.all([loadGuitar(ctx),loadBank(ctx,'piano',GuitarSound.pianoRoots)]);
     else if(data.angel || data.draft || data.rhythm || data.loop || document.getElementById('tscTone').value==='sample') samples=await loadGuitar(ctx);
   } catch(error){
     if(!ctx || ctx === _pbCtx){
@@ -1662,34 +1706,23 @@ async function playTab(data) {
   queueGuitar(bars,0);
 
   if(data.intro){
-    pianoBus=ctx.createGain(); pianoBus.gain.value=vocalTrack.checked?0.32:0;
+    pianoBus=ctx.createGain();
+    pianoBus.gain.value=vocalTrack.checked ? GuitarSound.pianoGain(pianoVolume.valueAsNumber) : 0;
     pianoBus.connect(graph.piano);
-    var melody=[];
+    const strumming=bars.map(bar=>bar.notes.some(note=>note.strum));
+    const melody=[];
     houraiOrder.forEach(function(number,i){
       pianoEvents(number).forEach(function(n){melody.push({pitch:n.pitch,beat:i*4+n.beat,duration:n.duration});});
     });
     melody.forEach(function(n,i){
       var end=Math.min(n.beat+n.duration,right);
       if(!n.pitch || end<=left || n.beat>=right)return;
+      const note=GuitarSound.pianoNote(melody,i,{
+        capo:data.capo,spb,length:(end-n.beat)*spb,strum:strumming[Math.floor(n.beat/meter)]
+      });
       queue.push({beat:n.beat,end:end,startVoice:function(at,skipped){
-      var pitch=n.pitch+data.capo, root=0;
-      pianoRoots.forEach(function(r,j){if(Math.abs(r[0]-pitch)<Math.abs(pianoRoots[root][0]-pitch))root=j;});
-      var src=ctx.createBufferSource(), env=ctx.createGain();
-      src.buffer=piano[root]; src.playbackRate.value=Math.pow(2,(pitch-pianoRoots[root][0])/12);
-      const start=now+at*spb, length=(end-n.beat)*spb, age=skipped*spb;
-      const next=melody[i+1], repeated=next && next.pitch===n.pitch;
-      const fade=repeated ? Math.min(.105,length*.4) :
-        next?.pitch ? Math.min(.22,spb*.30) : Math.min(.48,spb*.6);
-      const hold=length-(repeated?Math.min(.014,length*.08):0);
-      const level=[.95,1.04,1.10,.95,1,1.04,1.07,1.09][root];
-      GuitarSound.applyGain(env.gain,start,level,hold,fade,age);
-      const offset=[.009,.009,.010,.010,.008,.010,.007,.006][root]+age*src.playbackRate.value;
-      if (offset>=src.buffer.duration) return;
-      src.connect(env); env.connect(pianoBus);
-      const stop=start+hold+fade-age;
-      ringingUntil=Math.max(ringingUntil,stop);
-      src.start(start,offset); src.stop(stop);
-      src.onended=function(){src.disconnect();env.disconnect();};
+        const stop=GuitarSound.playPiano(ctx,pianoBus,piano,note,now+at*spb,skipped*spb);
+        ringingUntil=Math.max(ringingUntil,stop);
       }});
     });
   }
@@ -2618,7 +2651,25 @@ document.getElementById('arrWorkbench').onclick=function(){openWorkbench('draft'
 document.getElementById('readerWorkbench').onclick=function(){openWorkbench(currentSongId==='tianshi'?'song':'reader');};
 document.getElementById('workbenchCard').onclick=function(){openWorkbench('home');};
 updateWorkbenchSummary();
-function openRhythmLink(){
+function openGuitarLink(){
+  // Piano previews cue a written measure without autoplay or changing
+  // the normal tempo, capo and saved volume of the score.
+  const piano=/^#piano\/(\d{1,2})$/.exec(location.hash);
+  if(piano && !workbench.isOpen() && !ctOvl.classList.contains('on') &&
+      !tscOvl.classList.contains('on') && (!currentSongId || currentSongId==='hourai')){
+    const index=houraiOrder.indexOf(Number(piano[1]));
+    if(index<0)return;
+    if(!currentSongId)openViewer(SONGS.find(song=>song.id==='hourai'));
+    if(introActive)stopPlayback();
+    setReaderPanel('settings');
+    readerSettings.scrollTop=0;
+    mBpm.value=60;
+    mBpm.dispatchEvent(new Event('input'));
+    scorePlayer.render(scorePlayer.normalize(index*4),true);
+    scorePlayer.setMode(index?'paused':'idle');
+    if(!vImg.hidden)showScoreCursor(index*4,true);
+    return;
+  }
   if(/^#arrange(?:-demo|-pick)?$/.test(location.hash) && !workbench.isOpen() && !vwr.classList.contains('on') &&
       !ctOvl.classList.contains('on') && !tscOvl.classList.contains('on')){
     mountPanel(ctOvl);
@@ -2634,8 +2685,8 @@ function openRhythmLink(){
       tempo:tempo>=20 && tempo<=300 ? tempo : undefined});
   }
 }
-openRhythmLink();
-window.addEventListener('hashchange',openRhythmLink);
+openGuitarLink();
+window.addEventListener('hashchange',openGuitarLink);
 
 // Keyboard
 document.addEventListener('keydown', function(e){

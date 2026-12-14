@@ -1,7 +1,7 @@
 /* Type is served with the score page. User-entered words outside the subset use the device's CJK font. */
 @font-face {
   font-family: "Score Sans";
-  src: url("guitar-fonts/score-ui.woff2?v=20261214c") format("woff2");
+  src: url("guitar-fonts/score-ui.woff2?v=20261214d") format("woff2");
   font-weight: 400 760;
   font-display: swap;
 }
@@ -309,6 +309,31 @@ body button:has(.gi) { align-items:center; }
 .pane-title .icon-btn { color:var(--subtle); margin-right:-7px; }
 #scoreOptions { justify-content:space-between; gap:8px 20px; flex-wrap:wrap; padding-bottom:20px; }
 #scoreOptions label { justify-content:space-between; gap:10px; font-weight:510; }
+#pianoMix {
+  flex: 1 0 100%; display: grid; align-items: center; gap: 10px;
+  grid-template-columns: auto minmax(0,1fr) 3.1em auto;
+}
+#pianoVolume {
+  width:100%; height:40px; margin:0; padding:0; cursor:pointer;
+  touch-action:pan-y; accent-color:var(--lilac);
+}
+@media (forced-colors:none) {
+  #pianoVolume {
+    appearance:none;
+    --rail:linear-gradient(to right,var(--lilac) var(--level),#565671 var(--level));
+  }
+  #pianoVolume::-webkit-slider-runnable-track { height:5px; border-radius:5px; background:var(--rail); }
+  #pianoVolume::-webkit-slider-thumb {
+    appearance:none; width:17px; height:17px; margin-top:-6px;
+    background:var(--lilac); border-radius:50%; box-shadow:0 0 0 3px #1d1e2e88;
+  }
+  #pianoVolume::-moz-range-track { height:5px; border-radius:5px; background:var(--rail); }
+  #pianoVolume::-moz-range-thumb { width:17px; height:17px; border:0; border-radius:50%; background:var(--lilac); }
+}
+#pianoPercent { font-weight:650; text-align:right; color:var(--lilac); }
+#pianoReset { min-height:36px; padding:5px 10px; font-size:14px; color:var(--lilac); }
+#pianoReset:disabled { opacity:1; color:var(--muted); background:transparent; border-color:var(--line); }
+#scoreOptions:has(#pianoMix:not([hidden])) { padding-bottom:9px; gap:6px 12px; }
 .vwr .switch:checked { background:#bca9f6; }
 .vwr .switch:checked::before { background:#201d36; }
 .vwr .switch:focus-visible { outline-offset:3px; border-radius:20px; }
@@ -357,6 +382,8 @@ body button:has(.gi) { align-items:center; }
   .pane-title h2 { font-size:16px; }
   .cgrp { padding:9px 0; }
   #scoreOptions { padding:4px 0 12px; }
+  #scoreOptions:has(#pianoMix:not([hidden])) { padding-bottom:3px; gap:2px 12px; }
+  #scoreOptions:has(#pianoMix:not([hidden])) ~ .cgrp { padding-block:6px; }
   .rhythm-controls { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:8px; }
   .rhythm-controls > :not(label), #songPatternLabel { grid-column:1/-1; }
   #songPatternLabel { padding-bottom:0; border:0; }
@@ -403,6 +430,7 @@ body button:has(.gi) { align-items:center; }
   .reader-pane { width:min(340px, 54vw); padding:0 12px 10px; }
   .pane-title, .cgrp { padding-block:6px; }
   #scoreOptions { padding-bottom:10px; }
+  #scoreOptions:has(#pianoMix:not([hidden])) { padding-bottom:3px; gap:2px 12px; }
 }
 @media (max-height:540px) and (max-width:570px) {
   .vwr { grid-template:"head" auto "score" minmax(0,1fr) "pane" auto "dock" auto / minmax(0,1fr); }

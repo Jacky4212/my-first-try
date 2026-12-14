@@ -160,6 +160,84 @@ const GuitarSound = (() => {
     return {guitar,piano,tail:convolution.buffer.duration};
   }
 
+  // Each sampled key has its own lead-in, level trim (dB) and sustain
+  // compensation. Keep the loading order and the playback data together.
+  const pianoKeys = [
+    {pitch:51,name:'Ds3',offset:.009,trim:-.55,lift:.15},
+    {pitch:54,name:'Fs3',offset:.009,trim: .65,lift:.18},
+    {pitch:57,name:'A3', offset:.010,trim:1.95,lift:.20},
+    {pitch:60,name:'C4', offset:.010,trim:-1.05,lift:.46},
+    {pitch:63,name:'Ds4',offset:.009,trim: .28,lift:.48},
+    {pitch:66,name:'Fs4',offset:.011,trim: .35,lift:.40},
+    {pitch:69,name:'A4', offset:.008,trim:-.21,lift:.51},
+    {pitch:72,name:'C5', offset:.006,trim: .15,lift:.55}
+  ];
+  const pianoRoots=pianoKeys.map(k=>[k.pitch,k.name]);
+
+  // 80% reproduces the audition mix (gain .32), with room to turn up.
+  function pianoGain(percent) {
+    return .5*(clamp(percent,0,100)/100)**2;
+  }
+  function setPianoVolume(bus,percent) {
+    const {gain,context}=bus;
+    const target=pianoGain(percent), now=context.currentTime;
+    if (context.state!=='running') {
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(target,now);
+      return;
+    }
+    // Retarget from the current, possibly unfinished, ramp. The clock,
+    // the guitar bus and already sounding piano notes stay in place.
+    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+    else {
+      const current=gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current,now);
+    }
+    gain.linearRampToValueAtTime(target,now+.024);
+  }
+
+  // Shape the piano lead from the written phrase, not from playback order.
+  // Seeking and looping therefore give the same touch as playing through.
+  function pianoNote(melody,i,{capo,spb,length,strum}) {
+    const n=melody[i], prev=melody[i-1], next=melody[i+1];
+    const pitch=n.pitch+capo;
+    const key=nearest(pianoKeys,k=>Math.abs(k.pitch-pitch));
+    const short=n.duration<.35, repeated=next?.pitch===n.pitch;
+    const emphasis=!prev?.pitch ? .35 : short ? -1.15 :
+      n.beat%2===0 ? .45 : n.beat%1===0 ? -.15 : -.65;
+    const repeatTouch=prev?.pitch!==n.pitch ? 0 : melody[i-2]?.pitch===n.pitch ? .22 : -.7;
+    const touch=emphasis+repeatTouch;
+    const bridge=short ? Math.min(.135,spb*.19) : Math.min(.235,spb*.28);
+    return {
+      index:pianoKeys.indexOf(key), rate:2**((pitch-key.pitch)/12),
+      offset:key.offset, lift:key.lift,
+      level:10**((4.5+(strum?2.4:0)+touch+key.trim)/20),
+      treble:-1.30+Math.min(.45,touch)*1.15,
+      hold:length-(repeated?Math.min(.021,length*.085):0),
+      fade:repeated ? Math.min(.092,length*.45) : !next?.pitch ? Math.min(.56,spb*.70) : bridge
+    };
+  }
+
+  function playPiano(ctx,bus,bank,note,at,age) {
+    const buffer=bank[note.index];
+    const limit=(buffer.duration-note.offset)/note.rate;
+    const end=Math.min(note.hold+note.fade,limit);
+    if (end-age<.002) return at;
+    const hold=end<note.hold+note.fade ? Math.min(note.hold,Math.max(0,end-.035)) : note.hold;
+    const src=ctx.createBufferSource(), env=ctx.createGain();
+    const touch=filter(ctx,'highshelf',2350,1,note.treble);
+    src.buffer=buffer;
+    src.playbackRate.value=note.rate;
+    applyGain(env.gain,at,note.level,hold,end-hold,age,note.lift);
+    src.connect(touch); touch.connect(env); env.connect(bus);
+    const stop=at+end-age;
+    src.start(at,note.offset+age*note.rate);
+    src.stop(stop);
+    src.onended=()=>{src.disconnect();touch.disconnect();env.disconnect();};
+    return stop;
+  }
+
   // The transcriber can also use a synthetic string without fetching
   // any recordings. Filter around the fractional delay, so the pitch
   // doesn't go flat when the high harmonics are damped.
@@ -250,6 +328,7 @@ const GuitarSound = (() => {
     }};
   }
 
-  return {touch,envelope,amplitude,applyGain,room,graph,close,pluck,playString};
+  return {touch,envelope,amplitude,applyGain,room,graph,close,pluck,playString,
+    pianoRoots,pianoGain,setPianoVolume,pianoNote,playPiano};
 })();
 if (typeof module!=='undefined' && module.exports) module.exports=GuitarSound;

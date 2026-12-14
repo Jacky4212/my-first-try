@@ -116,3 +116,76 @@ test('the transcriber’s synthetic option stays tuned and ringing across sample
     assert.ok(max>.91 && Math.abs(1200*Math.log2(lag/expected))<1.5,midi+' pitch at '+sr);
   }
 });
+
+test('the piano fader recalls the audition level at 80% and retargets only its own bus',()=>{
+  assert.equal(S.pianoGain(-5),0);
+  assert.equal(S.pianoGain(0),0);
+  assert.ok(Math.abs(S.pianoGain(80)-.32)<1e-9);
+  assert.equal(S.pianoGain(110),.5);
+  const log=[];
+  const context={currentTime:3,state:'running'};
+  const gain={
+    value:.2,
+    cancelAndHoldAtTime:t=>log.push(['hold',t]),
+    cancelScheduledValues:t=>log.push(['cancel',t]),
+    setValueAtTime:(v,t)=>log.push(['set',v,t]),
+    linearRampToValueAtTime:(v,t)=>log.push(['ramp',v,t])
+  };
+  S.setPianoVolume({context,gain},0);
+  assert.deepEqual(log.splice(0),[['hold',3],['ramp',0,3.024]]);
+  delete gain.cancelAndHoldAtTime;
+  S.setPianoVolume({context,gain},50);
+  assert.deepEqual(log.splice(0),[['cancel',3],['set',.2,3],['ramp',.125,3.024]]);
+  context.state='suspended';
+  S.setPianoVolume({context,gain},100);
+  assert.deepEqual(log,[['cancel',3],['set',.5,3]]);
+});
+
+test('the piano lead follows every score pitch, including repeats and capo changes',()=>{
+  const {houraiOrder,pianoEvents}=vm.runInNewContext(
+    fs.readFileSync(path.join(__dirname,'../hourai-score.js'),'utf8')+'\n({houraiOrder,pianoEvents})');
+  const melody=houraiOrder.flatMap((bar,i)=>pianoEvents(bar).map(n=>({...n,beat:4*i+n.beat})));
+  const samples=new Set();
+  melody.forEach((event,i)=>{
+    if(!event.pitch)return;
+    for (const capo of [0,3,7,12]) {
+      const note=S.pianoNote(melody,i,{capo,spb:.8,length:.8*event.duration});
+      const [root,name]=S.pianoRoots[note.index];
+      samples.add(name);
+      assert.ok(Math.abs(root+12*Math.log2(note.rate)-event.pitch-capo)<1e-8);
+      assert.ok(note.hold>0 && note.fade>0 && note.level>0 && note.offset>=0);
+    }
+  });
+  assert.equal(samples.size,S.pianoRoots.length);
+  for(const name of samples)assert.ok(fs.existsSync(path.join(__dirname,'../piano-samples',name+'.mp3')));
+});
+
+test('piano phrases separate repeated notes, connect legato, and lift the lead over strums',()=>{
+  const melody=[60,60,60,62,64,0].map((pitch,i)=>({pitch,beat:i,duration:i===3?.25:1}));
+  const note=(i,strum=false)=>S.pianoNote(melody,i,{spb:1,length:melody[i].duration,capo:3,strum});
+  assert.ok(note(0).hold<1 && note(0).fade<note(3).fade);
+  assert.ok(note(1).level<note(2).level);
+  assert.ok(note(3).fade<note(2).fade && note(2).fade<note(4).fade);
+  assert.equal(note(4).hold,1);
+  assert.equal(note(2,true).rate,note(2).rate);
+  assert.ok(Math.abs(20*Math.log10(note(2,true).level/note(2).level)-2.4)<1e-8);
+});
+
+test('seeking into a piano note preserves sample age and fades before the recording ends',()=>{
+  const record=[],start=[],stop=[];
+  const gain={setValueAtTime:(v,t)=>record.push([v,t]),linearRampToValueAtTime:(v,t)=>record.push([v,t])};
+  const ctx={
+    createBufferSource:()=>({playbackRate:{},connect(){},start:(...args)=>start.push(args),stop:t=>stop.push(t)}),
+    createBiquadFilter:()=>({frequency:{},Q:{},gain:{},connect(){}}),
+    createGain:()=>({gain,connect(){}})
+  };
+  const note={index:0,offset:.01,rate:1.25,level:1,lift:.3,hold:3,fade:.4,treble:-1};
+  const play=age=>S.playPiano(ctx,{},[{duration:2.51}],note,5,age);
+  assert.equal(play(.5),6.5);
+  assert.deepEqual(start,[[5,.635]]);
+  assert.deepEqual(stop,[6.5]);
+  assert.equal(record[0][0],0);
+  assert.ok(record.at(-1)[0]<1e-8 && Math.abs(record.at(-1)[1]-6.5)<1e-8);
+  assert.equal(play(2.1),5);
+  assert.equal(start.length,1);
+});
