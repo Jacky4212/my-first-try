@@ -117,7 +117,8 @@ const GuitarTabPrint = (() => {
       else if (row.plain) text(row.plain,margin,row.y+13,18,'#cac7dd');
       else row.pair.forEach((entry,i)=>barAt(entry,margin+i*(barWidth+gap),row.y,row.h));
     }
-    text('弦号从上到下为 1 至 6　·　数字为相对品位　·　↓ 下扫　↑ 上扫　× 切音　· 空拍',margin,height-28,15,'#babbd0',490);
+    const down=GuitarRhythms.scoreSymbols('↓'), up=GuitarRhythms.scoreSymbols('↑');
+    text('上方为 1 弦，数字为相对品位　·　'+down+' 下扫 6 → 1　'+up+' 上扫 1 → 6　× 切音　· 空拍',margin,height-28,15,'#babbd0',490);
     return canvas;
   }
   return {render};

@@ -47,7 +47,7 @@ const GuitarWorkbench = (() => {
         const score = document.createElement('span'), edit = document.createElement('span');
         tag.textContent = p.signature;
         name.textContent = p.title;
-        score.textContent = p.steps.map((s,i) => (i && i%p.divisions===0 ? ' ' : '') + s.symbol).join('');
+        score.textContent = p.steps.map((s,i) => (i && i%p.divisions===0 ? ' ' : '') + R.scoreSymbols(s.symbol)).join('');
         edit.textContent = '编辑';
         row.append(tag,name,score,edit);
         row.onclick = () => {
@@ -123,7 +123,7 @@ const GuitarWorkbench = (() => {
         const button = document.createElement('button');
         button.dataset.symbol = key;
         const icon = document.createElement('b');
-        icon.textContent = key;
+        icon.textContent = R.scoreSymbols(key);
         button.append(icon, options[key]);
         button.setAttribute('aria-pressed',String(tool === key));
         button.onclick = () => {
@@ -175,7 +175,7 @@ const GuitarWorkbench = (() => {
         button.setAttribute('aria-label','第 ' + (i+1) + ' 格，' + actions[symbol]);
         const number = document.createElement('span'), icon = document.createElement('b');
         number.textContent = count;
-        icon.textContent = symbol;
+        icon.textContent = R.scoreSymbols(symbol);
         button.append(number, icon);
         button.onclick = () => {
           change({symbols:symbols.slice(0,i) + (symbol === tool ? '·' : tool) + symbols.slice(i+1)});

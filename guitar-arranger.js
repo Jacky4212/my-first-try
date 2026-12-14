@@ -73,11 +73,66 @@ const GuitarArranger = (() => {
     return {meta, sections};
   }
 
-  function timeline(score, defaultPattern) {
+  // Song-local definitions are separate from the editable ChordPro source.
+  // Updating a menu or a chord dictionary must not transpose old work. A
+  // newly inserted chord or preset still uses the current app's defaults.
+  function music(saved, lookup) {
+    const R=GuitarRhythms, chords=new Map(), presets=new Map(), names=new Map();
+    if (saved?.version===1) {
+      for (const [name,strings] of Object.entries(saved.chords || {})) {
+        if (!Array.isArray(strings) || strings.length!==6 ||
+            strings.some(f=>!Number.isInteger(f) || f < -1 || f>24)) continue;
+        const frets=strings.filter(f=>f>0);
+        chords.set(name,{name,strings,baseFret:Math.max(...frets)>5 ? Math.min(...frets) : 1});
+      }
+      for (const def of Array.isArray(saved.presets) ? saved.presets : []) {
+        const p=R.fromPin(def);
+        if (!p) continue;
+        presets.set(p.id,p);
+        names.set(p.name,p);
+        if (Array.isArray(def.aliases)) {
+          for (const alias of def.aliases) if (typeof alias==='string' && alias) names.set(alias,p);
+        }
+      }
+    }
+    const chord=name=>chords.get(name) || lookup(name);
+    const byId=id=>presets.get(Number(id ?? 0)) || R.byId(id);
+    const byName=value=>names.get(value) || R.byName(value);
+
+    function capture(id,sections) {
+      const shapes=Object.create(null), used=new Map();
+      function addPreset(pattern,alias) {
+        if (!pattern || pattern.custom) return; // custom IDs include the notes
+        if (!used.has(pattern.id)) used.set(pattern.id,R.pin(pattern));
+        const def=used.get(pattern.id);
+        if (alias && alias!==pattern.name) {
+          def.aliases ||= [];
+          if (!def.aliases.includes(alias)) def.aliases.push(alias);
+        }
+      }
+      function addChord(name) {
+        if (!name || name.startsWith('@') || name===GuitarParts.noChord || shapes[name]) return;
+        const shape=chord(name);
+        if (shape) shapes[name]=shape.strings.slice();
+      }
+      addPreset(byId(id));
+      for (const section of sections) {
+        if (section.style) addPreset(byName(section.style.value),section.style.value);
+        for (const line of section.lines) for (const part of line.segments || []) {
+          addChord(part.chord);
+          for (const step of part.tab?.steps || []) addChord(step.chord);
+        }
+      }
+      return {version:1,chords:shapes,presets:Array.from(used.values())};
+    }
+    return {chord,byId,byName,capture};
+  }
+
+  function timeline(score, defaultPattern, byName=GuitarRhythms.byName) {
     const items = [];
     let elapsed = 0, bar = 1;
     score.sections.forEach((section, index) => {
-      section.pattern = GuitarRhythms.byName(section.style?.value) || defaultPattern;
+      section.pattern = byName(section.style?.value) || defaultPattern;
       section.items = [];
       let start = elapsed, previous = section.pattern;
       for (const line of section.lines) {
@@ -140,6 +195,27 @@ const GuitarArranger = (() => {
     return GuitarParts.strokeNotes(steps, item.duration, shape, capo, tempo);
   }
 
+  // Keep the same notes, voicings and stroke spacing as full playback.
+  // A chord can straddle a bar line. Only attacks in [start,end) belong here.
+  function barNotes(bar,capo,tempo,resolve,tick=0) {
+    const start=tick/GuitarTab.TICKS;
+    const notes=[];
+    for (const item of bar.items) {
+      // A fast strum can still be crossing strings in a following rest.
+      // Start with the first written attack, not a late string of that strum.
+      const first=bar.cells.find(c=>c.item===item && c.tick>=tick && c.action.symbol!=='·');
+      if (!first) continue;
+      const shape=item.single ? null : resolve(item.chord)?.strings;
+      if (!shape && !item.single) throw new Error('无法识别和弦 '+item.chord);
+      for (const note of notesFor(item,shape,capo,tempo,resolve)) {
+        const beat=item.beat-bar.beat+note.beat;
+        if (beat<first.tick/GuitarTab.TICKS-1e-8 || beat>=bar.duration) continue;
+        notes.push({...note,beat:Math.max(0,beat-start),duration:Math.min(note.duration,bar.duration-beat)});
+      }
+    }
+    return notes;
+  }
+
   // Use the same chord durations as a draft for both kinds of audition.
   // In particular "Em:2 C:2" changes the bass halfway through a 4/4 bar.
   function previewTrack(text,pattern,chord) {
@@ -172,7 +248,11 @@ const GuitarArranger = (() => {
     return bars;
   }
 
-  function mount({chord, example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue, onStop, onHear, isPlaying, onWorkbench}) {
+  function mount({
+    chord, patternById=GuitarRhythms.byId, patternByName=GuitarRhythms.byName,
+    example, openExample, drawDiagram, onEdit, onPlay, onBeatPlay, onCue,
+    onStop, onHear, barPreview, isPlaying, onWorkbench
+  }) {
     const byId = id => document.getElementById(id);
     const source = byId('ctEText'), sheet = byId('arrSheet'), scroll = byId('arrScroll');
     const selection = byId('arrSelection'), target = byId('arrTarget');
@@ -215,7 +295,7 @@ const GuitarArranger = (() => {
         score.sections.push({label:'', type:'verse', start:end, body:end, end, lines:[]});
       }
       activeSection = Math.min(activeSection, score.sections.length - 1);
-      track = timeline(score, GuitarRhythms.byId(style.value));
+      track = timeline(score,patternById(style.value),patternByName);
       track.bars = GuitarTab.tracks(track.items,chord);
       track.labels = [];
       for (const bar of track.bars) {
@@ -259,7 +339,7 @@ const GuitarArranger = (() => {
       to.push(historyEntry());
       const state = from.pop();
       source.value = state.text;
-      if (state.pattern!==style.value) GuitarRhythms.fill(style,GuitarRhythms.byId(state.pattern));
+      if (state.pattern!==style.value) GuitarRhythms.fill(style,patternById(state.pattern));
       activeSection = state.section;
       clearTarget();
       textGroup = null;
@@ -659,7 +739,7 @@ const GuitarArranger = (() => {
         const pattern = el('select');
         pattern.setAttribute('aria-label', '本段节奏');
         pattern.className = 'arr-section-rhythm';
-        fillSectionMenu(pattern, GuitarRhythms.byName(sec.style?.value));
+        fillSectionMenu(pattern, patternByName(sec.style?.value));
         const previous = pattern.value;
         pattern.onchange = () => {
           if (pattern.value === 'compose') {
@@ -667,7 +747,7 @@ const GuitarArranger = (() => {
             onWorkbench(index, sec);
             return;
           }
-          const selected = GuitarRhythms.byId(pattern.value);
+          const selected = patternById(pattern.value);
           changeStyle(index, pattern.value === '' ? '' : selected.custom ? selected.id : selected.name);
         };
         pattern.title = '本段节奏 · ' + sec.pattern.name;
@@ -911,7 +991,7 @@ const GuitarArranger = (() => {
     }
 
     const tabs = GuitarTabEditor.mount({
-      chord, drawDiagram, hear:onHear, play:onBeatPlay, isPlaying, renderLyric, setPalette, reveal,
+      chord, patternById, drawDiagram, hear:onHear, play:onBeatPlay, barPreview, isPlaying, renderLyric, setPalette, reveal,
       track:()=>track, apply:applyTab, rhythmReset, barAction,
       cancelEntry(entry) { if (textGroup===entry) restore(undo,[]); },
       onSelect(index,beat) {
@@ -986,15 +1066,16 @@ const GuitarArranger = (() => {
         clearTarget(); render();
       },
       track:() => track, sections:() => score.sections, mark, keyboard, displayName,
+      previewBar:tabs.previewBar,
       setSectionPattern(index, pattern) { changeStyle(index,pattern.id); },
       refreshRhythms() {
         for (const select of sheet.querySelectorAll('.arr-section-rhythm')) {
-          fillSectionMenu(select,select.value === '' ? null : GuitarRhythms.byId(select.value));
+          fillSectionMenu(select,select.value === '' ? null : patternById(select.value));
         }
       },
       hasDialog:() => options.open || paste.open || !!layout.querySelector('dialog[open]')
     };
   }
 
-  return {parse, timeline, notesFor, chordBars, previewTrack, mount};
+  return {parse, music, timeline, notesFor, barNotes, chordBars, previewTrack, mount};
 })();

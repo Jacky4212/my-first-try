@@ -253,7 +253,6 @@
 #ctOvl .tab-presets button { background: transparent; font-size: 13px; }
 #ctOvl .tab-presets button[aria-pressed="true"] { color: var(--blue); border-color: #6998bc; background: #293950; }
 .tab-beat-foot { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; }
-#ctOvl .tab-beat-foot .tab-audition { color: var(--play); padding-left: 2px; }
 #ctOvl .tab-beat-foot .tab-hear[aria-pressed="true"] { color: var(--blue); }
 .tab-hear[aria-pressed="false"] { text-decoration: line-through; }
 .tab-caption, .tab-none { font-size: 13px; color: var(--muted); line-height: 1.7; }
@@ -541,9 +540,6 @@
 .tab-note .gi { width: 15px; height: 15px; }
 #ctOvl .tab-inspector-head .tab-done { margin-left:auto; padding-inline:12px; }
 #ctOvl .tab-inspector-head strong { flex:none; padding:0 8px; }
-#ctOvl .tab-beat-foot .tab-audition { min-width:0; flex:0 1 auto; }
-.tab-audition span { overflow:hidden; text-overflow:ellipsis; }
-#ctOvl .tab-beat-foot .tab-hear { padding-inline:5px; }
 @media (max-width: 820px), (max-height: 740px) {
   .tab-note { min-height: 34px; margin-block: 4px; }
   #ctOvl #tabInspector .tab-note button { min-height: 33px; }
@@ -601,4 +597,36 @@
   #ctOvl #ctEView.new-score .tab-start-heading { margin-bottom: 5px; }
   #ctOvl #ctEView.new-score .tab-example { padding-top: 0; }
   #ctOvl #ctEView.new-score .tab-start-buttons { margin-top: 6px; }
+}
+
+/* Keep the three audition ranges together, even on the narrow side rail. */
+#ctOvl .tab-beat-foot {
+  container: auditions / inline-size;
+  display: grid; grid-template-columns: auto auto auto auto; gap: 3px; align-items: center;
+}
+#ctOvl #tabInspector .tab-beat-foot button {
+  padding-inline: 5px; gap: 4px; white-space: nowrap; min-width: 0;
+}
+#ctOvl #tabInspector .tab-beat-foot :is(.tab-audition,.tab-audition-bar) { color: var(--play); }
+.tab-audition-bar .gi { width: 15px; height: 15px; fill: currentColor; }
+#ctOvl #tabInspector .tab-beat-foot .tab-audition-bar[aria-pressed="true"] {
+  color: var(--dark-text); background: var(--play);
+}
+#ctOvl #tabInspector .tab-beat-foot .tab-hear { position: relative; }
+#ctOvl #tabInspector .tab-beat-foot .tab-hear .gi { display: inline-block; width: 18px; height: 18px; }
+@container auditions (max-width: 415px) {
+  #ctOvl #tabInspector .tab-beat-foot .tab-hear span { display: none; }
+  #ctOvl #tabInspector .tab-beat-foot .tab-hear[aria-pressed="false"]::after {
+    content: ""; position: absolute; width: 21px; border-top: 2px solid currentColor; transform: rotate(-45deg);
+  }
+}
+@container auditions (max-width: 358px) {
+  #ctOvl #tabInspector .tab-beat-foot button { padding-inline: 3px; font-size: 12px; }
+  #ctOvl #tabInspector .tab-beat-foot .tab-audition-bar:not([aria-pressed="true"]) .gi { display:none; }
+}
+@container auditions (max-width: 275px) {
+  #ctOvl #tabInspector .tab-beat-foot button { padding-inline: 1px; gap: 2px; }
+  #ctOvl #tabInspector .tab-beat-foot button[data-short] span { display:none; }
+  #ctOvl #tabInspector .tab-beat-foot button[data-short]::after { content:attr(data-short); }
+  #ctOvl #tabInspector .tab-beat-foot button[data-short] .gi { display:inline-block; width:13px; height:13px; }
 }

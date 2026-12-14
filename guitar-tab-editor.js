@@ -63,11 +63,14 @@ const GuitarTabEditor = (() => {
   function glyph(cell) {
     const symbol = cell.action.symbol;
     if (symbol==='·') return '·';
-    if (T.isStrum(symbol)) return symbol==='⇓'?'↓':symbol;
+    if (T.isStrum(symbol)) return GuitarRhythms.scoreSymbols(symbol==='⇓'?'↓':symbol);
     return cell.strings.length===1 ? '单音' : '同拨';
   }
+  function strokeLabel(symbol) {
+    return GuitarRhythms.scoreSymbols(symbol)+(symbol==='↑'?' 上扫':' 下扫');
+  }
   function sweepLabel(from,to) {
-    return (from>to?'↓ 下扫':'↑ 上扫')+'  '+from+' → '+to+' 弦';
+    return strokeLabel(from>to?'↓':'↑')+'  '+from+' → '+to+' 弦';
   }
 
   // Show the prospective frets on the real staff, without touching its
@@ -181,8 +184,9 @@ const GuitarTabEditor = (() => {
     const monitor = byId('arrMonitor'), status = byId('ctAudioStatus');
     const getBar = index => track().bars[index];
     let selected, lastCell, lastPlaying, lastBar, dragFrom;
-    let rapid=false, finished=false, activeString=0;
+    let rapid=false, finished=false, activeString=0, previewScope=null;
     function clear() {
+      api.barPreview.stop();
       cancelSweep?.();
       rapid=finished=false;
       activeString=0;
@@ -571,8 +575,9 @@ const GuitarTabEditor = (() => {
         button.disabled=disabled;
         row.append(button);
       }
-      key(strums,'↓ 下扫',{symbol:'↓'},'ArrowDown');
-      key(strums,'↑ 上扫',{symbol:'↑'},'ArrowUp');
+      // Continuous input follows the arrow the musician sees on the tab.
+      key(strums,strokeLabel('↓'),{symbol:'↓'},'ArrowUp');
+      key(strums,strokeLabel('↑'),{symbol:'↑'},'ArrowDown');
       key(strums,'× 切音',{symbol:'×'},'x');
       key(strums,'· 空拍',{symbol:'·'},'0');
       key(picks,'低音',{symbol:'低'},'b');
@@ -616,6 +621,24 @@ const GuitarTabEditor = (() => {
       event.preventDefault();
       if (!event.repeat) action.click();
       return true;
+    }
+    function setBarButton(button) {
+      const on=button.dataset.scope===previewScope;
+      const tail=button.dataset.scope==='tail';
+      const label=on?'停止试听':tail?'从这格到节末':'试听这一小节';
+      pressed(button,on);
+      button.setAttribute('aria-label',label);
+      button.dataset.short=on?'停止':tail?'到节末':'整小节';
+      button.title=tail && !on?'从选中格试听到本小节结束':label;
+      button.replaceChildren(svg(on?'stop':'play'),el('span','',label));
+    }
+    function previewBar(active,beat=0) {
+      const scope=active?.scope || null;
+      if (previewScope!==scope) {
+        previewScope=scope;
+        inspector.querySelectorAll('.tab-audition-bar').forEach(setBarButton);
+      }
+      mark(active ? active.start+beat : null);
     }
     function inspect(bar,c) {
       const action = c.action, symbol = action.symbol, mode = modeOf(symbol);
@@ -677,7 +700,7 @@ const GuitarTabEditor = (() => {
           const next=keep && strings.length ? T.voicing(sign,strings,fixed) : {symbol:sign==='拨'?'低':sign};
           change(bar,c,next);
         },name);
-        if (T.isStrum(sign)) button.dataset.stroke=sign;
+        if (T.isStrum(sign)) button.dataset.stroke=GuitarRhythms.scoreSymbols(sign);
         modes.append(pressed(button,chosen));
       }
       const body = el('div','tab-beat-body');
@@ -733,10 +756,21 @@ const GuitarTabEditor = (() => {
         pressed(listen,monitor.checked);
         if (monitor.checked) audition(bar,c);
       },'点选听音','volume'),monitor.checked);
-      const briefing = btn('tab-audition',mode==='空拍'?'空拍':'试听这一格',()=>audition(bar,c,true),'试听这一格','play');
+      const briefing = btn('tab-audition','试听这一格',()=>audition(bar,c,true),'试听这一格','play');
+      briefing.dataset.short='这一格';
       briefing.title=T.describe(c);
       briefing.disabled=mode==='空拍';
-      foot.append(briefing,listen);
+      foot.append(briefing);
+      for (const scope of ['bar','tail']) {
+        const tick=scope==='tail' ? c.tick : 0;
+        const measure=btn('tab-audition-bar','',()=>api.barPreview.play(bar.index,tick,scope));
+        measure.dataset.scope=scope;
+        setBarButton(measure);
+        measure.disabled=!bar.cells.some(slot=>slot.tick>=tick && slot.action.symbol!=='·');
+        if (measure.disabled) measure.title='没有可试听的音符';
+        foot.append(measure);
+      }
+      foot.append(listen);
       const tools=rapid ? [rapidPanel(bar,c)] : [modes,body];
       inspector.replaceChildren(head,meta,...tools,note,foot);
     }
@@ -807,7 +841,7 @@ const GuitarTabEditor = (() => {
       const isBar = !!bar;
       const {d,close} = dialog(isBar?'小节节奏':'选择节奏型');
       const style = byId('ctPattern');
-      let signature = isBar ? bar.pattern.signature : GuitarRhythms.byId(style.value).signature;
+      let signature = isBar ? bar.pattern.signature : api.patternById(style.value).signature;
       const meta = el('div','tab-style-meta');
       if (!isBar) {
         meta.append(el('span','','拍号'),menu('选择拍号',signatures.map(s=>[s,s]),signature,value=>{
@@ -822,7 +856,7 @@ const GuitarTabEditor = (() => {
       }
       const tabs = el('div','tab-preset-tabs'), list = el('div','tab-style-list');
       let category = (isBar ? bar.cells.some(c=>T.isStrum(c.action.symbol)) :
-        /[↓↑⇓×]/.test(GuitarRhythms.byId(style.value).symbols)) ? '扫弦' : '指弹';
+        /[↓↑⇓×]/.test(api.patternById(style.value).symbols)) ? '扫弦' : '指弹';
       function show() {
         tabs.replaceChildren(); list.replaceChildren();
         const groups = ['扫弦','指弹','我的节奏'];
@@ -847,7 +881,7 @@ const GuitarTabEditor = (() => {
             }
           },pattern.title);
           const label = el('span','tab-preset-label',pattern.title);
-          const symbols = el('span','tab-symbols',pattern.symbols.split('').join(' '));
+          const symbols = el('span','tab-symbols',GuitarRhythms.scoreSymbols(pattern.symbols).split('').join(' '));
           b.append(label,symbols,svg('right'));
           if (isBar ? pattern.title===rhythmName(bar) : String(pattern.id)===style.value) pressed(b,true);
           list.append(b);
@@ -1023,7 +1057,7 @@ const GuitarTabEditor = (() => {
       const bar = getBar(Number(lastCell.closest('.tab-bar').dataset.bar));
       inspect(bar,T.cellAt(bar.cells,Number(lastCell.dataset.tick)));
     }
-    return {clear,mark,renderBar,select,example,choosePattern,refreshPitch,shortcut,
+    return {clear,mark,previewBar,renderBar,select,example,choosePattern,refreshPitch,shortcut,
       get rapid(){return rapid;},get finished(){return finished;},
       get editing(){return !!selected;}, get target(){return lastCell;}};
   }

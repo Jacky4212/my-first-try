@@ -4,11 +4,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const modules = ['guitar-rhythms','guitar-parts','guitar-tab','guitar-arranger'];
+const modules = ['guitar-rhythms','guitar-parts','guitar-tab','guitar-arranger','guitar-tab-editor'];
 const source = modules.map(name => fs.readFileSync(path.join(__dirname,'..',name+'.js'),'utf8')).join('\n');
 const html = fs.readFileSync(path.join(__dirname,'..','guitar.html'),'utf8');
 const known = vm.runInNewContext(html.match(/var CHORD_DEFS = \{[^]*?\n\};/)[0]+'\nCHORD_DEFS');
-const {R,P,T,A} = vm.runInNewContext(source+'\n({R:GuitarRhythms,P:GuitarParts,T:GuitarTab,A:GuitarArranger})');
+const {R,P,T,A,Editor} = vm.runInNewContext(source+'\n({R:GuitarRhythms,P:GuitarParts,T:GuitarTab,A:GuitarArranger,Editor:GuitarTabEditor})');
 const chord = name => P.chord(name,known);
 function read(text,id=0) {
   const score = A.parse(text);
@@ -357,6 +357,7 @@ test('drag endpoints choose all and only the strings swept in performance order'
       const {track,bars}=read(out);
       const updated=bars[0].cells[1];
       assert.equal(stroke.symbol,from>to?'↓':'↑');
+      assert.equal(Editor.glyph(updated),from>to?'↑':'↓');
       assert.deepEqual(Array.from(updated.strings),order);
       const notes=sound(track.items[0],2).filter(n=>n.beat<1);
       assert.deepEqual(Array.from(notes,n=>n.string),order);
@@ -392,4 +393,141 @@ test('a drag retains manual frets in range and replaces just one beat, including
   assert.equal(T.fret(reread.cells[1],4),0);
   assert.equal(T.fret(reread.cells[3],4),7);
   assert.equal(T.fret(reread.cells[0],2),9);
+});
+
+test('tab arrows point to the last sounding string without flipping stored strokes',()=>{
+  const raw='G|4/4;0:↓654321,6:↑654321,12:↓6543,18:↑6543,24:⇓,30:×,36:·,42:品2.7';
+  const {bars,track}=read('['+raw+']');
+  const cells=bars[0].cells;
+  assert.deepEqual(Array.from(cells,Editor.glyph),['↑','↓','↑','↓','↑','×','·','单音']);
+  const notes=sound(track.items[0]);
+  const order=['654321','123456','6543','3456','654'];
+  for (const [i,expected] of order.entries()) {
+    const sounding=notes.filter(n=>n.beat>=i*.5 && n.beat<(i+1)*.5);
+    assert.equal(strings(sounding),expected);
+    assert.equal(Editor.glyph(cells[i]),sounding[0].string>sounding.at(-1).string?'↑':'↓');
+    assert.match(T.describe(cells[i]),Editor.glyph(cells[i])==='↑'?/^下扫/:/^上扫/);
+  }
+  const {base,tab}=T.decode(raw);
+  assert.equal(T.encode(base,tab),raw);
+});
+
+test('pattern menus and legends use the same string directions as the staff',()=>{
+  const p=R.custom('4/4','方向练习','↓·↑·⇓×·低');
+  assert.equal(R.scoreSymbols(p.symbols),'↑·↓·⇑×·低');
+  assert.match(R.describe(p),/↑ 下扫.*↓ 上扫.*⇑ 扫低音弦/);
+  assert.equal(p.symbols,'↓·↑·⇓×·低');
+  assert.equal(p.id,'4/4 · 方向练习 | ↓·↑·⇓×·低');
+  for (const pattern of R.list) {
+    const {bars}=read('[G]',pattern.id);
+    for (const c of bars[0].cells) {
+      if (!T.isStrum(c.action.symbol) || c.action.symbol==='×' || c.strings.length<2) continue;
+      assert.equal(Editor.glyph(c),c.strings.at(-1)<c.strings[0]?'↑':'↓',pattern.name);
+    }
+  }
+});
+
+test('bar and tail previews keep the score pitches, capo, stroke order and timing, and stop at the bar', () => {
+  const text = '[N.C.|4/4;0:品6.0][G|4/4;0:品5.2,6:·,12:品4.3,15:品3.4,18:↑21.1=2/2=1,24:Am>低,36:品1.12,42:·]我的谱[BadChord]';
+  const {bars} = read(text);
+  const at = tick => A.barNotes(bars[1],2,90,chord,tick);
+  const full = at(0);
+  assert.deepEqual(Array.from(full,n=>n.pitch),[49,55,61,68,62,47,78]);
+  assert.equal(strings(full),'5431251');
+  assert.deepEqual(Array.from(at(15),n=>[n.pitch,n.beat]),Array.from(full.slice(2),n=>[n.pitch,n.beat-1.25]));
+  assert.equal(at(6)[0].beat,.5); // don't quantise a selected rest away
+  assert.equal(at(42).length,0);
+  assert.throws(()=>A.barNotes(bars[2],0,90,chord),/BadChord/);
+  assert.equal(A.barNotes(read('[N.C.]').bars[0],0,90,chord).length,0);
+  const quick=read('[G|6/8;0:↓,2:·,4:品1.12,6:·,12:·]').bars[0];
+  assert.equal(strings(A.barNotes(quick,0,300,chord,2)),'1');
+  const split=read('[BadChord:2][C:2]').bars[0];
+  assert.ok(A.barNotes(split,0,90,chord,24).length>0);
+});
+
+test('bar preview excludes earlier attacks in split chords and handles compound meter and single notes', () => {
+  for (const [src,id] of [['[C:3][G:3][Am:2]',24],['[@E4:1][@R:1][@A3:2][D]',2],
+    ['[Am][G/B]',13],['[G][Em]',29],['[Em][C]',9],['[F][C]',17]]) {
+    const {track,bars} = read(src,id);
+    const notes = track.items.flatMap(it=>Array.from(sound(it,3),n=>({...n,beat:it.beat+n.beat})));
+    for (const bar of bars) for (const cell of bar.cells) {
+      const start=bar.beat+cell.tick/T.TICKS;
+      const expected=notes.filter(n=>n.beat>=start-1e-8 && n.beat<bar.beat+bar.duration-1e-8);
+      const actual=A.barNotes(bar,3,90,chord,cell.tick);
+      assert.equal(actual.length,expected.length,src+' @ '+start);
+      actual.forEach((n,i)=>{
+        assert.equal(n.pitch,expected[i].pitch);
+        assert.equal(n.string,expected[i].string);
+        assert.ok(Math.abs(n.beat+start-expected[i].beat)<1e-8);
+        assert.ok(n.duration>0 && start+n.beat+n.duration<=bar.beat+bar.duration+1e-8);
+      });
+    }
+  }
+});
+
+// These checks deliberately change the dictionary after saving the score.
+// Saved definitions must also cover a chord change inside an extended token,
+// a retired section name, custom fingerings, capo, rests and a swing preset.
+test('an arrangement keeps its notes and lyric positions when the catalogue changes', () => {
+  const text = '[C]风吹 [G/B]树梢  \n[C|4/4;0:↓54321.1=3,6:↑123,12:Am>拨51,18:品2.13,24:·,36:品1.0]手写\n' +
+    '{start_of_chorus: 副歌}\n{rhythm: 6/8 · 指弹分解}\n[Am]月光[@C4:1]🎵[@R:1]';
+  const original = A.music(null,chord);
+  function render(settings) {
+    const score=A.parse(text);
+    const track=A.timeline(score,settings.byId(9),settings.byName);
+    return JSON.stringify(track.items.map(item=>[item.text,item.beat,item.duration,
+      A.notesFor(item,item.single?null:settings.chord(item.chord).strings,3,67,settings.chord)]));
+  }
+  const before=render(original);
+  const copy=JSON.parse(JSON.stringify(original.capture(9,A.parse(text).sections)));
+  assert.deepEqual(Object.keys(copy.chords).sort(),['Am','C','G/B']);
+  assert.deepEqual(copy.presets.map(p=>p.id),[9,13]);
+  const later=A.music(copy,n=>chord(n==='D'?'D':'Em'));
+  assert.equal(render(later),before);
+  assert.equal(later.chord('D').name,'D');
+  assert.equal(later.byName('6/8 · 指弹分解').id,13);
+  const missing=copy.presets[0];
+  missing.id=808;
+  const revived=A.music(copy,chord).byId('808');
+  assert.equal(revived.signature,'4/4');
+  assert.deepEqual(Array.from(revived.steps,s=>T.ticks(s.beat)),[0,8,12,20,24,32,36,44]);
+  const personal=R.custom('4/4','我的指弹','低123双321');
+  assert.equal(later.byId(personal.id).symbols,personal.symbols);
+  assert.deepEqual(JSON.parse(JSON.stringify(later.capture(9,A.parse(text).sections))),
+    JSON.parse(JSON.stringify(original.capture(9,A.parse(text).sections))));
+});
+
+test('saved presets round-trip every published ID without changing the written score', () => {
+  for (let id=0;id<=40;id++) {
+    const p=R.byId(id);
+    assert.equal(p.id,id);
+    const pin=JSON.parse(JSON.stringify(R.pin(p)));
+    assert.equal(R.fromPin(pin),p);
+    const different=R.fromPin({...pin,symbols:'1'.repeat(pin.symbols.length)});
+    assert.equal(different.id,id);
+    assert.equal(different.steps[0].symbol,'1');
+    assert.equal(R.fromPin({...pin,ticks:[1000]}),null);
+  }
+});
+
+// Frozen from f84169b. This catches changes that comparing two passes
+// through the *current* parser and note generator would miss.
+test('pre-snapshot arrangements retain their original pitches, string order and lyric timing', () => {
+  const src='[C:2]明[G/B:2]天  [G|4/4;0:↓6543,6:·,12:↑123,18:·,24:Am>拨521.1=5,36:品6.0]和你\n'+
+    '[@F#4:1]唱[@R:1][@A3:2]歌';
+  const score=A.parse(src), legacy=A.music(null,chord);
+  const restored=A.music(legacy.capture(24,score.sections),chord);
+  for (const music of [legacy,restored]) {
+    const track=A.timeline(A.parse(src),music.byId(24),music.byName);
+    const heard=Array.from(track.items,it=>[
+      it.text,it.beat,it.duration,
+      ...Array.from(A.notesFor(it,it.single?null:music.chord(it.chord).strings,2,71,music.chord),n=>n.pitch+'/'+n.string)
+    ]);
+    assert.deepEqual(heard,[
+      ['明',0,2,'50/5','57/3','62/2','57/3'],
+      ['天  ',2,2,'69/1','57/3','61/2','57/3'],
+      ['和你',4,4,'45/6','49/5','52/4','57/3','69/1','61/2','57/3','47/5','62/2','71/1','42/6'],
+      ['唱',8,1,'68/0'],['',9,1],['歌',10,2,'59/0']
+    ]);
+  }
 });

@@ -78,6 +78,14 @@ const GuitarRhythms = (() => {
   add(15, '4/4 · 旧版', '慢速十六分指弹', '低3212321交3212321');
   add(16, '12/8 · 旧版', '四组三连音', '低32交32低32交32');
 
+  // Files and playback encode the picking hand (↓ goes from 6 to 1).
+  // On a score string 1 is at the top, so its arrows point the other way.
+  // Convert only the symbols being drawn, never a stored pattern or its ID.
+  const scoreArrows = {'↓':'↑','↑':'↓','⇓':'⇑'};
+  function scoreSymbols(symbols) {
+    return symbols.replace(/[↓↑⇓]/gu, symbol => scoreArrows[symbol]);
+  }
+
   const legend = {
     '↓':'下扫', '↑':'上扫', '⇓':'扫低音弦', '·':'延续前音', '×':'切音',
     '低':'按和弦选低音弦', '交':'交替低音', '双':'一、二弦同拨',
@@ -85,7 +93,7 @@ const GuitarRhythms = (() => {
   };
   function describe(pattern) {
     const used = new Set(pattern.steps.map(s => s.symbol));
-    const text = Object.entries(legend).filter(([s]) => used.has(s)).map(([s, gloss]) => s + ' ' + gloss);
+    const text = Object.entries(legend).filter(([s]) => used.has(s)).map(([s, gloss]) => scoreSymbols(s) + ' ' + gloss);
     if (pattern.steps.some(s => /[1-6]/.test(s.symbol))) text.push('数字从最细的发声弦起算');
     return text.join('　');
   }
@@ -165,6 +173,27 @@ const GuitarRhythms = (() => {
     if (added.length) writeLibrary([...added, ...existing]);
     return {added:added.length, skipped:incoming.length-added.length, renamed};
   }
+  // Saved songs pin only the presets they use. Keep the written timing
+  // (including swing) even if the picker later offers a different pattern.
+  // Custom IDs already contain their entire score.
+  function pin(pattern) {
+    const {id,signature,title,symbols,steps}=pattern;
+    return {id,signature,title,symbols,ticks:steps.map(s=>Math.round(s.beat*12))};
+  }
+  function fromPin(value) {
+    if (!Number.isSafeInteger(value?.id) || value.id<0) return null;
+    const {id,signature,title,symbols,ticks}=value;
+    const checked=custom(signature,title,symbols);
+    if (!checked || !Array.isArray(ticks) || ticks.length!==symbols.length ||
+        ticks.some((tick,i)=>!Number.isInteger(tick) || tick<0 || tick>=checked.meter*12 ||
+          (i ? tick<=ticks[i-1] : tick!==0))) return null;
+    const current=ids.get(id);
+    if (current && current.signature===signature && current.symbols===symbols &&
+        current.title===title && current.steps.every((s,i)=>Math.round(s.beat*12)===ticks[i])) return current;
+    const pattern=makePattern(id,signature,title,symbols);
+    pattern.steps.forEach((s,i)=>{s.beat=ticks[i]/12;});
+    return {...pattern,group:'原谱保留',legacy:true};
+  }
   function byId(id) { return decode(id) || ids.get(Number(id)) || ids.get(0); }
   function byName(name) { return names.get(name) || decode(name); }
   function fill(select, selected, {signature, inherit = false} = {}) {
@@ -173,7 +202,11 @@ const GuitarRhythms = (() => {
     const compatible = p => !signature || p.signature === signature;
     if (selected && !compatible(selected)) selected = null;
     const groups = new Map(), choices = [...library(), ...list];
-    if (selected && !choices.some(p => p.id === selected.id)) choices.push({...selected, group:'原谱保留'});
+    if (selected) {
+      const i=choices.findIndex(p=>p.id===selected.id);
+      if (i<0) choices.push({...selected,group:'原谱保留'});
+      else if (selected.legacy) choices[i]=selected;
+    }
     for (const p of choices) {
       if (!compatible(p)) continue;
       if (!groups.has(p.group)) {
@@ -189,5 +222,5 @@ const GuitarRhythms = (() => {
     if (selected) select.value = selected.id;
     else if (!inherit) select.value = 0;
   }
-  return {list, byId, byName, fill, describe, meters, custom, library, save, backup, restore, storeKey};
+  return {list, byId, byName, pin, fromPin, fill, describe, scoreSymbols, meters, custom, library, save, backup, restore, storeKey};
 })();
