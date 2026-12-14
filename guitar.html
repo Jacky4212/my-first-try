@@ -6,11 +6,11 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261214d">
+<link rel="stylesheet" href="guitar-studio.css?v=20261214e">
 <link rel="stylesheet" href="guitar-arranger.css?v=20261214c">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261214a">
 <link rel="stylesheet" href="guitar-player.css?v=20261214a">
-<link rel="stylesheet" href="guitar-tab.css?v=20261214c">
+<link rel="stylesheet" href="guitar-tab.css?v=20261214e">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -291,7 +291,7 @@
       <label class="arr-style"><span>全曲节奏</span><select id="ctPattern" aria-label="全曲节奏"></select></label>
       <button id="arrWorkbench" aria-label="节奏工作台" aria-haspopup="dialog" title="打开节奏工作台"><svg class="gi" aria-hidden="true"><use href="#gi-beat"></use></svg><span>工作台</span></button>
       <output id="ctAudioStatus" role="status"></output>
-      <span id="arrTip" class="arr-tip" hidden>点拍格编辑，播放时点谱跳转</span>
+      <span id="arrTip" class="arr-tip" hidden>点弦输入品位，点拍号改弹法</span>
     </div>
     <div class="arr-workspace">
       <main class="arr-desk">
@@ -311,7 +311,7 @@
           <div id="arrSheet"></div>
           <div id="arrSource" hidden>
             <label for="ctEText">ChordPro 文本</label>
-            <p>[C] 表示一个小节，[G:2] 表示两拍，[@E4:1] 表示一拍单音。竖线后保存拍点和弦位，可在六线谱中点选修改。</p>
+            <p>[C] 表示一个小节，[G:2] 表示两拍，[@E4:1] 表示一拍单音，[N.C.] 表示无和弦。竖线后保存六线谱的节奏和品位。</p>
             <textarea id="ctEText" spellcheck="false" placeholder="在这里粘贴或编辑已有曲谱"></textarea>
           </div>
         </div>
@@ -465,12 +465,12 @@
 
 <script src="guitar-rhythms.js?v=20261214a"></script>
 <script src="guitar-sound.js?v=20261214d"></script>
-<script src="guitar-parts.js?v=20261214c"></script>
+<script src="guitar-parts.js?v=20261214e"></script>
 <script src="guitar-player.js?v=20261214a"></script>
-<script src="guitar-tab.js?v=20261214c"></script>
-<script src="guitar-tab-editor.js?v=20261214c"></script>
+<script src="guitar-tab.js?v=20261214e"></script>
+<script src="guitar-tab-editor.js?v=20261214e"></script>
 <script src="guitar-tab-print.js?v=20261214c"></script>
-<script src="guitar-arranger.js?v=20261214c"></script>
+<script src="guitar-arranger.js?v=20261214e"></script>
 <script src="guitar-workbench.js?v=20261214a"></script>
 <script src="angel-score.js"></script>
 <script src="hourai-score.js?v=20261214a"></script>
@@ -2634,7 +2634,7 @@ function updateWorkbenchSummary(){
 function openWorkbench(origin,{sectionIndex,section,preset,tempo}={}){
   stopRoll();stopMetro();stopDraftAudio();stopPlayback();
   if(origin==='draft' || origin==='section'){
-    var chords=(section || arranger.track()).items.filter(item=>!item.single && resolveChord(item.chord));
+    var chords=(section || arranger.track()).items.filter(item=>!item.single && item.chord!==GuitarParts.noChord && resolveChord(item.chord));
     workbench.open(origin,section?.pattern || GuitarRhythms.byId(ctPattern.value),{
       chords:chords.slice(0,8).map(item=>item.chord+(item.length?':'+item.length:'')).join(' '),
       tempo:ctETempo.value,capo:ctECapo.value,sectionIndex:sectionIndex

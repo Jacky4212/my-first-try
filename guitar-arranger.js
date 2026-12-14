@@ -113,16 +113,17 @@ const GuitarArranger = (() => {
   // in its window is silent, mark the change with a bass note or downstroke.
   function strokesFor(item) {
     const {steps, meter} = item.pattern;
-    if (!item.length) return steps;
+    const blank=item.chord===GuitarParts.noChord;
+    if (!item.length && !blank) return steps;
     const strokes = [];
     for (let start = -item.phase; start < item.duration; start += meter) {
       const barEnd = Math.min(start + meter, item.duration);
       for (const step of steps) {
         const beat = start + step.beat;
-        if (beat >= 0 && beat < item.duration) strokes.push({beat, symbol:step.symbol, barEnd});
+        if (beat >= 0 && beat < item.duration) strokes.push({beat, symbol:blank?'·':step.symbol, barEnd});
       }
     }
-    if (strokes.every(stroke => stroke.symbol === '·')) {
+    if (!blank && strokes.every(stroke => stroke.symbol === '·')) {
       const strum = steps.some(s => '↓↑⇓'.includes(s.symbol));
       return [{beat:0, symbol:strum ? '↓' : '低'}];
     }
@@ -341,7 +342,10 @@ const GuitarArranger = (() => {
       const text = tokens.map(token => '[' + token + ']').join('');
       edit(at, end, prefix + text + suffix, {focusEnd:endOfSection});
       if (view === 'lyrics') reveal(sheet.querySelector('[data-at="' + (at+prefix.length+text.length) + '"]'));
-      if (monitor && tokens.length === 1 && byId('arrMonitor').checked) onHear(single, chord(tokens[0].split(':')[0]));
+      if (monitor && tokens.length===1 && byId('arrMonitor').checked) {
+        const name=tokens[0].split(/[:|]/)[0];
+        if (name!==GuitarParts.noChord) onHear(single,chord(name));
+      }
     }
 
     function setView(name) {
@@ -391,7 +395,7 @@ const GuitarArranger = (() => {
       activeSection = item.section;
       if (!same) {
         selected = item.index;
-        if (byId('arrMonitor').checked) onHear(item.single, item.single ? null : chord(item.chord));
+        if (byId('arrMonitor').checked && item.chord!==GuitarParts.noChord) onHear(item.single, item.single ? null : chord(item.chord));
         if (item.single) {
           setTool('notes');
           byId('ctLength').value = item.duration;
@@ -427,7 +431,7 @@ const GuitarArranger = (() => {
       }
       const tip = byId('arrTip');
       tip.hidden = !track.items.length || view !== 'blocks' || item;
-      tip.textContent = '点拍格编辑，播放时点谱跳转';
+      tip.textContent = '点弦输入品位，点拍号改弹法';
       const name = score.sections[activeSection].label || '主歌';
       target.replaceChildren();
       syncCustom();
@@ -600,14 +604,18 @@ const GuitarArranger = (() => {
         const title=el('h2','','从节奏开始');
         const preset=button(pattern.name,()=>tabs.choosePattern(),'tab-choose','选择节奏型');
         heading.append(title,preset);
-        const begin=tick => {
+        const begin=(tick,string=0,blank=false) => {
           clearTarget(); activeSection=index;
-          addTokens(['C'],false);
+          const token=blank ? GuitarTab.encode(GuitarParts.noChord,{
+            signature:pattern.signature,steps:pattern.steps.map(({beat})=>({beat,symbol:'·'}))
+          }) : 'C';
+          addTokens([token],false);
           const bar=track.bars.find(b=>b.section===index);
-          if (bar) tabs.select(bar,tick);
+          if (bar) tabs.select(bar,tick,{string,sound:!blank});
         };
         const choices=el('div','tab-start-buttons');
-        choices.append(button('＋ 添加 C 小节',()=>begin(0),'tab-begin'));
+        choices.append(button('套用节奏',()=>begin(0),'tab-begin','用当前节奏创建 C 小节'),
+          button('空白小节',()=>begin(0,0,true),'tab-blank','只保留拍格，自由填音'));
         if (!source.value.trim()) choices.append(button('混合弹法示例',()=>{
           if (!undo.length && !redo.length && openExample?.()) return;
           clearTarget();
@@ -616,7 +624,7 @@ const GuitarArranger = (() => {
           scroll.scrollTop=0;
         },'tab-demo','加入四小节指弹与扫弦示例'));
         box.append(heading,tabs.example(pattern,begin),choices);
-        box.append(el('p','','或选一组和弦，一次加入四小节'));
+        box.append(el('p','','点弦输入品位，或用和弦组开始'));
       } else box.append(el('h2','','加入和弦组'));
       const rows = el('div','tab-progressions');
       for (const names of [['C','G','Am','F'], ['G','D','Em','C'], ['Am','F','C','G']]) {
@@ -808,9 +816,19 @@ const GuitarArranger = (() => {
       onStop(); remember(source); read(); onEdit();
     });
     source.addEventListener('blur', () => {textGroup = null;});
-    function applyTab(bar,changes) {
+    function applyTab(bar,changes,entry) {
       const updated = GuitarTab.replace(source.value,changes);
       if (updated===source.value) return;
+      // One in-place edit can include a default note and two typed digits.
+      // Save each change, but keep the input mounted and undo them together.
+      if (entry) {
+        onStop();
+        remember(entry);
+        source.value=updated;
+        read();
+        onEdit();
+        return;
+      }
       const card = byId('tab-bar-'+bar.index);
       const standalone = bar.items.every(item => item.beat>=bar.beat && item.beat+item.duration<=bar.beat+bar.duration);
       // Point edits on long scores replace only this measure. Header, scroll
@@ -895,6 +913,7 @@ const GuitarArranger = (() => {
     const tabs = GuitarTabEditor.mount({
       chord, drawDiagram, hear:onHear, play:onBeatPlay, isPlaying, renderLyric, setPalette, reveal,
       track:()=>track, apply:applyTab, rhythmReset, barAction,
+      cancelEntry(entry) { if (textGroup===entry) restore(undo,[]); },
       onSelect(index,beat) {
         clearTarget();
         activeSection=index;

@@ -5,6 +5,7 @@
 // token lets undo, line moves, copies, lyrics and backups move together.
 // Example: [C|4/4;0:低,6:3,12:拨21,18:·,24:G>↓654,30:↑12,36:×,42:品1.3]
 // In 拨531.1=3 only string 1 is fixed. Strings 5 and 3 follow the chord.
+// N.C. is a free measure without a chord. An empty grid is silent.
 // Multiple overrides use ↓631.1=3/6=0. Keep 品1.3 for older single notes.
 // Twelve ticks per beat represent straight, triplet and compound grids exactly.
 const GuitarTab = (() => {
@@ -19,13 +20,13 @@ const GuitarTab = (() => {
     const base = token.slice(0,split);
     const parts = token.slice(split+1).split(';');
     if (parts.length !== 2 || !Object.hasOwn(GuitarRhythms.meters,parts[0])) return null;
-    if (!/^[A-G][\w#/♯♭()+-]*(?::(?:0\.25|0\.5|1|1\.5|2|3|4))?$/u.test(base)) return null;
+    if (!/^(?:[A-G][\w#/♯♭()+-]*|N\.C\.)(?::(?:0\.25|0\.5|1|1\.5|2|3|4))?$/u.test(base)) return null;
     const signature = parts[0];
     const end = ticks(Number(base.split(':')[1]) || GuitarRhythms.meters[signature]);
     const steps = [];
     let last = -1;
     for (const entry of parts[1].split(',')) {
-      const match = /^(\d{1,2}):(?:([A-G][\w#/♯♭()+-]{0,20})>)?([低交双对齐捏合123456·↓↑⇓×拨品])([1-6]{0,6})(?:\.(\d{1,2}|[1-6]=\d{1,2}(?:\/[1-6]=\d{1,2}){0,5}))?$/u.exec(entry);
+      const match = /^(\d{1,2}):(?:([A-G][\w#/♯♭()+-]{0,20}|N\.C\.)>)?([低交双对齐捏合123456·↓↑⇓×拨品])([1-6]{0,6})(?:\.(\d{1,2}|[1-6]=\d{1,2}(?:\/[1-6]=\d{1,2}){0,5}))?$/u.exec(entry);
       if (!match) return null;
       const [,time,chord,symbol,digits,extra] = match;
       const tick = Number(time);
@@ -77,6 +78,38 @@ const GuitarTab = (() => {
     return {symbol,strings,frets:Object.fromEntries(fixed.map(n=>[n,frets[n]]))};
   }
 
+  // A click adds the chord tone. A typed number pins only this string,
+  // even when the number happens to equal today's chord tone.
+  function editString(cell,string,value='add') {
+    if (!Number.isInteger(string) || string<1 || string>6) throw new RangeError('请选择 1–6 弦');
+    const {action,shape}=cell;
+    const cut=action.symbol==='×';
+    if (value==='add' && cell.strings.includes(string)) return action;
+    if (value===null && !cell.strings.includes(string)) return action;
+    // Selecting or trimming a muted stroke must not turn the other
+    // strings into pitched notes. A typed fret starts a new pluck.
+    if (cut && value===null) return voicing('×',cell.strings.filter(s=>s!==string));
+    const selected=new Set(cut ? [] : cell.strings);
+    const fixed=pins(action);
+    const inherited=shape?.[6-string] ?? -1;
+    if (value===null || (value==='follow' && inherited<0)) {
+      selected.delete(string);
+      delete fixed[string];
+    } else {
+      selected.add(string);
+      if (value==='follow' || value==='add') {
+        if (cell.name===GuitarParts.noChord) fixed[string]=0;
+        else if (inherited>=0) delete fixed[string];
+        else fixed[string]=0; // A normally muted string starts at the open fret.
+      } else {
+        if (!Number.isInteger(value) || value<0 || value>24) throw new RangeError('请输入 0–24 品');
+        fixed[string]=value;
+      }
+    }
+    const symbol=cut || !isStrum(action.symbol) ? '拨' : action.symbol==='↑' ? '↑' : '↓';
+    return voicing(symbol,selected,fixed);
+  }
+
   // Prefer the written strings. At the ends of the fretboard, move only
   // fixed notes and never put two notes on one string or steal a chord note.
   function shiftVoicing(step,delta) {
@@ -113,10 +146,11 @@ const GuitarTab = (() => {
     const parsed = decode(token);
     if (!parsed) return null;
     parsed.tab.steps=parsed.tab.steps.map(step=>{
-      if (step.chord) step.chord = shiftChord(step.chord);
+      if (step.chord && step.chord!==GuitarParts.noChord) step.chord = shiftChord(step.chord);
       return shiftVoicing(step,delta);
     });
-    return encode(shiftChord(parsed.base),parsed.tab);
+    const base=parsed.base.split(':')[0]===GuitarParts.noChord ? parsed.base : shiftChord(parsed.base);
+    return encode(base,parsed.tab);
   }
   function locate(pitch,preferred) {
     const strings = [preferred,1,2,3,4,5,6].filter(Boolean);
@@ -167,7 +201,7 @@ const GuitarTab = (() => {
     for (const item of items) {
       const {pattern,beat,phase,duration} = item;
       const steps = stepsFor(item);
-      let name = item.single ? 'C' : item.chord;
+      let name = item.single ? GuitarParts.noChord : item.chord;
       for (let start=beat-phase; start<beat+duration; start+=pattern.meter) {
         let bar = bars.at(-1);
         if (!bar || bar.beat !== start) {
@@ -215,6 +249,12 @@ const GuitarTab = (() => {
     const boundary = bar.cells.find(c => c.tick>cell.tick && c.change);
     return bar.cells.map(c => {
       if (!whole && (c.tick<cell.tick || c.tick>=boundary?.tick)) return c;
+      // Removing the chord label must not change any already written pitch.
+      if (name===GuitarParts.noChord && c.shape && c.strings.length) {
+        const fixed=Object.fromEntries(c.strings.map(s=>[s,fret(c,s)]));
+        const sign=isStrum(c.action.symbol) ? (c.action.symbol==='⇓'?'↓':c.action.symbol) : '拨';
+        return {...c,name,action:voicing(sign,c.strings,fixed)};
+      }
       return {...c,name,action:fitShape(c.action,shape)};
     });
   }
@@ -276,7 +316,7 @@ const GuitarTab = (() => {
         continue;
       }
       const offset = ticks(bar.beat-item.beat), limit = offset+ticks(bar.duration);
-      let name = item.single ? 'C' : item.chord;
+      let name = item.single ? GuitarParts.noChord : item.chord;
       const before = stepsFor(item).map(step => {
         if (step.chord) name = step.chord;
         return {tick:ticks(step.beat),name,action:actionOf(step)};
@@ -321,11 +361,12 @@ const GuitarTab = (() => {
   function fret(cell,string) {
     return GuitarParts.fretFor(cell.action,string,cell.shape);
   }
+  function chordLabel(name) { return name===GuitarParts.noChord ? '无和弦' : name; }
   function nameOf(item) {
-    if (!item.single) return item.chord;
+    if (!item.single) return chordLabel(item.chord);
     return item.single.rest ? '休止' : item.chord.slice(1).split(':')[0];
   }
-  function label(cell) { return cell.item.single ? nameOf(cell.item) : cell.name; }
+  function label(cell) { return cell.item.single ? nameOf(cell.item) : chordLabel(cell.name); }
   return {TICKS,ticks,head,isStrum,voicing,pins,pinned,decode,encode,transpose,locate,playSteps,tracks,cellAt,
-    changeAction,changeChord,retime,subdivide,patches,replace,count,describe,fret,nameOf,label};
+    changeAction,editString,changeChord,retime,subdivide,patches,replace,count,describe,fret,nameOf,chordLabel,label};
 })();

@@ -1,7 +1,7 @@
 /* Type is served with the score page. User-entered words outside the subset use the device's CJK font. */
 @font-face {
   font-family: "Score Sans";
-  src: url("guitar-fonts/score-ui.woff2?v=20261214d") format("woff2");
+  src: url("guitar-fonts/score-ui.woff2?v=20261214e") format("woff2");
   font-weight: 400 760;
   font-display: swap;
 }

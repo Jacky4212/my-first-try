@@ -1,6 +1,7 @@
 'use strict';
 const GuitarParts = (() => {
   const tuning = [40,45,50,55,59,64];
+  const noChord='N.C.';
   const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
   function pc(name){
     return (({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[name[0]]+(name[1]==='#'?1:name[1]==='b'?-1:0)+12)%12;
@@ -15,6 +16,9 @@ const GuitarParts = (() => {
   };
   function chord(input,known){
     const name=input.trim().replace(/♯/g,'#').replace(/♭/g,'b');
+    // A free tablature measure has no chord fingering. The open strings
+    // are the starting positions for explicitly written notes.
+    if(name===noChord)return {name,strings:[0,0,0,0,0,0],baseFret:1};
     if(Object.hasOwn(known,name))return known[name];
     const m=/^([A-G][b#]?)(m7b5|maj7|dim7|sus[24]|add9|aug|dim|m7|m6|m|[5679])?(?:\/([A-G][b#]?))?$/.exec(name);
     if(!m)return null;
@@ -126,5 +130,5 @@ const GuitarParts = (() => {
   function patternNotes(pattern,shape,capo,tempo){
     return strokeNotes(pattern.steps,pattern.meter,shape,capo,tempo);
   }
-  return {chord,eventToken,patternNotes,strokeNotes,stringsFor,fretFor,strumDelay,tuning,names};
+  return {chord,noChord,eventToken,patternNotes,strokeNotes,stringsFor,fretFor,strumDelay,tuning,names};
 })();

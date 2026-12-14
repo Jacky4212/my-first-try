@@ -246,3 +246,98 @@ test('the 60 BPM picking study uses the same pitches for separate and simultaneo
   assert.deepEqual(Array.from(together,n=>n.pitch),[48,52,67,48,52,67]);
   assert.deepEqual(Array.from(melody,n=>n.pitch),[48,52,67,65,64,62]);
 });
+
+test('every string accepts frets 0–24 on any beat, regardless of the current chord',()=>{
+  for (const name of ['C','G','D','Bm','G/B','N.C.']) {
+    const start='['+name+'|4/4;0:·,6:·,12:·,18:·,24:·,30:·,36:·,42:·]歌词';
+    const bar=read(start).bars[0];
+    for (let s=1;s<=6;s++) {
+      for (let f=0;f<=24;f++) {
+        const c=bar.cells[(f+s)%bar.cells.length];
+        const out=patch(start,bar,T.changeAction(bar,c,T.editString(c,s,f)));
+        const {track,bars}=read(out);
+        const fixed=T.cellAt(bars[0].cells,c.tick);
+        assert.ok(T.pinned(fixed.action,s));
+        assert.equal(T.fret(fixed,s),f);
+        const notes=sound(track.items[0],3);
+        assert.equal(notes.length,1);
+        assert.equal(notes[0].beat,c.tick/T.TICKS);
+        assert.equal(notes[0].pitch,P.tuning[6-s]+f+3);
+        assert.equal(notes[0].string,s);
+        assert.ok(out.endsWith(']歌词'));
+      }
+    }
+  }
+});
+
+test('a tap follows the chord until a number is typed, and muted strings are editable',()=>{
+  const input='[C|4/4;0:·,6:·,12:·,18:·]';
+  function change(text,s,f) {
+    const bar=read(text).bars[0], cell=bar.cells[0];
+    return patch(text,bar,T.changeAction(bar,cell,T.editString(cell,s,f)));
+  }
+  const a=change(input,5);
+  const inherited=read(a).bars[0].cells[0];
+  assert.equal(T.fret(inherited,5),3);
+  assert.ok(!T.pinned(inherited.action,5));
+  assert.equal(change(a,5),a);
+  assert.equal(read(change(a,6)).bars[0].cells[0].action.frets[6],0);
+  const both=change(change(a,6),5,3);
+  assert.equal(read(both).bars[0].cells[0].action.frets[5],3);
+  assert.equal(change(both,6,'follow'),change(input,5,3));
+  assert.equal(change(change(both,6,null),5,'follow'),a);
+  assert.equal(change(a,5,null),input);
+  for (const bad of [-1,25,1.5,Infinity,NaN,'e']) assert.throws(()=>T.editString(inherited,5,bad),/0–24/);
+  for (const bad of [0,7,2.3]) assert.throws(()=>T.editString(inherited,bad,4),/1–6/);
+});
+
+test('individual edits keep the rest of an upstroke, downstroke or pinch intact',()=>{
+  for (const sign of ['拨','↓','↑']) {
+    let source='[C|4/4;0:'+sign+'531.1=7/5=0,6:·,12:G>低,18:·]原词';
+    for (const [s,f] of [[6,12],[2,1],[3,null],[1,24]]) {
+      const bar=read(source).bars[0],c=bar.cells[0];
+      source=patch(source,bar,T.changeAction(bar,c,T.editString(c,s,f)));
+    }
+    const {track,bars}=read(source);
+    const notes=sound(track.items[0]).filter(n=>n.beat<1);
+    const list=sign==='↑'?[[1,88],[2,60],[5,45],[6,52]]:[[6,52],[5,45],[2,60],[1,88]];
+    assert.deepEqual(Array.from(notes,n=>[n.string,n.pitch]),list);
+    assert.equal(bars[0].cells[0].action.symbol,sign);
+    assert.equal(bars[0].cells[2].name,'G');
+    assert.equal(track.items[0].text,'原词');
+    assert.ok(notes.every((n,i)=>sign==='拨' ? !n.beat : i===0 || n.beat>notes[i-1].beat));
+  }
+});
+
+test('blank measures stay silent until written and can drop chord labels without changing notes',()=>{
+  const simple=read('[N.C.][N.C.:2]');
+  assert.equal(simple.track.beats,6);
+  assert.ok(simple.track.items.every(i=>!sound(i).length));
+  for(const p of R.list) {
+    const src='[C]原词';
+    const {bars,track}=read(src,p.id);
+    const free=patch(src,bars[0],T.changeChord(bars[0],bars[0].cells[0],'N.C.',true,chord));
+    const reread=read(free,p.id);
+    assert.equal(reread.track.items[0].chord,'N.C.');
+    const audible=t=>Array.from(sound(t.items[0],2),n=>[n.string,n.beat,n.muted?'cut':n.pitch]);
+    assert.deepEqual(audible(reread.track),audible(track),p.name);
+    assert.equal(reread.track.items[0].text,'原词');
+  }
+  const encoded='N.C.|4/4;0:品3.7,6:·,12:C>低,18:N.C.>品6.2';
+  assert.equal(T.transpose(encoded,1,()=> 'C#'),'N.C.|4/4;0:品3.8,6:·,12:C#>低,18:N.C.>品6.3');
+});
+
+test('editing an individual string can trim a muted stroke or replace it with a pitched pluck',()=>{
+  const src='[C|4/4;0:×531,6:·]';
+  const bar=read(src).bars[0],c=bar.cells[0];
+  assert.equal(T.editString(c,3),c.action);
+  const trimmed=patch(src,bar,T.changeAction(bar,c,T.editString(c,3,null)));
+  assert.equal(trimmed,'[C|4/4;0:×51,6:·]');
+  assert.ok(sound(read(trimmed).track.items[0]).every(n=>n.muted));
+  const typed=patch(src,bar,T.changeAction(bar,c,T.editString(c,3,12)));
+  assert.equal(typed,'[C|4/4;0:品3.12,6:·]');
+  const notes=sound(read(typed).track.items[0]);
+  assert.equal(notes.length,1);
+  assert.equal(notes[0].pitch,67);
+  assert.ok(!notes[0].muted);
+});
