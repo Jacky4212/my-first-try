@@ -610,6 +610,89 @@ test('adjacent single notes may occupy two eighths or merge, but lyrics and chor
   const withLyric=read('[@C4]我[@E4]你').bars[0];
   assert.ok(T.timing(withLyric,withLyric.cells[0],'pair').error);
 });
+test('apply a repeated rhythm across sections without moving lyrics, chords or pickups',()=>{
+  const src='{sov: 引入}\n[D:1.5]\n{sov: 主歌}\n[G]甲[Bm7]乙[C:2]丙[D:2]丁\n'+
+    '{soc: 副歌}\n{rhythm: 4/4 · 5321 循环}\n[Em]戊[G]己[C]庚[D]辛\n{sob: 尾奏}\n[G:1]尾';
+  const old=read(src,18);
+  const plan=T.rhythmRange(old.bars,3,7,'4/4');
+  assert.deepEqual(Array.from(plan.targets,b=>b.index),[2,3,4,5,6]);
+  const changes=T.rangePatches(plan,R.byId(20));
+  const text=T.replace(src,changes),next=read(text,18);
+  assert.equal(changes.length,6);
+  assert.ok(text.startsWith(src.slice(0,src.indexOf('[Bm7]'))));
+  assert.ok(text.endsWith(src.slice(src.indexOf('[D]辛'))));
+  assert.equal(next.track.beats,old.track.beats);
+  assert.deepEqual(next.track.items.map(i=>[i.chord,i.beat,i.duration,i.text,i.section]),
+    old.track.items.map(i=>[i.chord,i.beat,i.duration,i.text,i.section]));
+  for (const i of [0,1,7,8]) assert.deepEqual(next.bars[i].cells.map(c=>c.action),old.bars[i].cells.map(c=>c.action));
+  for (const b of next.bars.slice(2,7)) assert.equal(b.cells.map(c=>c.action.symbol).join(''),'↓·↓↑↓·↓↑');
+  assert.equal(next.bars[3].cells.find(c=>c.tick===24).name,'D');
+});
+test('range skips incompatible meters and free notes, protects chosen frets until explicitly included',()=>{
+  const src='[C|4/4;0:品2.5,6:·,15:G>拨32.3=3,24:交]甲[Am]乙[@E4:2]丙[@R:2]丁'+
+    '[N.C.|4/4;0:品1.3,12:品4.5]戊[F:2]己[@A4:2]庚\n{soc: 三拍}\n{rhythm: 3/4 · 532123}\n[D]辛\n{sov: 尾声}\n[G:1]尾';
+  const before=read(src);
+  const plan=T.rhythmRange(before.bars,1,7,'4/4');
+  assert.equal(plan.otherMeter,1);
+  assert.equal(plan.pinnedBars,1);
+  assert.equal(plan.noChord,2);
+  assert.deepEqual(Array.from(plan.targets,b=>b.index),[1,4,6]);
+  const text=T.replace(src,T.rangePatches(plan,R.byId(26)));
+  for(const chunk of [src.split('[Am]')[0],'[@E4:2]丙[@R:2]丁[N.C.|4/4;0:品1.3,12:品4.5]戊','[@A4:2]庚','[D]辛']) assert.ok(text.includes(chunk),chunk);
+  assert.equal(read(text).track.beats,before.track.beats);
+  const overwritten=T.replace(src,T.rangePatches(T.rhythmRange(before.bars,1,7,'4/4',false),R.byId(26)));
+  assert.ok(!overwritten.includes('品2.5'));
+  assert.ok(overwritten.includes('15:G>·'));
+  assert.ok(overwritten.includes('[N.C.|4/4;0:品1.3,12:品4.5]戊'));
+  assert.equal(read(overwritten).track.beats,before.track.beats);
+  assert.deepEqual(read(overwritten).bars.at(-1).cells.map(c=>c.tick).join(),'0,6');
+});
+test('range applies a two-bar pattern cyclically and merges both halves of a shared token',()=>{
+  const pair=R.sequence('4/4','轻重交替',[R.byId(26).steps,R.byId(20).steps]);
+  const src='[D]开[Em:2]春[Am:4]天[G:2]了[F]好[C]吗[Am]尾[D]停';
+  const old=read(src),plan=T.rhythmRange(old.bars,2,6,'4/4');
+  const changes=T.rangePatches(plan,pair);
+  assert.equal(changes.length,new Set(changes.map(c=>c.start)).size);
+  const result=read(T.replace(src,changes));
+  assert.equal(result.track.items.map(i=>i.text).join(''),'开春天了好吗尾停');
+  assert.equal(result.track.beats,old.track.beats);
+  for (let i=1;i<6;i++) assert.equal(result.bars[i].cells.map(c=>c.action.symbol).join(''),i%2?'低321低321':'↓·↓↑↓·↓↑');
+  assert.deepEqual(sound(result.track.items.at(-1)),sound(old.track.items.at(-1)));
+});
+test('a protected middle measure still shares one token with both editable ends in 2/4',()=>{
+  const src='[C:1]甲[G:4|2/4;0:低,12:品2.5,18:·,24:拨32,36:↓]乙[D:1]丙';
+  const old=read(src,30);
+  const range=T.rhythmRange(old.bars,1,3,'2/4');
+  assert.deepEqual(Array.from(range.targets,b=>b.index),[0,2]);
+  const changes=T.rangePatches(range,R.byId(31));
+  assert.equal(changes.length,3);
+  assert.equal(new Set(changes.map(c=>c.start)).size,3);
+  const next=read(T.replace(src,changes),30);
+  assert.equal(next.track.beats,old.track.beats);
+  assert.equal(next.track.items.map(i=>i.text).join(''),'甲乙丙');
+  assert.deepEqual(next.bars[1].cells.map(c=>c.action),old.bars[1].cells.map(c=>c.action));
+  for (const i of [0,2]) assert.equal(next.bars[i].cells.map(c=>c.action.symbol).join(''),'低321');
+});
+test('part of a chord outside the range keeps its adapted bass when a pattern uses a muted string',()=>{
+  const src='[G:2]前[D:4]跨[C:2]后';
+  const pattern=R.sequence('4/4','选六弦',[[0,1,2,3].map(beat=>({beat,symbol:'拨',strings:[6]}))]);
+  const line=text=>A.timeline(A.parse(text),pattern);
+  const old=line(src), bars=T.tracks(old.items,chord);
+  for (const i of [0,1]) {
+    const plan=T.rhythmRange(bars,i+1,i+1,'4/4');
+    const next=line(T.replace(src,T.rangePatches(plan,R.byId(20))));
+    const outside=it=>sound(it).filter(n=>Math.floor((it.beat+n.beat)/4)!==i).map(n=>[n.beat,n.string,n.pitch]);
+    assert.equal(outside(old.items[1]).length,2);
+    assert.deepEqual(outside(next.items[1]),outside(old.items[1]));
+  }
+});
+test('range cannot write outside the score or accidentally choose another meter',()=>{
+  const {bars}=read('[C][G][Am]');
+  for(const [a,b] of [[0,2],[1,4],[2,1],[2.5,3],[NaN,2],[1,Infinity]]) assert.throws(()=>T.rhythmRange(bars,a,b,'4/4'));
+  assert.throws(()=>T.rangePatches(T.rhythmRange(bars,1,3,'4/4'),R.byId(12)));
+  assert.equal(T.rangePatches(T.rhythmRange(bars,1,3,'6/8'),R.byId(13)).length,0);
+});
+
 test('two-bar patterns restart with each section and preserve chord, lyric and timing across bar lines',()=>{
   const a='[G|4/4;0:↓654.6=7,4:拨2,8:低,12:·,24:↑21,36:品1.9]乐[C|4/4;0:双,3:2,6:3,12:·,30:捏]句';
   const pair=R.sequence('4/4','两小节',read(a).bars.map(R.capture));

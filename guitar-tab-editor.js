@@ -171,12 +171,14 @@ const GuitarTabEditor = (() => {
     const row = el('div','tab-staff');
     const spans = bar.cells.map((cell,i)=>(bar.cells[i+1]?.tick ?? T.ticks(bar.duration))-cell.tick);
     const units = Math.min(20,T.ticks(bar.duration)/Math.min(...spans));
-    row.style.setProperty('--cells',Math.max(bar.cells.length,units));
+    const columns=Math.max(bar.cells.length,units);
+    row.style.setProperty('--cells',columns);
     // Triplets and transcribed subdivisions can be one tick apart. Leave
     // room for two-digit frets even when the next column spans a long rest.
     const min=spans.some(n=>n<3)?'24px':'0';
     row.style.setProperty('--cols',spans.map(n=>'minmax('+min+','+n+'fr)').join(' '));
-    row.classList.toggle('dense',bar.cells.length>10 || units>10);
+    row.classList.toggle('dense',columns>8);
+    row.classList.toggle('fine',columns>12);
     const labels = el('div','tab-string-labels');
     labels.setAttribute('aria-hidden','true');
     for (let n=1;n<=6;n++) labels.append(el('span','',n));
@@ -322,7 +324,48 @@ const GuitarTabEditor = (() => {
         });
       };
     }
-    new ResizeObserver(revealEntry).observe(desk);
+    // A pixel offset stops identifying a measure when the column count
+    // changes. Track the first visible row (or the active cell in view).
+    // Bar bottoms are ordered, even when several bars share a row.
+    function viewPlace() {
+      if (!desk.scrollTop || !desk.clientHeight) return null;
+      const box=desk.getBoundingClientRect();
+      const threshold=box.top+Math.min(60,box.height/3);
+      const active=(lastPlaying || lastCell)?.closest('.tab-bar');
+      if (active?.isConnected) {
+        const rect=active.getBoundingClientRect();
+        if (rect.bottom>threshold && rect.top<box.bottom-60) return {id:active.id,y:rect.top-box.top};
+      }
+      let low=0, high=track()?.bars.length || 0;
+      while (low<high) {
+        const mid=(low+high)>>>1, card=byId('tab-bar-'+mid);
+        if (!card) return null;
+        if (card.getBoundingClientRect().bottom<=threshold) low=mid+1;
+        else high=mid;
+      }
+      const card=byId('tab-bar-'+low);
+      if (!card) return null;
+      const y=card.getBoundingClientRect().top-box.top;
+      return y<box.height ? {id:card.id,y} : null;
+    }
+    function restorePlace(place) {
+      const card=place && byId(place.id);
+      if (!card) return;
+      const box=desk.getBoundingClientRect(), rect=card.getBoundingClientRect();
+      const y=Math.max(60-rect.height,Math.min(place.y,box.height-60));
+      desk.scrollTop+=rect.top-box.top-y;
+    }
+    let width=0, visible=null;
+    desk.addEventListener('scroll',()=>{
+      if (width===desk.clientWidth) visible=viewPlace();
+    },{passive:true});
+    new ResizeObserver(()=>{
+      const next=desk.clientWidth;
+      if (next && next!==width) restorePlace(visible);
+      width=next;
+      revealEntry();
+      visible=viewPlace();
+    }).observe(desk);
     window.visualViewport?.addEventListener('resize',revealEntry);
     function scrollToCell(node,entering=true) {
       if (!node) return;
@@ -730,7 +773,11 @@ const GuitarTabEditor = (() => {
       prev.disabled = !bar.index && !c.tick;
       next.disabled = !getBar(bar.index+1) && c===bar.cells.at(-1);
       const where = el('strong','','第 '+(bar.index+1)+' 小节 · '+formatCount(bar,c).replace('第 ',''));
-      head.append(prev,where,next,btn('tab-done','完成',()=>{ const target=lastCell; clear(); target?.focus({preventScroll:true}); }));
+      head.append(prev,where,next,btn('tab-done','完成',()=>{
+        const target=lastCell;
+        clear(); api.fitPalette(); reveal(target);
+        target?.focus({preventScroll:true});
+      }));
       const meta = el('div','tab-edit-meta');
       const divisions = bar.pattern.signature.endsWith('/8') ? [3,6] : [1,2,3,4];
       const n = divisions.find(n=>bar.cells.every((slot,i)=>slot.tick===i*12/n) &&
@@ -982,33 +1029,154 @@ const GuitarTabEditor = (() => {
       if (bar.duration<bar.pattern.meter) d.append(el('p','tab-caption','不足一小节的部分会留空。'));
       d.append(error,actions);d.showModal(); name.select();
     }
-    function choosePattern(bar,cell) {
+    // Build the selection before writing any tokens. The start/end numbers
+    // are shared by the explicit range and the section/whole-song shortcuts.
+    function patternScope(bar,initial,refresh,close) {
+      const bars=track().bars, signature=bar.pattern.signature;
+      const first=bars.find(b=>b.section===bar.section).index+1;
+      const last=bars.findLast(b=>b.section===bar.section).index+1;
+      const head=el('div','tab-scope tab-pattern-scope');
+      head.setAttribute('role','group');
+      head.setAttribute('aria-label','应用范围');
+      const row=el('div','tab-range-row');
+      const footer=el('div','tab-range-footer');
+      const summary=el('p','tab-range-hint');
+      const guard=el('label','tab-range-guard');
+      const keep=el('input'), guardText=el('span');
+      keep.type='checkbox'; keep.checked=true;
+      guard.append(keep,guardText);
+      const result=el('p','tab-range-note');
+      result.setAttribute('role','status');
+      const submit=btn('tab-submit tab-range-submit','选择一个节奏型',commit);
+      const entry=(label,n)=>{
+        const f=el('input');
+        f.type='number';f.min=1;f.max=bars.length;f.step=1;f.inputMode='numeric';
+        f.value=n;f.setAttribute('aria-label',label);
+        f.oninput=review;
+        f.onfocus=()=>f.select();
+        return f;
+      };
+      const start=entry('开始小节',bar.index+1);
+      const end=entry('结束小节',last>bar.index+1?last:Math.min(bars.length,bar.index+2));
+      const count=el('strong');
+      row.append(el('span','','第'),start,el('span','','至'),end,el('span','','小节'),count);
+      let mode=initial, picked=null;
+      const presets=[['bar','本小节'],['range','连续小节'],['section','本段'],['song','全曲']];
+      for (const [key,label] of presets) {
+        const b=btn('',label,()=>{
+          if (mode===key) return;
+          mode=key; refresh();
+        });
+        b.dataset.scope=key;
+        head.append(b);
+      }
+      function selection() {
+        const from=mode==='range'?start.valueAsNumber:mode==='section'?first:1;
+        const to=mode==='range'?end.valueAsNumber:mode==='section'?last:bars.length;
+        return T.rhythmRange(bars,from,to,signature,keep.checked);
+      }
+      function review() {
+        for (const b of head.children) pressed(b,b.dataset.scope===mode);
+        row.hidden=mode!=='range';
+        summary.hidden=mode==='bar'||mode==='range';
+        footer.hidden=mode==='bar';
+        if (mode==='bar') return;
+        guard.hidden=true;
+        submit.disabled=true;
+        count.textContent='';
+        result.classList.remove('warn');
+        let range;
+        try { range=selection(); }
+        catch (err) {
+          result.textContent=err.message;
+          result.classList.add('warn');
+          submit.textContent='请检查小节号';
+          return;
+        }
+        const {from,to,targets,pinnedBars,otherMeter,noChord}=range;
+        count.textContent='共 '+(to-from+1)+' 小节';
+        summary.textContent='第 '+from+' 至 '+to+' 小节 · '+count.textContent+' · '+signature;
+        guard.hidden=!pinnedBars;
+        guardText.textContent='保留 '+pinnedBars+' 个含手填品位的小节';
+        const notes=[];
+        if (otherMeter) notes.push('跳过 '+otherMeter+' 个其他拍号小节');
+        if (noChord) notes.push('保留 '+noChord+' 个无和弦小节');
+        if (pinnedBars && !keep.checked) {
+          notes.push('将覆盖 '+pinnedBars+' 个小节的手填品位');
+          result.classList.add('warn');
+        }
+        if (picked?.frames?.length===2) notes.push('按两小节循环');
+        result.textContent=notes.join('，') || '保留和弦和歌词，可一次撤销。';
+        submit.disabled=!targets.length || !picked;
+        submit.textContent=!targets.length?'没有可套用的小节':!picked?'请选择节奏型':
+          '套用到 '+targets.length+' 个小节 · '+picked.title;
+      }
+      function commit() {
+        if (submit.disabled || !picked) return;
+        try {
+          const range=selection();
+          const changes=T.rangePatches(range,picked);
+          const firstBar=range.targets[0];
+          if (!firstBar) return;
+          apply(firstBar,changes);
+          close();
+          api.fitPalette();
+          const node=byId('tab-bar-'+firstBar.index);
+          if (node) {
+            reveal(node);
+            node.querySelector('.tab-pattern')?.focus({preventScroll:true});
+          }
+          const note=el('output','tab-saved-rhythm tab-range-result','已套用到 '+range.targets.length+' 个小节');
+          byId('ctEView').querySelector('.tab-range-result')?.remove();
+          byId('ctEView').append(note);
+          setTimeout(()=>note.remove(),2100);
+        } catch (err) {
+          result.textContent=err.message;result.classList.add('warn');
+        }
+      }
+      keep.onchange=review;
+      footer.append(guard,result,submit);
+      return {head,row,summary,footer,review,get batch(){return mode!=='bar';},
+        get picked(){return picked;},choose(p){picked=p;review();}};
+    }
+    function choosePattern(bar,cell,initial='bar') {
       const isBar = !!bar;
       const {d,close} = dialog(isBar?'小节节奏':'选择节奏型');
       const style = byId('ctPattern');
       let signature = isBar ? bar.pattern.signature : api.patternById(style.value).signature;
       const meta = el('div','tab-style-meta');
+      const actions = el('div','tab-pattern-actions');
+      const scope = isBar && patternScope(bar,initial,show,close);
       if (!isBar) {
         meta.append(el('span','','拍号'),menu('选择拍号',signatures.map(s=>[s,s]),signature,value=>{
           signature=value; show();
         }));
       } else {
+        d.classList.add('tab-pattern-picker');
+        d.append(scope.head,scope.row,scope.summary);
         meta.append(el('span','','第 '+(bar.index+1)+' 小节 · '+signature+' · '+T.beatLabel(T.ticks(bar.duration))+(signature.endsWith('/8')?' 大拍':' 拍')+' · '+R.hits(R.capture(bar))+' 下'));
         if (isCustom(bar)) {
           const {label,run} = rhythmReset(bar);
           meta.append(run ? btn('tab-link',label,()=>{close();run();},label) : el('small','',label));
         }
+        actions.append(btn('tab-store-pattern','存为节奏型',()=>{close(); saveRhythm(bar);},'存为节奏型','plus'),
+          el('p','tab-caption','套用会替换所选小节的弹奏点，保留和弦与歌词。'));
       }
       const tabs = el('div','tab-preset-tabs'), list = el('div','tab-style-list');
       let category = (isBar ? bar.cells.some(c=>T.isStrum(c.action.symbol)) :
         /[↓↑⇓×]/.test(api.patternById(style.value).symbols)) ? '扫弦' : '指弹';
       function show() {
+        const batch=scope?.batch;
+        if (isBar) {
+          meta.hidden=actions.hidden=batch;
+          scope.review();
+        }
         tabs.replaceChildren(); list.replaceChildren();
         const groups = ['扫弦','指弹','我的节奏'];
         if (R.shared().some(p=>p.signature===signature)) groups.push('公共节奏');
         if (isBar) groups.push('本曲');
         for (const name of groups) tabs.append(pressed(btn('',name,()=>{category=name;show();}),category===name));
-        const patterns = category==='本曲' ? track().bars.filter(b=>b!==bar && isCustom(b)).map(b=>({
+        const patterns = category==='本曲' ? track().bars.filter(b=>b===bar?batch:isCustom(b)).map(b=>({
           title:'第 '+(b.index+1)+' 小节', signature:b.pattern.signature,
           steps:R.capture(b)
         })) : category==='我的节奏' ? R.library() : category==='公共节奏' ? R.shared() :
@@ -1018,8 +1186,13 @@ const GuitarTabEditor = (() => {
           if (pattern.signature!==signature) continue;
           const frames=R.frames(pattern);
           const two=frames.length===2;
-          const pair=two && isBar ? pairFrom(bar) : null;
+          const pair=two && isBar && !batch ? pairFrom(bar) : null;
           const b = btn('tab-preset','',()=>{
+            if (batch) {
+              scope.choose(pattern);
+              for (const other of list.children) pressed(other,other===b);
+              return;
+            }
             close();
             if (!isBar) {
               GuitarRhythms.fill(style,pattern);
@@ -1031,12 +1204,13 @@ const GuitarTabEditor = (() => {
               } catch (error) {status.textContent=error.message;}
             }
           },pattern.title);
-          b.disabled=!!(two && isBar && !pair);
+          b.disabled=!!(two && isBar && !batch && !pair);
           const suffix=!two?'':b.disabled?' · 需要两个相邻完整小节':pair?' · 套用第 '+(bar.index+1)+'–'+(bar.index+2)+' 小节':' · 两小节';
           const label = el('span','tab-preset-label',pattern.title+suffix);
           const symbols = el('span','tab-symbols',frames.map(R.caption).join(' ｜ '));
           b.append(label,symbols,svg('right'));
-          if (isBar ? pattern.title+(two?' 1/2':'')===activeName : String(pattern.id)===style.value) pressed(b,true);
+          if (batch) pressed(b,!!scope.picked && (pattern.id===undefined ? scope.picked.title===pattern.title : pattern.id===scope.picked.id));
+          else if (isBar ? pattern.title+(two?' 1/2':'')===activeName : String(pattern.id)===style.value) pressed(b,true);
           list.append(b);
         }
         if (!list.children.length) {
@@ -1047,8 +1221,7 @@ const GuitarTabEditor = (() => {
       }
       show();
       d.append(meta,tabs,list);
-      if (isBar) d.append(btn('tab-store-pattern','存为节奏型',()=>{close(); saveRhythm(bar);},'存为节奏型','plus'),
-        el('p','tab-caption','套用会替换所选小节的弹奏点，保留和弦与歌词。'));
+      if (isBar) d.append(actions,scope.footer);
       d.showModal();
     }
 
@@ -1061,12 +1234,14 @@ const GuitarTabEditor = (() => {
         const b = btn('',label,()=>{close(); action();},label,icon);
         b.disabled=disabled;
         menu.append(b);
+        return b;
       }
       const cells = movable(bar);
       option('复制小节','copy',()=>barAction(bar,'copy'),!cells);
       option('后插小节','plus',()=>barAction(bar,'insert'),!cells);
       option('前移','prev-bar',()=>barAction(bar,-1),!cells || !same(-1) || !movable(getBar(bar.index-1)));
       option('后移','next-bar',()=>barAction(bar,1),!cells || !same(1) || !movable(getBar(bar.index+1)));
+      option('连续小节换节奏','beat',()=>choosePattern(bar,bar.cells[0],'range')).classList.add('tab-batch-shortcut');
       option('清空弹奏','minus',()=>write(bar,bar.cells[0],
         bar.cells.map(c=>({...c,action:{symbol:'·'}})),{sound:false}),!bar.cells.some(c=>c.strings.length));
       option('删除小节','trash',()=>barAction(bar,'remove'),!cells);
@@ -1100,6 +1275,7 @@ const GuitarTabEditor = (() => {
       if (reading) {
         const names=bar.cells.filter(c=>c.change).map(c=>T.label(c));
         const label=el('strong','tab-read-name',names.join(' → ') || T.label(bar.cells[0]));
+        label.title=label.textContent;
         top.append(counter,label,start);
         card.append(top,staff(bar,tick=>play(bar.beat+tick/T.TICKS),false));
         const words=bar.items.filter(item=>item.beat>=bar.beat && item.text).map(item=>item.text).join(' ');
@@ -1229,7 +1405,7 @@ const GuitarTabEditor = (() => {
       const bar = getBar(Number(lastCell.closest('.tab-bar').dataset.bar));
       inspect(bar,T.cellAt(bar.cells,Number(lastCell.dataset.tick)));
     }
-    return {clear,mark,previewBar,renderBar,select,example,choosePattern,refreshPitch,refreshNames,shortcut,
+    return {clear,mark,previewBar,renderBar,select,example,choosePattern,refreshPitch,refreshNames,shortcut,viewPlace,restorePlace,
       get rapid(){return rapid;},get finished(){return finished;},
       get editing(){return !!selected;}, get target(){return lastCell;}};
   }

@@ -1,12 +1,60 @@
 /* Guitar tablature. Lines run from high E (1) at the top to low E (6).
    Beat and string targets share one coordinate system at every zoom level. */
+/* The tool panel can take almost half of a window. Lay out each score by
+   the space left for music, and keep a short last row on the same grid. */
+#arrSheet { container: score / inline-size; }
+.arr-section { --measures: 1; --bar-gap: 8px; }
 .tab-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,355px),1fr));
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: repeat(var(--measures,1),minmax(0,1fr));
+  gap: var(--bar-gap,10px);
+  align-items: stretch;
 }
-.tab-grid + .tab-grid { margin-top: 16px; }
+.tab-grid + .tab-grid { margin-top: var(--bar-gap); }
+.tab-bar { container: measure / inline-size; }
+.tab-grid > .tab-bar { display: flex; flex-direction: column; }
+@container score (min-width: 340px) {
+  .arr-section { --measures: 2; }
+  /* Keep the pickup or ending the width of a normal bar. Its section
+     actions occupy the free space without mixing different sections. */
+  .single-bar:not(:has(.dense,.arr-start)) {
+    display:grid; grid-template-columns:repeat(var(--measures),minmax(0,1fr));
+    column-gap:var(--bar-gap);
+  }
+  .single-bar > .arr-section-head { grid-column:1/-1; }
+  .single-bar:not(:has(.dense,.arr-start)) > .tab-grid { grid-template-columns:minmax(0,1fr); }
+  .single-bar:not(:has(.dense,.arr-start)) > .arr-section-actions {
+    grid-column:2/-1; align-self:center; justify-self:center;
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    width:min(100%,300px); margin:0; gap:8px;
+  }
+  #ctOvl .single-bar .arr-section-actions button {
+    padding-inline:4px; min-height:40px; font-size:13px;
+  }
+}
+@container score (min-width: 340px) and (max-width: 437px) {
+  .single-bar:not(:has(.dense,.arr-start)) > .arr-section-actions { grid-template-columns:1fr; max-width:144px; gap:5px; }
+}
+@container score (min-width: 480px) {
+  .arr-section { --bar-gap: 10px; }
+}
+@container score (min-width: 710px) {
+  .arr-section { --measures: 3; --bar-gap:12px; }
+}
+/* Leave room for roughly 18px per attack plus the string labels. A
+   single complex measure shouldn't force an entire phone score to one column. */
+@container score (width < 510px) {
+  .tab-grid > .tab-bar:has(.dense) { grid-column:1/-1; }
+}
+@container score (width < 660px) {
+  .tab-grid > .tab-bar:has(.fine) { grid-column:1/-1; }
+}
+@container score (710px <= width < 780px) {
+  .tab-grid:has(.dense) { --measures:2; }
+}
+@container score (710px <= width < 1000px) {
+  .tab-grid:has(.fine) { --measures:2; }
+}
 .tab-bar, #ctOvl .tab-example {
   min-width: 0;
   background: var(--card);
@@ -73,12 +121,14 @@
     contain-intrinsic-block-size: calc(var(--cap) + var(--count) + 6 * var(--lane) + var(--action-height));
   }
 }
-.tab-staff.multiple { --cap: 20px; }
+/* In a score, long or missing lyrics must not push neighbouring strings
+   out of line. Reserve a chord row only in runs with mid-bar changes.
+   The editor has fixed-height lyric fields, so it can align row by row. */
+.tab-staff.multiple,
+#ctOvl.reading .tab-grid:has(.multiple) .tab-staff { --cap: 20px; }
 .tab-staff:not(.multiple) .tab-change { display:none; }
-@media (min-width: 1024px) {
-  .tab-grid:has(.multiple) .tab-staff { --cap: 18px; }
-  .tab-grid:has(.multiple) .tab-staff .tab-change { display:block; }
-}
+#ctOvl:not(.reading) .tab-grid .tab-scroll { margin-top: auto; }
+#ctOvl.reading .tab-read-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tab-string-labels {
   display: flex; flex-direction: column;
   padding-top: calc(var(--count) + var(--cap));
@@ -316,6 +366,7 @@
 .tab-bar-menu { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 #ctOvl .tab-bar-menu button { min-height: 48px; display: inline-flex; align-items: center; gap: 8px; }
 #ctOvl .tab-bar-menu button:last-child { color: var(--red); }
+#ctOvl .tab-bar-menu .tab-batch-shortcut { grid-column:1/-1; color:var(--play); }
 @media (hover:hover) {
   #ctOvl .tab-bar-head button:hover, #ctOvl .tab-beat-foot button:hover { background-color: #393853; }
   :is(#ctOvl,#rhythmWorkbench,#rhythmPanel) .tab-staff button.tab-cell:not([aria-current],[aria-pressed="true"]):hover { --cell-bg: #343451; }
@@ -324,7 +375,6 @@
 }
 
 @media (max-width: 1120px) {
-  .tab-grid { gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,316px),1fr)); }
   .tab-inspector-head strong { font-size: 13px; }
 }
 @media (max-width: 820px) {
@@ -343,7 +393,6 @@
   .tab-start-heading h2 { font-size: 21px; }
 }
 @media (max-width: 590px) {
-  .tab-grid { grid-template-columns: 1fr; }
   .tab-bar-head { padding: 4px 6px 2px; gap: 4px; }
   #ctOvl .tab-bar-head .tab-chord { font-size: 18px; }
   #ctOvl .tab-bar-head .tab-pattern { padding-inline: 4px; }
@@ -388,7 +437,8 @@
 }
 
 /* Keep the active staff and its controls in view on short screens. */
-@media (max-height: 740px) and (max-width: 590px) {
+@media (max-height: 740px) and (max-width: 590px),
+       (min-width: 591px) and (max-width: 820px) and (min-height: 561px) and (max-height: 740px) {
   #ctEView:has(#arrPalette.inspecting:not([hidden])) .arr-transport:has(#ctAudioStatus:empty) { display: none; }
   #ctOvl #arrPalette.inspecting { max-height: min(46dvh,269px); padding-block: 2px 4px; }
   #ctOvl .tab-inspector-head { margin-bottom: 3px; }
@@ -427,9 +477,64 @@
 @media (min-width: 821px) and (min-height: 561px) {
   #ctOvl .arr-tools { padding-block: 11px; }
   .arr-section-head { margin-block: 2px 8px; }
-  .tab-grid { row-gap: 12px; }
   .tab-bar-head { padding-block: 4px 0; }
 }
+
+/* Fit the header, lyrics and staff to the individual bar, including when
+   the editor changes from a side panel to stacked tools. */
+@media (max-width: 480px) {
+  #ctEView[data-view="blocks"] #arrScroll { padding-inline:8px; }
+}
+#ctOvl.reading .tab-cell[data-mode="拨弦"] .tab-action { visibility:hidden; }
+.tab-grid .tab-bar .tab-staff {
+  --step:18px;
+  min-width:calc(var(--label) + var(--cells)*var(--step));
+}
+@container measure (max-width: 365px) {
+  .tab-scroll { margin-inline:6px; margin-bottom:4px; }
+  .tab-bar .tab-staff, .tab-bar .tab-staff.editable {
+    --label:18px; --count:20px; --action-height:21px;
+  }
+  .tab-bar .tab-staff.editable { --lane:21px; --digits:13px; }
+  .tab-bar-head { gap:3px; padding:3px 5px 1px; }
+  .tab-number { padding-inline:2px; font-size:12px; }
+  #ctOvl .tab-bar-head .tab-chord { min-width:46px; font-size:17px; padding-inline:2px; gap:3px; }
+  #ctOvl .tab-bar-head .tab-chord::after { width:11px; background-size:13px; }
+  #ctOvl .tab-bar-head .tab-pattern { padding-inline:3px; min-width:48px; gap:4px; }
+  #ctOvl .tab-bar-head :is(.tab-more,.tab-play) { width:31px; }
+  #ctOvl .tab-bar-head button { min-height:34px; }
+  #ctOvl .tab-lyrics .arr-lyric { padding:7px 9px; }
+  .tab-bar .tab-fret { min-width:13px; padding-inline:1px; }
+  .tab-bar .tab-action { font-size:10px; }
+  .tab-bar .tab-staff .tab-count { font-size:11px; }
+}
+@container measure (max-width: 318px) {
+  .tab-grid .tab-bar .tab-staff.fine { --step:17px; --digits:12px; }
+}
+@container measure (max-width: 268px) {
+  .tab-bar-head { gap:1px; }
+  #ctOvl .tab-bar-head .tab-pattern { font-size:12px; }
+  #ctOvl .tab-bar-head .tab-pattern .gi { display:none; }
+  #ctOvl .tab-lyrics .arr-lyric { font-size:13px; }
+}
+@container measure (max-width: 222px) {
+  .tab-scroll { margin-inline:4px; }
+  .tab-bar .tab-staff, .tab-bar .tab-staff.editable { --label:13px; --digits:12px; }
+  .tab-bar .tab-string-labels span { padding-right:2px; font-size:10px; }
+  #ctOvl:not(.reading) .tab-bar-head { display:grid; grid-template-columns:auto minmax(0,1fr) 31px 31px; padding-top:1px; }
+  #ctOvl .tab-bar-head .tab-chord { min-width:0; justify-content:flex-start; }
+  #ctOvl .tab-bar-head .tab-pattern {
+    grid-column:1/-1; grid-row:2; justify-content:flex-start; min-height:26px;
+    max-width:100%; padding-block:1px; margin-top:-2px;
+  }
+  #ctOvl .tab-bar-head .tab-pattern .gi { display:block; width:14px; height:14px; }
+  #ctOvl.reading .tab-bar-head { gap:4px; }
+  #ctOvl .tab-lyrics .arr-lyric { padding:6px; }
+}
+/* Keep a two-digit fret and its caret visible even at the outside strings. */
+#ctOvl .tab-bar .tab-fret-input { width:clamp(24px,100% - 2px,36px); max-width:none; }
+#ctOvl .tab-staff:has(.tab-cell:nth-child(2) .current-string) .tab-fret-input { left:max(50%,12px); }
+#ctOvl .tab-staff:has(.tab-cell:last-of-type .current-string) .tab-fret-input { left:min(50%,100% - 12px); }
 
 #rhythmPanel #rhythmTabToggle, #rhythmWorkbench #rwTabToggle {
   border: 1px solid #655580; background: #383250; color: var(--lilac);
@@ -659,6 +764,71 @@
   color:var(--play); background:#233c40; border-color:#416563; font-weight:620;
 }
 #ctOvl .tab-dialog .tab-store-pattern { width:100%; margin-top:10px; display:flex; align-items:center; justify-content:center; gap:6px; }
+/* Keep the range, preview and action visible while the pattern list scrolls. */
+#ctOvl .tab-pattern-picker[open] {
+  display:flex; flex-direction:column; width:min(482px,calc(100vw - 20px));
+  max-height:min(92dvh,798px); overflow-y:auto;
+}
+.tab-pattern-picker > * { flex:none; min-width:0; }
+.tab-pattern-scope { margin-bottom:10px; }
+#ctOvl .tab-pattern-picker .tab-style-list {
+  flex:1 1 auto; min-height:85px; max-height:none; margin-top:10px;
+  overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#656484 transparent;
+}
+.tab-pattern-picker .tab-preset-label { overflow:hidden; text-overflow:ellipsis; }
+.tab-pattern-picker .tab-preset:last-child { margin-bottom:1px; }
+.tab-pattern-picker .tab-caption { margin-top:7px; }
+.tab-range-row,.tab-range-hint {
+  display:flex; align-items:center; min-height:40px; gap:8px; margin-bottom:12px;
+  color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums;
+}
+.tab-range-hint { min-height:25px; color:var(--blue); }
+.tab-range-row strong { margin-left:auto; color:var(--play); font-size:13px; font-weight:620; }
+#ctOvl .tab-range-row input {
+  width:74px; height:38px; padding:4px 6px; text-align:center;
+  font-size:16px; font-weight:650; color:var(--ink); border-radius:10px;
+}
+.tab-range-footer { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.tab-range-guard { display:flex; align-items:center; gap:8px; min-height:32px; color:var(--lilac); cursor:pointer; }
+#ctOvl .tab-range-guard input { width:18px; height:18px; accent-color:var(--play); }
+.tab-range-note { line-height:1.5; font-size:13px; color:var(--muted); }
+.tab-range-note.warn { color:#ffc59f; }
+#ctOvl .tab-range-submit {
+  width:100%; min-height:43px; margin-top:9px; font-weight:680;
+  overflow:hidden; text-overflow:ellipsis; border:0; border-radius:12px;
+}
+#ctOvl .tab-range-submit:disabled { opacity:1; color:var(--muted); background:var(--raised); }
+#ctOvl .tab-pattern-picker:has(.tab-range-footer:not([hidden])) .tab-preset .gi { visibility:hidden; }
+#ctOvl .tab-pattern-picker:has(.tab-range-footer:not([hidden])) .tab-preset[aria-pressed="true"]::after {
+  content:""; grid-column:2; grid-row:1/3; width:12px; height:6px;
+  transform:rotate(-45deg); border:solid var(--play); border-width:0 0 2px 2px;
+}
+@media(max-width:480px),(max-height:680px) {
+  #ctOvl .tab-pattern-picker[open] { padding:14px; max-height:94dvh; }
+  .tab-pattern-picker .tab-dialog-header,.tab-pattern-scope,.tab-range-row,.tab-range-hint { margin-bottom:7px; }
+  .tab-pattern-picker .tab-dialog-header h2 { font-size:19px; }
+  #ctOvl .tab-pattern-picker :is(.tab-preset-tabs,.tab-pattern-scope) button { min-height:35px; padding-inline:2px; font-size:13px; }
+  .tab-range-footer { padding-top:6px; margin-top:7px; }
+  .tab-range-row { gap:5px; }
+  #ctOvl .tab-range-row input { width:clamp(47px,16vw,68px); }
+  #ctOvl .tab-pattern-picker .tab-preset { margin-bottom:5px; padding:8px 10px; gap:3px; }
+}
+@media(max-width:380px) {
+  #ctOvl .tab-pattern-picker .tab-preset-tabs { display:flex; gap:1px; }
+  #ctOvl .tab-pattern-picker .tab-preset-tabs button { flex:1 0 auto; font-size:12px; padding-inline:1px; }
+}
+@media(min-width:620px) and (max-height:490px) {
+  #ctOvl .tab-pattern-picker[open] {
+    display:grid; grid-template-columns:minmax(240px,.9fr) minmax(0,1.25fr);
+    grid-template-rows:auto auto auto minmax(0,1fr); column-gap:14px;
+    width:min(800px,calc(100vw - 20px)); height:94dvh;
+  }
+  .tab-pattern-picker :is(.tab-style-meta,.tab-range-row,.tab-range-hint,.tab-pattern-actions,.tab-range-footer) { grid-column:1; }
+  .tab-pattern-picker .tab-preset-tabs { grid-column:2; grid-row:1; align-self:start; }
+  #ctOvl .tab-pattern-picker .tab-style-list { grid-column:2; grid-row:2/-1; margin-top:0; }
+  #ctOvl .tab-range-row input { width:52px; }
+  .tab-range-footer { align-self:end; }
+}
 .tab-rhythm-summary { border-radius:13px; margin:14px 0; padding:13px; background:#1b1c30; }
 .tab-rhythm-summary strong { font-size:15px; color:var(--play); font-weight:650; }
 .tab-rhythm-summary > div { display:flex; gap:14px; align-items:baseline; margin-top:6px; }

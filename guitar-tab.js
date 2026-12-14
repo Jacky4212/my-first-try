@@ -180,6 +180,11 @@ const GuitarTab = (() => {
     return {symbol,...(strings ? {strings:strings.slice()} : {}),...(fret === undefined ? {} : {fret}),
       ...(frets ? {frets:{...frets}} : {})};
   }
+  // Freezing a chord into a tab must use the strings it actually played,
+  // including the fallback bass of a reused picking pattern.
+  function playedAction(item,step,shape) {
+    return actionOf(!item.tab && item.pattern.frames ? GuitarParts.rhythmStep(step,shape) : step);
+  }
   function stepsFor(item) {
     if (item.single) {
       const steps = [];
@@ -236,7 +241,7 @@ const GuitarTab = (() => {
             shape = resolve(name)?.strings;
           }
           const tick = ticks(beat-start+step.beat);
-          const action = actionOf(!item.tab && item.pattern.frames ? GuitarParts.rhythmStep(step,shape) : step);
+          const action = playedAction(item,step,shape);
           const strings = GuitarParts.stringsFor(action,shape || (action.symbol==='品' ? openShape : null));
           const change = !bar.cells.length || bar.cells.at(-1).name !== name || step.beat===0;
           bar.cells.push({item,tick,name,shape,action,strings,change});
@@ -398,9 +403,53 @@ const GuitarTab = (() => {
     return {cells:result.concat(tail),removed};
   }
 
+  // Range numbers match the one-based numbers in the score, including pickups.
+  // Only the accompaniment is eligible. A typed fret is protected by default.
+  const accompanied = c => !c.item.single && c.name!==GuitarParts.noChord && !!c.shape;
+  function rhythmRange(bars,from,to,signature,keepFrets=true) {
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<1 ||
+        from>bars.length || to>bars.length) throw new Error('请输入 1 到 '+bars.length+' 之间的小节号');
+    if (from>to) throw new Error('结束小节不能早于开始小节');
+    const all=bars.slice(from-1,to), targets=[];
+    let otherMeter=0, noChord=0, pinnedBars=0;
+    for (const bar of all) {
+      if (bar.pattern.signature!==signature) { otherMeter++; continue; }
+      if (!bar.cells.some(accompanied)) { noChord++; continue; }
+      if (bar.cells.some(c=>accompanied(c) && (c.action.symbol==='品' || c.action.frets))) {
+        pinnedBars++;
+        if (keepFrets) continue;
+      }
+      targets.push(bar);
+    }
+    return {from,to,signature,all,targets,otherMeter,noChord,pinnedBars};
+  }
+
+  // Adjacent measures can share a single chord token. Group those measures
+  // before patching so the second edit cannot overwrite the first. Independent
+  // bars need no combined cell list, even for a range hundreds of bars long.
+  function rangePatches(range,pattern) {
+    if (pattern.signature!==range.signature) throw new Error('节奏型的拍号与所选范围不符');
+    const chosen=new Set(range.targets);
+    const changes=[], group=[], frames=[];
+    function flush() {
+      if (frames.some(Boolean)) changes.push(...rhythmPatches(group,frames,true));
+      group.length=frames.length=0;
+    }
+    // A four-beat token can cross two bar lines in 2/4. Keep protected
+    // measures in the group so both ends are written in the same patch.
+    for (const bar of range.all) {
+      const prev=group.at(-1);
+      if (prev && prev.items.at(-1)!==bar.items[0]) flush();
+      group.push(bar);
+      frames.push(chosen.has(bar) ? GuitarRhythms.stepsAt(pattern,bar.index-range.from+1) : null);
+    }
+    flush();
+    return changes;
+  }
+
   // The same token can straddle a bar line. Patch it just once even when
   // a two-measure rhythm changes both halves, keeping lyrics on either side.
-  function rhythmPatches(bars,frames) {
+  function rhythmPatches(bars,frames,accompanimentOnly=false) {
     if (bars.length!==frames.length || !bars.length) throw new Error('请先选定完整的节奏范围。');
     const first=bars[0], items=new Set(), before=[], after=[];
     let duration=0;
@@ -410,8 +459,14 @@ const GuitarTab = (() => {
       const offset=ticks(duration);
       const relative=c=>({...c,tick:c.tick+offset});
       bar.items.forEach(item=>items.add(item));
-      before.push(...bar.cells.map(relative));
-      after.push(...retime(bar,frames[i]).map(relative));
+      const old=bar.cells.map(relative);
+      before.push(...old);
+      if (accompanimentOnly && !frames[i]) after.push(...old);
+      else {
+        const next=retime(bar,frames[i]).map(relative);
+        if (accompanimentOnly) after.push(...next.filter(accompanied),...old.filter(c=>!accompanied(c)));
+        else after.push(...next);
+      }
       duration+=bar.duration;
     });
     return patches({...first,duration,items:[...items],cells:before},after);
@@ -439,7 +494,7 @@ const GuitarTab = (() => {
       let name = item.single ? GuitarParts.noChord : item.chord;
       const before = stepsFor(item).map(step => {
         if (step.chord) name = step.chord;
-        return {tick:ticks(step.beat),name,action:actionOf(step)};
+        return {tick:ticks(step.beat),name,action:playedAction(item,step,old[0]?.shape)};
       });
       const keep = before.filter(c => c.tick<offset || c.tick>=limit);
       const all = keep.concat(updated.map(c=>({...c,tick:c.tick+offset}))).sort((a,b)=>a.tick-b.tick);
@@ -488,5 +543,5 @@ const GuitarTab = (() => {
   }
   function label(cell) { return cell.item.single ? nameOf(cell.item) : chordLabel(cell.name); }
   return {TICKS,ticks,head,isStrum,voicing,pins,pinned,decode,encode,transpose,locate,playSteps,tracks,cellAt,
-    changeAction,editString,sweep,changeChord,retime,subdivide,span,beatLabel,timing,rhythmPatches,patches,replace,count,describe,fret,nameOf,chordLabel,label};
+    changeAction,editString,sweep,changeChord,retime,subdivide,span,beatLabel,timing,rhythmRange,rangePatches,rhythmPatches,patches,replace,count,describe,fret,nameOf,chordLabel,label};
 })();

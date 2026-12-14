@@ -6,11 +6,11 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261214k">
+<link rel="stylesheet" href="guitar-studio.css?v=20261214p">
 <link rel="stylesheet" href="guitar-arranger.css?v=20261214k">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261214k">
 <link rel="stylesheet" href="guitar-player.css?v=20261214m">
-<link rel="stylesheet" href="guitar-tab.css?v=20261214m">
+<link rel="stylesheet" href="guitar-tab.css?v=20261214o">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -184,6 +184,7 @@
       <button id="tscRetryBtn">重新选择</button>
     </div>
     <div class="tsc-upload" id="tscUpload">
+      <div class="score-examples" id="tscExamples" aria-label="扒谱实例" hidden></div>
       <section class="transcribe-panel">
         <div class="drop-zone" id="tscDropZone">
           <div class="wave-art" aria-hidden="true"><i style="--h:8px"></i><i style="--h:17px"></i><i style="--h:12px"></i><i style="--h:29px"></i><i style="--h:20px"></i><i style="--h:41px"></i><i style="--h:15px"></i><i style="--h:9px"></i><i style="--h:26px"></i><i style="--h:48px"></i><i style="--h:34px"></i><i style="--h:62px"></i><i style="--h:44px"></i><i style="--h:23px"></i><i style="--h:40px"></i><i style="--h:53px"></i><i style="--h:37px"></i><i style="--h:16px"></i><i style="--h:24px"></i><i style="--h:12px"></i><i style="--h:7px"></i></div>
@@ -296,7 +297,7 @@
   <!-- List View -->
   <div class="ct-lview" id="ctLView">
     <div class="ct-library-title">
-      <div><h2>我的曲谱</h2><p>保存在此浏览器，换设备前请先导出备份。</p></div>
+      <div><h2>我的曲谱</h2><p>个人曲谱保存在此浏览器，换设备前请先导出备份。</p></div>
       <button class="ct-lnew-btn" id="ctLNew"><svg class="gi" aria-hidden="true"><use href="#gi-plus"></use></svg>新建曲谱</button>
     </div>
     <div class="ct-lsearch-bar">
@@ -306,6 +307,7 @@
       <input type="file" id="ctLImport" accept=".json,application/json" hidden>
     </div>
     <p id="ctImportStatus" class="ct-feedback" role="status"></p>
+    <div class="score-examples" id="ctExamples" aria-label="公开曲谱" hidden></div>
     <div class="ct-llist" id="ctLList"></div>
   </div>
 
@@ -587,19 +589,20 @@
 </dialog>
 
 <script src="guitar-library.js?v=20261214i"></script>
+<script src="guitar-examples.js?v=20261214p"></script>
 <script src="guitar-rhythms.js?v=20261214k"></script>
 <script src="guitar-sound.js?v=20261214m"></script>
 <script src="guitar-parts.js?v=20261214k"></script>
 <script src="guitar-player.js?v=20261214m"></script>
-<script src="guitar-tab.js?v=20261214k"></script>
+<script src="guitar-tab.js?v=20261214n"></script>
 <script src="guitar-keys.js?v=20261214j"></script>
 <script src="guitar-transcriber/score.js?v=20261214j"></script>
 <script src="guitar-transcriber/browser.js?v=20261214i"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
 <script src="guitar-transcriber/tab_renderer.js?v=20261214j"></script>
-<script src="guitar-tab-editor.js?v=20261214m"></script>
+<script src="guitar-tab-editor.js?v=20261214o"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
-<script src="guitar-arranger.js?v=20261214k"></script>
+<script src="guitar-arranger.js?v=20261214o"></script>
 <script src="guitar-workbench.js?v=20261214k"></script>
 <script src="guitar-public.js?v=20261214k"></script>
 <script src="angel-score.js"></script>
@@ -1606,6 +1609,7 @@ tscRec.addEventListener('click',function(){
 });
 function recordingControls(active){
   tscPick.disabled=tscDemo.disabled=document.getElementById('tscImport').disabled=active;
+  document.getElementById('tscExamples').inert=active;
   document.getElementById('tscHistory').inert=active;
   tscRec.disabled=false;
   tscRec.classList.toggle('on',active);
@@ -2299,6 +2303,35 @@ function drawChordDiagram(canvas, chordDef){
 
 function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
+// The same published arrangement is available for listening and editing.
+// It is never inserted into, or merged with, the browser's personal library.
+const publishedExamples=typeof GuitarExamples==='undefined' ? [] : GuitarExamples;
+function showScoreExamples(host,filter=''){
+  const edit=host.id==='ctExamples';
+  const query=filter.trim().toLowerCase();
+  host.replaceChildren();
+  for(const example of publishedExamples){
+    const {sheet,slug,description}=example;
+    if(query && ![sheet.title,sheet.artist].some(s=>s.toLowerCase().includes(query)))continue;
+    const item=document.createElement(edit?'button':'a');
+    item.className='score-example';
+    if(edit){
+      item.type='button';
+      item.onclick=()=>ctOpenEditor(null,example);
+    }else{
+      item.href='guitar-examples/'+slug+'.html';
+    }
+    const detail=edit?tuningLabel(GuitarKeys.read(sheet))+' · '+sheet.tempo+' BPM':description;
+    item.innerHTML='<span class="example-icon">'+icon(edit?'compose':'play')+'</span>'+
+      '<span class="example-data"><span class="example-name"><strong>'+escHtml(sheet.title)+'</strong>'+
+      '<span>'+(edit?'公开原谱':'扒谱实例')+'</span></span><small>'+escHtml(detail)+'</small></span>'+
+      '<span class="example-go">'+(edit?'打开编曲':'看谱试听')+icon('next')+'</span>';
+    host.append(item);
+  }
+  host.hidden=!host.childElementCount;
+}
+showScoreExamples(document.getElementById('tscExamples'));
+const ctExamples=document.getElementById('ctExamples');
 const ctDefaults=GuitarArranger.music(null,resolveChord);
 const ctLibrary=GuitarLibrary.open(window,{
   snapshot:tab=>ctDefaults.capture(tab.pattern,GuitarArranger.parse(tab.content).sections)
@@ -2335,14 +2368,13 @@ function ctReadMode(reading){
   ctSave.style.display=reading?'none':'';
 }
 document.getElementById('ctReadEdit').onclick=()=>{
+  const place=arranger.viewPlace();
   stopDraftAudio();
   ctReadMode(false);
   assignLead(ctLead);
   ctResetChanges('已保存到本机');
   ctRemember(ctEditingId);
-  const y=document.getElementById('arrScroll').scrollTop;
-  arranger.open();
-  document.getElementById('arrScroll').scrollTop=y;
+  arranger.open(place);
 };
 function ctReturn(){
   if(ctFromHome){ctClosePanel();return;}
@@ -2469,6 +2501,7 @@ function ctDoSave(showFb){
 }
 
 function ctRenderList(filter){
+  showScoreExamples(ctExamples,filter);
   var all = ctLoadAll(), entries = [];
   for(var k in all) entries.push(all[k]);
   const damaged=!entries.length && ctLibrary.unreadable()!=null;
@@ -2480,7 +2513,7 @@ function ctRenderList(filter){
   }
   entries.sort(function(a,b){ return (b.updatedAt||0) - (a.updatedAt||0); });
   if(!entries.length){
-    if(ctLibrary.blocked){ctLList.replaceChildren();return;}
+    if(ctLibrary.blocked || !ctExamples.hidden){ctLList.replaceChildren();return;}
     ctLList.innerHTML = '<div class="empty-list">'+icon(filter?'search':'compose')+'<strong>' + (filter?'没有匹配的曲谱':'还没有自编曲谱')+'</strong><p>'+(filter?'换个关键词试试。':'点「新建曲谱」，从一组和弦或一段歌词开始。')+'</p></div>';
     return;
   }
@@ -2517,6 +2550,7 @@ var pickExample='[C|4/4;0:拨5,6:·,12:拨4,18:·,24:品1.3,30:·,36:·,42:·]�
   '[C|4/4;0:拨52,6:·,12:拨4,18:拨3,24:拨521,30:·,36:·,42:·]低音和旋律一起收尾';
 function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=reading){
   const original=tabId ? ctGetTab(tabId) : null;
+  const published=example?.sheet;
   if(tabId && !original){
     ctRenderList(ctFilter);
     ctImportStatus.textContent='找不到这首曲谱，曲谱库已更新。';
@@ -2529,10 +2563,12 @@ function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=readi
   ctBack.querySelector('span').textContent=fromHome?'全部曲谱':seed?'扒谱结果':'曲谱库';
   ctBack.title=fromHome?'返回全部曲谱':seed?'返回扒谱结果':'返回自编曲谱库';
   ctBack.setAttribute('aria-label',ctBack.title);
-  ctMusic=original ? GuitarArranger.music(original.music,resolveChord) : ctDefaults;
+  const music=(original || published || seed)?.music;
+  ctMusic=music ? GuitarArranger.music(music,resolveChord) : ctDefaults;
   ctBaseline=null;
   if(reading)ctRoute('#read',tabId);
   else if(tabId)ctRemember(tabId);
+  else if(published)ctRoute('#arrange/'+example.slug);
   else ctRoute(example==='pick'?'#arrange-pick':example?'#arrange-demo':'#arrange-new');
   document.getElementById('ctBackup').hidden = true;
   ctSave.textContent = '保存';
@@ -2540,10 +2576,10 @@ function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=readi
   ctEditingId = tabId || null;
   if(tabId || example || seed){
     const picking=example==='pick';
-    var tab = example ? {
+    var tab = published || (example ? {
       title:picking?'单音与同拨练习':'指弹与扫弦练习',
       key:'C',tempo:60,content:picking?pickExample:tabExample,pattern:24
-    } : seed || original;
+    } : seed || original);
     if(tab){
       ctETitle.value = tab.title || ''; ctEArtist.value = tab.artist || '';
       ctEKey.value = tab.key || '';
@@ -2565,7 +2601,8 @@ function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=readi
   document.getElementById('ctDelete').disabled=!tabId;
   arranger.open();
   syncDraftPlayer(true);
-  ctResetChanges(reading?'点任意拍子播放':tabId?(ctLibrary.recovered?'已从本机副本恢复':'已保存到本机'):example?'示例 · 可直接修改':'');
+  ctResetChanges(reading?'点任意拍子播放':tabId?(ctLibrary.recovered?'已从本机副本恢复':'已保存到本机'):
+    published?'公开原谱 · 保存为本机副本':example?'示例 · 可直接修改':'');
   if(seed){
     ctBaseline.content=null;
     ctMarkChanged();
@@ -2761,14 +2798,17 @@ async function ctEnter(hash=''){
   if(ctOvl.classList.contains('on'))return;
   mountPanel(ctOvl);
   ctShowList();
-  if(!hash || ctLibrary.blocked)ctRoute('#arrange-library');
   ctImportStatus.textContent=ctLibrary.blocked ? '曲谱库无法完整读取，原内容已保留。'+
     (ctLExport.disabled?'请检查浏览器的本地存储权限。':'请先导出备份，再检查浏览器存储。') :
     ctLibrary.recovered ? '已从本机副本恢复曲谱。' : '';
-  if(ctLibrary.blocked || hash==='#arrange-library')return;
+  const published=publishedExamples.find(ex=>hash==='#arrange/'+ex.slug);
+  if(published){ctOpenEditor(null,published);return;}
+  if(!hash || ctLibrary.blocked || hash==='#arrange-library' || hash.startsWith('#arrange/')){
+    ctRoute('#arrange-library');return;
+  }
   if(hash==='#arrange'){
     ctOpenEditor(ctLibrary.recent(history.state?.guitarTab));
-  }else if(hash || !Object.keys(ctLoadAll()).length){
+  }else{
     ctOpenEditor(null,hash==='#arrange-pick'?'pick':hash==='#arrange-demo');
   }
 }
@@ -3325,7 +3365,7 @@ function openGuitarLink(){
     });
     return;
   }
-  if(/^#arrange(?:-demo|-pick|-new|-library)?$/.test(location.hash) && !workbench.isOpen() && !vwr.classList.contains('on') &&
+  if(/^#arrange(?:-demo|-pick|-new|-library|\/[a-z0-9-]+)?$/.test(location.hash) && !workbench.isOpen() && !vwr.classList.contains('on') &&
       !ctOvl.classList.contains('on') && !tscOvl.classList.contains('on')){
     ctEnter(location.hash);
     return;

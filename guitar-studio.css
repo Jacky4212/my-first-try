@@ -496,6 +496,38 @@ body button:has(.gi) { align-items:center; }
 #tscDemo small, .demo-time, .tsc-hist-item small { display:block; color:var(--muted); font-size:14px; font-weight:470; }
 .demo-time { margin-left:auto; }
 #tscDemo > .gi { color:var(--muted); }
+/* A published score links to the listening page from Transcribe, and
+   opens a new unsaved copy from the arrangement library. */
+.score-examples { display:grid; gap:10px; container:examples / inline-size; }
+#tscExamples { margin-bottom:16px; }
+#tscExamples[inert] { opacity:.45; }
+:is(#ctOvl,#tscOvl) .score-example {
+  display:flex; align-items:center; justify-content:flex-start; gap:16px;
+  width:100%; min-width:0; padding:15px 20px; text-align:left; text-decoration:none;
+  background:linear-gradient(105deg,#322e4c,#24283e); color:var(--ink);
+  border:1px solid #524b73; border-radius:17px; white-space:normal;
+}
+:is(#ctOvl,#tscOvl) .score-example:hover { background-color:var(--raised); border-color:var(--lilac); }
+.example-icon { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:14px; background:#4a4264; color:var(--lilac); }
+#tscExamples .example-icon { border-radius:50%; background:#29464a; color:var(--play); }
+#tscExamples .example-icon .gi { fill:currentColor; }
+.example-data { min-width:0; }
+.example-name { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; }
+.example-name strong { font-size:18px; font-weight:660; line-height:1.4; }
+.example-name > span { padding:2px 7px; border-radius:7px; font-weight:560; font-size:12px; color:var(--lilac); background:#d6bfff15; }
+.example-data small { display:block; color:var(--muted); font-size:14px; line-height:1.6; margin-top:3px; }
+.example-go { margin-left:auto; flex:none; display:flex; align-items:center; gap:4px; font-size:14px; font-weight:600; color:var(--blue); }
+.example-go .gi { width:16px; }
+@container examples (max-width:490px) {
+  :is(#ctOvl,#tscOvl) .score-example { padding:13px 14px; gap:8px; }
+  .example-name { column-gap:6px; }
+  .example-icon { display:none; }
+  .example-name strong { font-size:16px; }
+  .example-data small, .example-go { font-size:13px; }
+}
+@container examples (max-width:346px) {
+  .example-go { font-size:0; gap:0; }
+}
 .tsc-history h3 { font-size:19px; margin:24px 0 10px; }
 .tsc-hist-item { justify-content:space-between; border-radius:14px; padding:9px 14px; margin-bottom:9px; }
 .tsc-hist-item .open-history { flex:1; flex-direction:column; gap:2px; align-items:start; padding:3px 6px; background:none; border:0; text-align:left; white-space:normal; overflow-wrap:anywhere; }

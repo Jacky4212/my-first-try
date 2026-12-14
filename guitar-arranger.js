@@ -457,6 +457,7 @@ const GuitarArranger = (() => {
       clearTarget();
       textGroup = null;
       layout.dataset.view = name;
+      fitPalette();
       for (const b of byId('arrViews').children) b.setAttribute('aria-pressed', b.dataset.view === name);
       byId('arrSource').hidden = name !== 'source';
       sheet.hidden = name === 'source';
@@ -467,6 +468,17 @@ const GuitarArranger = (() => {
     for (const b of byId('arrViews').children) b.onclick = () => setView(b.dataset.view);
 
     const paletteToggle = byId('arrPaletteToggle');
+    // On stacked layouts leave the staff in view when opening an existing
+    // song. A new score still shows the chord pads. Respect manual toggles.
+    const stacked = window.matchMedia('(max-width: 820px)');
+    let paletteChoice=null;
+    function fitPalette() {
+      const compact=stacked.matches && view==='blocks' && source.value.trim();
+      setPalette(!reading() && (paletteChoice ?? !compact));
+    }
+    stacked.addEventListener('change',()=>{
+      if (layout.classList.contains('on') && !tabs.editing && !anchor && selected===null) fitPalette();
+    });
     function setPalette(open) {
       layout.classList.toggle('tools-folded', !open);
       byId('arrPalette').hidden = !open;
@@ -477,7 +489,8 @@ const GuitarArranger = (() => {
       paletteToggle.querySelector('span').textContent = label;
     }
     paletteToggle.onclick = () => {
-      setPalette(layout.classList.contains('tools-folded'));
+      paletteChoice=layout.classList.contains('tools-folded');
+      setPalette(paletteChoice);
       reveal(tabs.target || lastMark || sheet.querySelector('.chosen'));
     };
     function setTool(name) {
@@ -749,7 +762,7 @@ const GuitarArranger = (() => {
     }
     function fillSectionMenu(select, selected) {
       GuitarRhythms.fill(select, selected, {inherit:true});
-      select.options[0].after(new Option('＋ 自编本段节奏','compose'));
+      select.options[0].after(new Option('连续小节换节奏…','range'),new Option('＋ 自编本段节奏','compose'));
     }
     function renderSection(sec, index) {
       const node = el('section', 'arr-section');
@@ -782,6 +795,13 @@ const GuitarArranger = (() => {
         fillSectionMenu(pattern, patternByName(sec.style?.value));
         const previous = pattern.value;
         pattern.onchange = () => {
+          if (pattern.value === 'range') {
+            pattern.value = previous;
+            const bar=track.bars.find(b=>b.section===index);
+            if (bar) tabs.choosePattern(bar,bar.cells[0],'range');
+            else status.textContent='请先添加小节';
+            return;
+          }
           if (pattern.value === 'compose') {
             pattern.value = previous;
             onWorkbench(index, sec);
@@ -825,6 +845,10 @@ const GuitarArranger = (() => {
         }
       }
       if (sec.lines.some(line => line.segments) || score.sections.length > 1) {
+        const grid=node.lastElementChild;
+        if (node.children.length===2 && grid.classList.contains('tab-grid') && grid.childElementCount===1) {
+          node.classList.add('single-bar');
+        }
         const actions = el('div','arr-section-actions');
         if (view==='blocks' && sec.items.length) actions.append(button('＋ 小节', () => {
           clearTarget(); activeSection=index;
@@ -1033,7 +1057,7 @@ const GuitarArranger = (() => {
     }
 
     const tabs = GuitarTabEditor.mount({
-      chord, patternById, drawDiagram, hear:onHear, play:onBeatPlay, barPreview, isPlaying, renderLyric, setPalette, reveal,
+      chord, patternById, drawDiagram, hear:onHear, play:onBeatPlay, barPreview, isPlaying, renderLyric, setPalette, fitPalette, reveal,
       track:()=>track, apply:applyTab, rhythmReset, barAction, onLibraryChange,
       cancelEntry(entry) { if (textGroup===entry) restore(undo,[]); },
       onSelect(index,beat) {
@@ -1091,12 +1115,15 @@ const GuitarArranger = (() => {
     }
 
     return {
-      open() {
+      viewPlace:tabs.viewPlace,
+      open(place) {
         undo.length = redo.length = 0;
         activeSection = 0; playing = -1; textGroup = null;
         octave.value = '4'; length.value = '1'; custom.value = 'C';
         byId('arrWords').value = '';
-        setPalette(!reading()); setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
+        paletteChoice=null;
+        setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
+        tabs.restorePlace(place);
       },
       refresh() {
         if (style.value!==lastPattern) remember();
