@@ -43,6 +43,57 @@ test('tab matches the rendered sounding strings of every original pattern and ch
   }
 });
 
+test('gentle is opt-in on one pitched sweep and survives revoicing, save, transposition and reuse',()=>{
+  const raw='[C]前[G|4/4;0:低,6:·,12:↑123,24:Am>↓54321.1=3,36:·]尾[Em]后';
+  const {bars,track}=read(raw);
+  const bar=bars[1], c=bar.cells[3];
+  const edited=patch(raw,bar,T.changeAction(bar,c,T.withGentle(c.action,true)));
+  assert.equal(edited,raw.replace('Am>↓','Am>柔↓'));
+  assert.equal(c.action.gentle,undefined);
+  const saved=read(edited), updated=saved.bars[1], gentle=updated.cells[3];
+  assert.equal(Editor.glyph(gentle),'柔↑');
+  assert.match(T.describe(gentle),/轻柔慢扫/);
+  assert.equal(T.editString(gentle,1,4).gentle,true);
+  assert.equal(T.sweep(gentle,1,5).gentle,true);
+  assert.equal(T.changeChord(updated,gentle,'Dm',false,chord)[3].action.gentle,true);
+  assert.equal(patch(edited,updated,T.changeAction(updated,gentle,T.withGentle(gentle.action,false))),raw);
+  const before=sound(track.items[1],2), after=sound(saved.track.items[1],2);
+  assert.deepEqual(before.map(n=>[n.pitch,n.string]),after.map(n=>[n.pitch,n.string]));
+  assert.deepEqual(before.filter(n=>n.beat<2),after.filter(n=>n.beat<2));
+  assert.equal(after.filter(n=>n.gentle).length,5);
+  const preview=A.barNotes(updated,2,90,chord,24);
+  assert.equal(preview[0].beat,0);
+  assert.equal(preview.length,5);
+  assert.ok(preview.every(n=>n.gentle && Math.abs(n.beat-n.strokeOffset)<1e-9));
+  const captured=R.capture(updated);
+  const pattern=R.sequence('4/4','尾音',[captured],true);
+  assert.ok(R.sameSteps(R.byId(pattern.id).steps,captured));
+  assert.ok(!R.sameSteps(captured,R.capture(bar)));
+  assert.equal(pattern.steps[3].frets,undefined);
+  assert.equal(pattern.steps[3].gentle,true);
+  const uniform=[0,1,2,3].map(beat=>({beat,symbol:'↓',gentle:beat===3}));
+  assert.match(R.sequence('4/4','慢扫',[uniform],true).id,/36:柔↓/);
+  const token='C|4/4;0:柔⇓,12:柔↑21.1=1,24:柔↓';
+  const decoded=T.decode(token);
+  assert.equal(T.encode(decoded.base,decoded.tab),token);
+  assert.equal(T.transpose(token,2,()=> 'D'),'D|4/4;0:柔⇓,12:柔↑21.1=3,24:柔↓');
+  for (const invalid of ['×','品1.3','拨12','·','低','双','柔↓']) assert.equal(T.decode('G|4/4;0:柔'+invalid),null);
+});
+
+test('whole-bar cues follow the first sound, including split chords, rests and an enabled lead',()=>{
+  const raw='[C]甲[G:2|4/4;0:·,12:·][Am:2|4/4;0:·,6:柔↓]乙[N.C.]空[D]丙';
+  const {bars}=read(raw);
+  assert.equal(A.cueBeat(bars[0]),0);
+  assert.equal(A.cueBeat(bars[1]),6.5);
+  assert.equal(A.cueBeat(bars[1],[{beat:1,duration:2},{beat:5,duration:1}]),5);
+  assert.equal(A.cueBeat(bars[1],[{beat:3.5,duration:1}]),4);
+  assert.equal(A.cueBeat(bars[1],[{beat:7,duration:.5}]),6.5);
+  assert.equal(A.cueBeat(bars[2]),8);
+  assert.equal(A.cueBeat(bars[3]),12);
+  assert.equal(A.cueBeat(read('[G|6/8;0:·,4:拨3]').bars[0]),1/3);
+  assert.equal(A.cueBeat(read('[@R:1][@E4:1]').bars[0]),1);
+});
+
 test('one bar can mix pinches, upstrokes, low downstrokes, a rest and individual frets', () => {
   let text = '[C]夜色[G]渐深';
   const actions = [

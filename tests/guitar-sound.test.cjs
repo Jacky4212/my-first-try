@@ -19,6 +19,48 @@ function rms(data) {
   return Math.sqrt(sum/data.length);
 }
 
+test('a gentle sweep is quieter and slower, keeping every pitch, beat, direction and following attack',()=>{
+  const shape=[3,2,0,0,0,3];
+  for(const symbol of ['↓','↑','⇓']) for(const bpm of [40,70,120,300]) for(const span of [1/12,.25,1,2]){
+    const play=gentle=>P.strokeNotes([{beat:0,symbol,gentle},{beat:span,symbol:'↓'}],4,shape,1,bpm);
+    const normal=play(false), brushed=play(true);
+    const count=normal.length-6;
+    assert.deepEqual(normal.slice(count),brushed.slice(count));
+    assert.equal(brushed[0].beat,0);
+    for(let i=0;i<count;i++){
+      const n=brushed[i];
+      assert.equal(n.string,normal[i].string);
+      assert.equal(n.pitch,normal[i].pitch);
+      assert.ok(n.velocity<normal[i].velocity);
+      assert.ok(n.beat<span && n.beat>=normal[i].beat);
+      assert.equal(n.strokeOffset,n.beat);
+      if(i)assert.ok(n.beat>brushed[i-1].beat);
+    }
+    if (span>=1) assert.ok(brushed[count-1].beat>normal[count-1].beat*2);
+    assert.equal(normal.some(n=>'gentle' in n || 'strokeOffset' in n),false);
+  }
+  for(const symbol of ['×','低','·','双']){
+    const play=gentle=>P.strokeNotes([{beat:0,symbol,gentle}],1,shape,0,70);
+    assert.deepEqual(play(true),play(false));
+  }
+});
+
+test('gentle releases fade well past a normal ending but yield to a returning pick and loop',()=>{
+  for(const string of [1,3,4,6]){
+    const normal={...stroke,string,duration:.8}, gentle={...normal,gentle:true};
+    for(const opts of [{spb:.8,final:true},{spb:.8,preview:true}]){
+      const a=S.envelope(normal,opts), b=S.envelope(gentle,opts);
+      assert.ok(b.hold+b.fade>a.hold+a.fade+1);
+      assert.ok(S.amplitude(a.hold+a.fade,b.hold,b.fade)>.1);
+      assert.equal(S.amplitude(b.hold+b.fade,b.hold,b.fade),0);
+    }
+    for(const gap of [.035,.125,.5,.95]){
+      const {hold,fade}=S.envelope(gentle,{spb:.8,gap,loop:true,final:true});
+      assert.ok(hold+fade<=gap+.08);
+    }
+  }
+});
+
 test('a returning pick damps just its own string beneath the next attack',()=>{
   for (const spb of [.2,.6,1.1]) for (const gap of [spb/6,spb/4,spb/2,spb]) {
     const e=S.envelope(stroke,{gap,nextPitch:55,spb});

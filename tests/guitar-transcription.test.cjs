@@ -6,10 +6,10 @@ const path=require('node:path');
 const vm=require('node:vm');
 const load=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 const names=['guitar-parts','guitar-rhythms','guitar-tab','guitar-keys','guitar-arranger',
-  'guitar-transcriber/score','guitar-transcriber/lead','guitar-transcriber/browser'];
+  'guitar-transcriber/score','guitar-transcriber/lead','guitar-transcriber/browser','guitar-transcriber/easy'];
 const source=names.map(n=>load(n+'.js')).join('\n');
-const {T,X,A,P,R,Q,L,K}=vm.runInNewContext(source+
-  '\n({T:GuitarTab,X:GuitarTranscription,A:GuitarArranger,P:GuitarParts,R:GuitarRhythms,Q:GuitarQuickTab,L:GuitarLead,K:GuitarKeys})');
+const {T,X,A,P,R,Q,L,K,E}=vm.runInNewContext(source+
+  '\n({T:GuitarTab,X:GuitarTranscription,A:GuitarArranger,P:GuitarParts,R:GuitarRhythms,Q:GuitarQuickTab,L:GuitarLead,K:GuitarKeys,E:GuitarEasy})');
 const known=vm.runInNewContext(load('guitar.html').match(/var CHORD_DEFS = \{[^]*?\n\};/)[0]+'\nCHORD_DEFS');
 const chord=name=>P.chord(name,known);
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -222,4 +222,158 @@ test('inversions keep the requested bass and the other tones even when the defau
     }
   }
   assert.deepEqual(copy(chord('E/G#').strings),[4,2,2,1,0,0]);
+});
+
+// A different key, meter and pickup can share the same sequence of scale
+// degrees. No chord labels or key hint are passed to the reducer.
+function progression({key=2,meter=4,pickup=0,scale=1,tempo=84,locked=false}={}){
+  const rows=[],expected=[];
+  const degrees=[0,9,5,7,4,9,2,7,0,5,7,0];
+  if(pickup)degrees.unshift(7);
+  for(const [i,degree] of degrees.entries()){
+    const root=(degree+key)%12,minor=[2,4,9].includes(degree);
+    expected.push(K.choices[root]+(minor?'m':''));
+    const len=i===0 && pickup?pickup:meter;
+    for(let j=0;j<len*2*scale;j++){
+      const row=Array(25).fill(0);
+      row[0]=i<degrees.length-6?80:214;
+      for(const offset of [0,minor?3:4,7])row[1+(root+offset)%12]=85;
+      row[13+root]=255;
+      rows.push(row);
+    }
+  }
+  const bars=Array.from({length:Math.ceil(rows.length/(meter*2))},()=>({notes:[note(57)]}));
+  const data=X.normalize({bars,pulse:{locked,rows},tempo,meter,melody:[note(80)]});
+  return {data,expected};
+}
+
+test('easy backing restores the pickup and slower pulse without changing the lead or raw notes',()=>{
+  for(const meter of [3,4])for(const key of [0,3,6,9,11]){
+    const pickup=meter===3?.5:1.5;
+    const {data,expected}=progression({key,meter,pickup,scale:2,tempo:148});
+    const before=JSON.stringify(data);
+    const p=E.plan(E.analyse(data),{},chord);
+    assert.equal(p.tempo,74);
+    assert.equal(p.pickup,pickup);
+    assert.equal(p.key,K.choices[key]);
+    assert.deepEqual(Array.from(p.bars,b=>b.name),expected);
+    assert.equal(new Set(p.bars.map(b=>b.pattern)).size,2);
+    const seed=E.draft(data,p);
+    assert.equal(K.index(K.heard(K.read(seed))),key);
+    assert.ok(!seed.lead);
+    const preview=E.preview(seed,chord);
+    assert.equal(preview.totalBeats,pickup+meter*12);
+    assert.ok(!preview.melody);
+    assert.ok(preview.bars[0].notes.length>12);
+    const track=A.timeline(A.parse(seed.content),R.byId(seed.pattern));
+    assert.deepEqual(Array.from(track.items,b=>b.beat),Array.from(p.bars,b=>b.beat));
+    for(const [i,item] of track.items.entries()){
+      assert.equal(X.shift(item.chord,p.capo),X.shift(expected[i],0));
+      assert.equal(item.pattern.meter,meter);
+    }
+    const seek=p.bars[7].beat;
+    assert.deepEqual(copy(E.preview(seed,chord,seek).bars[0].notes),
+      copy(preview.bars[0].notes.filter(n=>n.beat>=seek)));
+    assert.equal(JSON.stringify(data),before);
+  }
+});
+
+test('a real fast song and a locked BPM stay fast, with optional overrides only in the easy chart',()=>{
+  const quick=progression({tempo:144}).data;
+  assert.equal(E.plan(E.analyse(quick),{},chord).tempo,144);
+  const {data}=progression({scale:2,tempo:132,locked:true});
+  const ev=E.analyse(data);
+  assert.equal(E.plan(ev,{},chord).tempo,132);
+  const manual=E.plan(ev,{feel:'half',pickup:'0',style:'strum'},chord);
+  assert.equal(manual.tempo,66);
+  assert.equal(manual.pickup,0);
+  assert.ok(E.preview(E.draft(data,manual),chord).bars[0].notes.every(n=>n.strum));
+  const pick=E.plan(ev,{feel:'regular',pickup:'0',style:'pick'},chord);
+  assert.ok(E.preview(E.draft(data,pick),chord).bars[0].notes.every(n=>!n.strum));
+  assert.equal(data.tempo,132);
+  assert.equal(E.plan(ev,{pickup:4},chord),null);
+});
+
+test('short 2½ and 3½ beat bars stay a single bar, and silence stays silent',()=>{
+  for(const pickup of [2.5,3.5]){
+    const {data}=progression({pickup});
+    for(const row of data.pulse.rows.slice(pickup*2+8,pickup*2+16))row.fill(0);
+    const plan=E.plan(E.analyse(data),{pickup},chord);
+    const seed=E.draft(data,plan);
+    const track=A.timeline(A.parse(seed.content),R.byId(seed.pattern));
+    const bars=T.tracks(track.items,chord);
+    assert.equal(bars.length,13);
+    assert.equal(bars[0].duration,pickup);
+    assert.equal(plan.bars[2].name,'N.C.');
+    const preview=E.preview(seed,chord);
+    assert.equal(preview.totalBeats,pickup+48);
+    assert.ok(!preview.bars[0].notes.some(n=>n.beat>=pickup+4 && n.beat<pickup+8));
+  }
+});
+
+test('portable easy settings and bounded pitch profiles round trip, older and malformed charts still open',()=>{
+  const {data}=progression();
+  const simple={active:true,feel:'half',pickup:'1.5',style:'pick'};
+  const saved=X.normalize(copy({...data,simple,separated:true}));
+  assert.deepEqual(copy(saved.simple),simple);
+  assert.deepEqual(copy(saved.pulse),copy(data.pulse));
+  assert.equal(saved.separated,true);
+  assert.equal(E.analyse(X.normalize(song)),null);
+  assert.equal(E.analyse({...saved,demo:true}),null);
+  for(const rows of [[],[null],[[1,2]],[Array(25).fill(256)],[Array(25).fill(.1)],Array(60).fill(Array(25).fill(2))]){
+    const result=X.normalize({...song,pulse:{rows},simple:{...simple,pickup:'1][G'}});
+    assert.equal(result.pulse,null);
+    assert.equal(result.simple,undefined);
+    assert.equal(result.bars.length,3);
+  }
+  const silent=X.normalize({...song,pulse:{rows:[Array(25).fill(0)]}});
+  assert.equal(E.plan(E.analyse(silent),{},chord),null);
+});
+
+test('source comparison uses the measured clock through pickups and tempo changes',()=>{
+  const {data}=progression({tempo:136,scale:2,pickup:1.5});
+  data.pulse.ms=data.pulse.rows.map((_,i)=>Math.round(i*220+i*i*.09));
+  const fresh=X.normalize(copy(data));
+  const map=E.analyse(fresh),automatic=E.plan(map,{},chord);
+  assert.equal(automatic.bars[0].time,0);
+  assert.equal(automatic.bars[1].time,data.pulse.ms[6]/1000);
+  assert.equal(automatic.bars[3].time,data.pulse.ms[38]/1000);
+  const shifted=E.plan(map,{feel:'regular',pickup:'2'},chord);
+  assert.equal(shifted.bars[3].time,data.pulse.ms[20]/1000);
+  data.pulse.ms[1]=-1;
+  const fallback=E.plan(E.analyse(X.normalize(data)),{},chord);
+  assert.equal(fallback.bars[3].time,38*30/136);
+});
+
+test('a fading last chord does not get played again, an audible repeat does',()=>{
+  const {data}=progression();
+  const row=data.pulse.rows.at(-1);
+  const tail=[180,131,90,45,25,9].map(level=>[level,...row.slice(1)]);
+  data.pulse.rows.push(...tail);
+  assert.equal(E.plan(E.analyse(data),{pickup:0},chord).bars.length,12);
+  tail[2][0]=240;
+  assert.equal(E.plan(E.analyse(data),{pickup:0},chord).bars.length,13);
+});
+
+test('even eighths in a three-beat recording keep the beat and the correct high voicing',()=>{
+  const sr=11025,tempo=81,step=sr*30/tempo;
+  const shapes=[[55,62,67,71],[52,59,64,67],[48,55,60,64],[50,57,62,66]];
+  const audio=new Float32Array(Math.ceil(shapes.length*6*step));
+  for(const [bar,tones] of shapes.entries())for(let k=0;k<6;k++){
+    const start=Math.round((bar*6+k)*step);
+    for(let i=0;i<step*.94;i++){
+      const t=i/sr;
+      for(const midi of tones){
+        const wave=Math.sin(2*Math.PI*t*440*2**((midi-69)/12));
+        audio[start+i]+=wave*.12*Math.exp(-t*2.8)*Math.min(1,i/60,(step*.94-i)/100);
+      }
+    }
+  }
+  const input=X.normalize(Q.score(Q.analyse(audio,{meter:3,bpm:0,mode:'guitar'},()=>{})));
+  const p=E.plan(E.analyse(input),{},chord);
+  assert.equal(p.tempo,tempo);
+  assert.equal(input.mode,'guitar');
+  assert.equal(input.separated,false);
+  assert.equal(input.pulse.ms.length,input.pulse.rows.length);
+  assert.deepEqual(Array.from(p.bars,b=>b.name),['G','Em','C','D']);
 });

@@ -6,8 +6,9 @@ import librosa
 import numpy as np
 import pretty_midi
 
-from harmony import beat_grid, features, harmony
+from harmony import beat_grid, features, harmony, pulse_map
 from lead import melody
+from lyrics import recognize
 from score_grid import beat_position, midi_to_fretboard, notes_to_bars
 from signal_analysis import (RATE, VOCAL_MODEL, accompaniment, check_cancel,
                              inference, note_events, read_audio)
@@ -70,7 +71,8 @@ def build_score(notes, lead, feats, times, tempo, meter, duration):
 
 
 def transcribe(audio_path, output_dir, task_id, remove_vocals=True,
-               progress_callback=None, cancel_event=None, bpm=0, meter=4, keep=True):
+               progress_callback=None, cancel_event=None, bpm=0, meter=4, keep=True,
+               include_lead=True, include_lyrics=False):
     """Run locally. Keep imported audio read-only and stems in memory."""
     report = progress_callback or (lambda *_:None)
     try:
@@ -80,11 +82,14 @@ def transcribe(audio_path, output_dir, task_id, remove_vocals=True,
         duration = signal.shape[-1]/44100
         warnings = []
         voice = None
+        separated = False
         if remove_vocals and VOCAL_MODEL.is_file():
             try:
                 backing = accompaniment(signal, report, cancel_event)
-                voice = mono(signal-backing)
+                if include_lead or include_lyrics:
+                    voice = mono(signal-backing)
                 signal = backing
+                separated = True
                 del backing
             except InterruptedError:
                 raise
@@ -105,7 +110,7 @@ def transcribe(audio_path, output_dir, task_id, remove_vocals=True,
         feats = features(y,signals)
         del signals
         lead = []
-        if voice is not None:
+        if voice is not None and include_lead:
             report(80, "识别主唱旋律")
             def progress(p, _):
                 report(80+int((p-48)*.4), "识别主唱旋律")
@@ -115,8 +120,32 @@ def transcribe(audio_path, output_dir, task_id, remove_vocals=True,
             if not lead:
                 warnings.append("未辨认出清晰的主唱，已保留伴奏。")
         check_cancel(cancel_event)
+        lyrics = []
+        if include_lyrics and remove_vocals:
+            if voice is not None:
+                start = 92 if include_lead else 80
+
+                def lyric_progress(fraction):
+                    report(start+int((95-start)*fraction), "听写中文歌词，定位到小节")
+
+                lyric_progress(0)
+                try:
+                    lyrics = recognize(voice, lyric_progress, cancel_event)
+                except InterruptedError:
+                    raise
+                except Exception:
+                    logging.exception("Local lyric recognition failed")
+            if not lyrics:
+                warnings.append("听词未得到可靠结果，可用「配歌词」导入 LRC 或手动填词。")
+        check_cancel(cancel_event)
         report(96, "安排吉他弦位，生成分轨 MIDI")
         result = build_score(notes, lead, feats, times, tempo, meter, duration)
+        if lyrics:
+            result["lyrics"] = lyrics
+            result["lyricSource"] = "asr"
+        result["pulse"] = pulse_map(feats, times, tempo, duration, locked=bpm)
+        result["separated"] = separated
+        result["mode"] = "song" if remove_vocals else "guitar"
         result["warnings"] = warnings
         result["engine"] = "local"
         check_cancel(cancel_event)

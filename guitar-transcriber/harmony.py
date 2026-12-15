@@ -95,6 +95,39 @@ def normalize(data):
     return data/np.maximum(1e-9, np.linalg.norm(data,axis=-1,keepdims=True))
 
 
+def pulse_map(feats, times, bpm, duration, locked=False):
+    """Half-beat evidence before fretting or chord quantisation.
+
+    Keep the low octave even below the guitar's open E. A later change
+    of downbeat or half-time feel can reuse this without decoding audio.
+    Each row is level, 12 pitch classes, then 12 bass classes (C first).
+    """
+    body, bass, energy, seconds = feats
+    pos = beat_position(times, bpm)
+    active = np.flatnonzero(energy > max(.00002, np.percentile(energy,94)*.025))
+    end = min(duration, seconds[active[-1]]) if len(active) else 0
+    length = max(1, int(round(2*pos(end))))
+    stop = np.searchsorted(seconds, end, side="right")
+    positions = np.array([2*pos(t) for t in seconds[:stop]])
+    slots = np.minimum(length-1, positions.astype(int))
+    # Preserve the measured timing when a live take speeds up or slows down.
+    # The browser can seek in the user's file without retaining an audio clip.
+    ms = np.rint(1000*np.interp(np.arange(length), positions, seconds[:stop])).astype(int)
+    ms[0] = 0
+    level = np.bincount(slots, weights=energy[:stop], minlength=length)
+    level /= np.maximum(1, np.bincount(slots, minlength=length))
+    peak = max(.00002, np.percentile(level, 95))
+
+    def classes(values):
+        out = np.zeros((length, 12))
+        np.add.at(out, slots, values[:, :stop].T)
+        return out/np.maximum(1e-9, out.sum(axis=1, keepdims=True))
+
+    rows = np.column_stack((level/peak, classes(body), classes(bass)))
+    return {"locked":bool(locked), "ms":ms.tolist(),
+            "rows":np.rint(np.clip(rows, 0, 1)*255).astype(np.uint8).tolist()}
+
+
 def chord_path(chroma, bass, silent):
     """Viterbi decoding with a small diatonic prior, not a hard key filter."""
     x = normalize(np.maximum(0, chroma-.7*np.median(chroma,axis=1,keepdims=True)))

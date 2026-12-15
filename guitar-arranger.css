@@ -509,13 +509,69 @@
 #ctOvl .ct-visibility span { color:var(--muted);font-size:13px;line-height:1.6; }
 #ctOvl #ctPublish { flex:none;color:var(--blue); }
 #ctOvl #ctReadEdit { color:var(--dark-text);background:var(--lilac); }
+#ctOvl .ct-top #ctReadPdf { display:none; color:var(--play); border:1px solid var(--line); gap:5px; align-items:center; }
+#ctOvl.editing.reading .ct-top #ctReadPdf,
+#ctOvl.editing:has(#ctEView.listen-only) .ct-top #ctReadPdf { display:inline-flex; }
+#ctPdfHint { display:none; }
+#ctOvl.editing #ctPdfHint:not(:empty) {
+  display:block; position:absolute; z-index:4; top:max(68px,calc(env(safe-area-inset-top) + 60px));
+  right:14px; max-width:calc(100% - 28px); padding:10px 14px; background:var(--raised); border:1px solid var(--line);
+  color:var(--ink); border-radius:12px; font-size:14px; overflow-wrap:anywhere; box-shadow:var(--shadow); pointer-events:none;
+}
+@media (max-width:480px) { #ctReadPdf .gi { display:none; } }
 #ctOvl.reading :is(#ctMore,.arr-tools,.arr-transport) { display:none; }
-#ctOvl.reading .tab-read-words { margin:4px 6px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap; }
-#ctOvl.reading .tab-read-name { margin-right:auto;color:var(--lilac);font-size:17px; }
-#ctOvl.reading .tab-bar-head { display:flex;gap:10px;align-items:center; }
-#ctOvl.reading .arr-read-title { color:var(--blue);font-size:16px;margin:4px 0 10px; }
-#ctOvl.reading .tab-cell { touch-action:pan-x pan-y; }
-#ctOvl.reading #ctETitle { cursor:default; }
+#ctOvl .tab-read-words { margin:4px 6px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap; }
+#ctOvl .tab-read-name { margin-right:auto;color:var(--lilac);font-size:17px; }
+#ctOvl .tab-bar-head:has(.tab-read-name) { display:flex;gap:10px;align-items:center; }
+#ctOvl .arr-read-title { color:var(--blue);font-size:16px;margin:4px 0 10px; }
+#ctOvl .tab-staff:not(.editable) .tab-cell { touch-action:pan-x pan-y pinch-zoom; }
+#ctOvl #ctETitle:read-only { cursor:default; }
+
+/* A single switch stays in reach even with the palette folded. */
+.arr-tools { container: score-tools / inline-size; }
+#ctOvl #arrEditToggle {
+  width:auto; display:inline-flex; align-items:center; justify-content:center;
+  gap:6px; padding-inline:9px; color:var(--muted); font-size:13px;
+}
+#arrEditToggle i {
+  display:flex; align-items:center; width:29px; height:17px;
+  border-radius:20px; background:#676a82;
+}
+#arrEditToggle i::before {
+  content:""; width:13px; height:13px; border-radius:50%;
+  background:var(--ink); margin-inline:2px;
+}
+#ctOvl #arrEditToggle[aria-checked="true"] { color:var(--mint); border-color:#45635f; background:#23363b; }
+#arrEditToggle[aria-checked="true"] i { background:var(--mint); justify-content:flex-end; }
+#arrEditToggle[aria-checked="true"] i::before { background:var(--desk); }
+#arrListenHint { color:var(--blue); font-size:13px; }
+#ctOvl .listen-only :is(#arrViews,#arrPaletteToggle,#arrUndo,#arrRedo,#leadEdit),
+#ctOvl:has(#ctEView.listen-only) .ct-top #ctMore,
+#ctOvl .listen-only .arr-transport > :not(#ctAudioStatus),
+#ctOvl .listen-only .arr-transport:has(#ctAudioStatus:empty) { display:none; }
+@container score-tools (max-width: 535px) {
+  #ctOvl #arrPaletteToggle { width:36px; padding:0; }
+  #ctOvl #arrPaletteToggle span { display:none; }
+  #ctOvl #arrViews button { padding-inline:8px; }
+}
+@container score-tools (max-width: 390px) {
+  #ctOvl #arrViews button { font-size:13px; padding-inline:5px; }
+  #ctOvl .arr-history { gap:3px; }
+  #ctOvl .arr-history :is(#arrPaletteToggle,#arrUndo,#arrRedo) { width:32px; }
+  #ctOvl #arrEditToggle { padding-inline:5px; gap:4px; }
+}
+@container score-tools (max-width: 326px) {
+  #ctOvl .arr-tools #arrViews button { font-size:12px; padding-inline:3px; }
+  #ctOvl #arrViews { gap:1px; }
+  #ctOvl #arrEditToggle { padding-inline:3px; gap:3px; }
+  #ctOvl .arr-history :is(#arrPaletteToggle,#arrUndo,#arrRedo) { width:28px; }
+}
+@container score-tools (max-width: 294px) {
+  #ctOvl .arr-tools #arrViews button { flex:auto; padding-inline:2px; }
+  #ctOvl #arrEditToggle { font-size:12px; }
+  #ctOvl #arrEditToggle i { width:9px; height:9px; }
+  #ctOvl #arrEditToggle i::before { display:none; }
+}
 @media(max-width:480px){
   #ctOvl .ct-visibility { flex-wrap:wrap;gap:4px; }
 }

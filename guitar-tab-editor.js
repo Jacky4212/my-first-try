@@ -76,7 +76,7 @@ const GuitarTabEditor = (() => {
   function glyph(cell) {
     const symbol = cell.action.symbol;
     if (symbol==='·') return '·';
-    if (T.isStrum(symbol)) return GuitarRhythms.scoreSymbols(symbol==='⇓'?'↓':symbol);
+    if (T.isStrum(symbol)) return (cell.action.gentle?'柔':'')+GuitarRhythms.scoreSymbols(symbol==='⇓'?'↓':symbol);
     return cell.strings.length===1 ? '单音' : '同拨';
   }
   function strokeLabel(symbol) {
@@ -135,6 +135,7 @@ const GuitarTabEditor = (() => {
     b.dataset.tick = c.tick;
     b.dataset.mode = mode;
     b.dataset.symbol = c.action.symbol;
+    b.classList.toggle('gentle',!!c.action.gentle);
     b.classList.toggle('downbeat',c.tick%12===0);
     if (c.change) {
       const next=bar.cells.findIndex((cell,j)=>j>i && cell.change);
@@ -201,7 +202,8 @@ const GuitarTabEditor = (() => {
     const rail = byId('arrPalette'), inspector = byId('tabInspector');
     const monitor = byId('arrMonitor'), status = byId('ctAudioStatus');
     const getBar = index => track().bars[index];
-    let selected, lastCell, lastPlaying, lastBar, dragFrom;
+    let selected, lastCell, lastPlaying, lastBar, cuedBar, dragFrom;
+    const touchOrigins=new WeakMap();
     let rapid=false, finished=false, activeString=0, previewScope=null;
     function clear() {
       api.barPreview.stop();
@@ -212,12 +214,29 @@ const GuitarTabEditor = (() => {
       lastCell?.querySelector('.current-string')?.classList.remove('current-string');
       pressedIf(lastCell,false);
       lastCell?.closest('.tab-bar')?.classList.remove('selected');
+      showCue(null);
       rail.classList.remove('inspecting');
       selected = lastCell = null;
       inspector.hidden = true;
       inspector.replaceChildren();
     }
     function pressedIf(node,value) { if (node) pressed(node,value); }
+    function showCue(index) {
+      if (!cuedBar && index==null) return;
+      cuedBar?.classList.remove('cued');
+      pressedIf(cuedBar?.querySelector('.tab-number'),false);
+      cuedBar=index==null ? null : byId('tab-bar-'+index);
+      cuedBar?.classList.add('cued');
+      pressedIf(cuedBar?.querySelector('.tab-number'),true);
+      byId('arrListenHint').textContent=cuedBar ? '已选第 '+(Number(index)+1)+' 小节，按播放开始' : '点选小节，再按播放';
+    }
+    function cueBar(index) {
+      const bar=getBar(index);
+      if (!bar) return;
+      onSelect(bar.section,api.cueBeat(bar),true);
+      showCue(index);
+      api.fitPalette();
+    }
     function findCell(bar,c) {
       return byId('tab-bar-'+bar.index)?.querySelector('[data-tick="'+c.tick+'"]');
     }
@@ -225,6 +244,12 @@ const GuitarTabEditor = (() => {
     // the desk after a tap. Reveal the six lines when they fit, otherwise
     // keep the active fret reachable without disturbing manual scrolling.
     const desk=byId('arrScroll');
+    // Let the musician browse back a few bars without the next downbeat
+    // immediately dragging the score back under their finger.
+    let browsingUntil=0;
+    function browse() { if (isPlaying()) browsingUntil=performance.now()+2400; }
+    desk.addEventListener('wheel',browse,{passive:true});
+    desk.addEventListener('touchmove',browse,{passive:true});
     function revealEntry() {
       const field=document.activeElement;
       if (!field?.matches('.tab-fret-input') || !lastCell?.isConnected) return;
@@ -328,10 +353,10 @@ const GuitarTabEditor = (() => {
     // changes. Track the first visible row (or the active cell in view).
     // Bar bottoms are ordered, even when several bars share a row.
     function viewPlace() {
-      if (!desk.scrollTop || !desk.clientHeight) return null;
+      if ((!desk.scrollTop && !cuedBar) || !desk.clientHeight) return null;
       const box=desk.getBoundingClientRect();
       const threshold=box.top+Math.min(60,box.height/3);
-      const active=(lastPlaying || lastCell)?.closest('.tab-bar');
+      const active=cuedBar || (lastPlaying || lastCell)?.closest('.tab-bar');
       if (active?.isConnected) {
         const rect=active.getBoundingClientRect();
         if (rect.bottom>threshold && rect.top<box.bottom-60) return {id:active.id,y:rect.top-box.top};
@@ -388,7 +413,12 @@ const GuitarTabEditor = (() => {
     function audition(bar,c,force=false) {
       if ((!monitor.checked && !force) || !c.shape || c.action.symbol==='·') return;
       const beat=position(bar,c);
-      hear(null,{strings:c.shape},c.action,{beat,offset:beat-c.item.beat});
+      let span=1;
+      if (c.action.gentle) {
+        const next=bar.cells.find(s=>s.tick>c.tick && (s.change || s.action.symbol!=='·'));
+        span=((next?.tick ?? T.ticks(bar.duration))-c.tick)/T.TICKS;
+      }
+      hear(null,{strings:c.shape},c.action,{beat,offset:beat-c.item.beat,span});
     }
     function select(bar,tick,{sound=true,focus=false,rapid:keepRapid=rapid,done=false,string=0,add=true,keepFolded=false}={}) {
       if (!bar) return;
@@ -437,6 +467,19 @@ const GuitarTabEditor = (() => {
       } catch (error) { status.textContent=error.message; }
     }
     function change(bar,c,action) { write(bar,c,T.changeAction(bar,c,action)); }
+    // Turning this one option back off should also restore an inherited
+    // [G] exactly. Scope the inverse to this parsed item so a subsequent
+    // edit or a different document can never restore an older chord.
+    function toggleGentle(bar,c) {
+      const token=byId('ctEText').value.slice(c.item.start,c.item.textAt);
+      const origin=touchOrigins.get(c.item);
+      const beat=position(bar,c);
+      const changes=origin?.beat===beat ? [{start:c.item.start,end:c.item.textAt,text:origin.token}] : null;
+      const action=T.withGentle(c.action,!c.action.gentle);
+      write(bar,c,T.changeAction(bar,c,action),{changes});
+      const next=getBar(bar.index)?.cells.find(cell=>cell.tick===c.tick);
+      if (next && next.item!==c.item) touchOrigins.set(next.item,{beat,token});
+    }
     function setString(bar,c,value) {
       change(bar,c,T.editString(c,activeString,value));
     }
@@ -825,7 +868,8 @@ const GuitarTabEditor = (() => {
           if (sign==='·') return change(bar,c,{symbol:sign});
           const keep=action.strings || symbol==='⇓';
           const strings=sign==='×' ? c.strings.filter(n=>c.shape?.[6-n]>=0) : c.strings;
-          const next=keep && strings.length ? T.voicing(sign,strings,fixed) : {symbol:sign==='拨'?'低':sign};
+          const next=keep && strings.length ? T.voicing(sign,strings,fixed,action.gentle) :
+            T.withGentle({symbol:sign==='拨'?'低':sign},action.gentle);
           change(bar,c,next);
         },name);
         if (T.isStrum(sign)) button.dataset.stroke=GuitarRhythms.scoreSymbols(sign);
@@ -836,8 +880,13 @@ const GuitarTabEditor = (() => {
       if (mode==='扫弦') {
         const all = GuitarParts.stringsFor({symbol:'↓',frets:fixed},c.shape);
         for (const [name,set] of [['全部',all],['低三弦',all.slice(0,3)],['高三弦',all.slice(-3)]]) {
-          short.append(pressed(btn('',name,()=>change(bar,c,T.voicing(active,set,fixed)),name),
+          short.append(pressed(btn('',name,()=>change(bar,c,T.voicing(active,set,fixed,action.gentle)),name),
             set.length===c.strings.length && set.every(n=>c.strings.includes(n))));
+        }
+        if (symbol!=='×') {
+          const gentle=pressed(btn('tab-gentle','轻柔慢扫',()=>toggleGentle(bar,c),'轻柔慢扫'),action.gentle);
+          gentle.title='只改变这一下，过弦更慢、触弦更轻、余音更长';
+          short.append(gentle);
         }
         body.append(short);
       } else if (mode==='拨弦') {
@@ -874,10 +923,11 @@ const GuitarTabEditor = (() => {
         if (hasFixed && c.name!==GuitarParts.noChord) {
           if (!sweep) info.textContent='粉色品位不随和弦变化';
           const follow=()=>change(bar,c,T.voicing(T.isStrum(symbol)?symbol:'拨',
-            c.strings.filter(s=>c.shape?.[6-s]>=0)));
+            c.strings.filter(s=>c.shape?.[6-s]>=0),{},action.gentle));
           note.append(btn('tab-follow','随和弦',follow,'这一拍恢复和弦品位'));
         }
       }
+      if (action.gentle && !activeString) info.textContent=strokeLabel(active)+' · 轻柔慢扫，尾音更长';
       const foot = el('div','tab-beat-foot');
       const listen = pressed(btn('tab-hear','点选听音',()=>{
         monitor.checked=!monitor.checked;
@@ -1264,20 +1314,35 @@ const GuitarTabEditor = (() => {
       set('.tab-bar-head .tab-pattern',pattern,'第 '+(bar.index+1)+' 小节节奏型，'+bar.pattern.signature+' '+pattern+'，共 '+T.beatLabel(T.ticks(bar.duration))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍')+'，弹 '+R.hits(R.capture(bar))+' 下')
         .classList.toggle('custom',isCustom(bar));
     }
-    function renderBar(bar,reading=false) {
+    function renderBar(bar,mode='edit') {
       const id = bar.index;
       const card = el('article','tab-bar');
       card.id = 'tab-bar-'+id;
       card.dataset.bar = id;
       const top = el('div','tab-bar-head');
-      const counter = el('span','tab-number',String(id+1).padStart(2,'0'));
-      const start = btn('tab-play','',()=>play(getBar(id).beat),'从第 '+(id+1)+' 小节播放','play');
-      if (reading) {
+      const number=String(id+1).padStart(2,'0');
+      const counter = mode==='reader' ? el('span','tab-number',number) :
+        pressed(btn('tab-number',number,()=>cueBar(id),'选中第 '+(id+1)+' 小节，从第一个音开始'),false);
+      const start = btn('tab-play','',()=>{
+        const current=getBar(id);
+        play(mode==='reader' ? current.beat : api.cueBeat(current));
+      },'从第 '+(id+1)+' 小节播放','play');
+      if (mode!=='reader') {
+        // Only a click may cue. Native pan/scroll gestures and interactive
+        // descendants (including the direct Play button) keep their jobs.
+        card.onclick=event=>{
+          if (event.defaultPrevented || event.target.closest('button,input,select,textarea,a,[contenteditable]')) return;
+          cueBar(id);
+        };
+      }
+      if (mode!=='edit') {
         const names=bar.cells.filter(c=>c.change).map(c=>T.label(c));
         const label=el('strong','tab-read-name',names.join(' → ') || T.label(bar.cells[0]));
         label.title=label.textContent;
         top.append(counter,label,start);
-        card.append(top,staff(bar,tick=>play(bar.beat+tick/T.TICKS),false));
+        // Listen-only bars have no per-note controls, pointer capture,
+        // keyboard editing or drag targets. The separate reader keeps seek.
+        card.append(top,staff(bar,mode==='reader' ? tick=>play(bar.beat+tick/T.TICKS) : null));
         const words=bar.items.filter(item=>item.beat>=bar.beat && item.text).map(item=>item.text).join(' ');
         if (words) card.append(el('p','tab-read-words',words));
         return card;
@@ -1287,6 +1352,9 @@ const GuitarTabEditor = (() => {
       const actions = btn('tab-more','',()=>more(getBar(id)),'第 '+(id+1)+' 小节更多操作','more');
       top.append(counter,edit,rhythm,start,actions);
       const grid = staff(bar,(tick,e)=>{
+        // The spare chord row and unmarked space beneath a pluck look
+        // like card background. Keep actual beat / string targets intact.
+        if (e.detail && e.target===e.currentTarget) return cueBar(id);
         const current = getBar(id), c = T.cellAt(current.cells,tick);
         if (isPlaying()) return play(position(current,c));
         const line=e.target.closest('.tab-line');
@@ -1328,7 +1396,7 @@ const GuitarTabEditor = (() => {
         lyrics.append(field);
       }
       counter.draggable = true;
-      counter.title = '拖动小节编号排序';
+      counter.title = '点按选中这小节，拖动编号排序';
       counter.ondragstart = event => {
         dragFrom = getBar(id);
         event.dataTransfer.setData('text/plain',String(id+1));
@@ -1354,6 +1422,8 @@ const GuitarTabEditor = (() => {
     }
 
     function mark(beat) {
+      if (beat!=null && cuedBar) showCue(null);
+      if (beat==null) browsingUntil=0;
       const bars = track()?.bars || [];
       const bar = beat==null || !bars.length ? null : bars[GuitarPlayer.findBar(bars,beat)];
       const c = bar && T.cellAt(bar.cells,(beat-bar.beat)*T.TICKS+1e-6);
@@ -1362,7 +1432,7 @@ const GuitarTabEditor = (() => {
       const next=bar ? findCell(bar,c) : null;
       const node=next?.closest('.tab-bar');
       // Measure before changing highlight styles to avoid forced layout.
-      if (next) scrollToCell(next,node!==lastBar);
+      if (next && (!browsingUntil || performance.now()>=browsingUntil)) scrollToCell(next,node!==lastBar);
       if (lastPlaying) {
         lastPlaying.removeAttribute('data-playing');
         lastPlaying.removeAttribute('aria-current');
@@ -1406,6 +1476,7 @@ const GuitarTabEditor = (() => {
       inspect(bar,T.cellAt(bar.cells,Number(lastCell.dataset.tick)));
     }
     return {clear,mark,previewBar,renderBar,select,example,choosePattern,refreshPitch,refreshNames,shortcut,viewPlace,restorePlace,
+      showCue,get cue(){return cuedBar?.dataset.bar;},
       get rapid(){return rapid;},get finished(){return finished;},
       get editing(){return !!selected;}, get target(){return lastCell;}};
   }

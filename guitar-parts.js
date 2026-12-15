@@ -130,8 +130,9 @@ const GuitarParts = (() => {
 
   // The first string stays on the written beat. The pick accelerates over
   // the middle strings, and the lighter return stroke travels faster.
-  function strumDelay(index,up,tempo,beat) {
-    const seconds=(up ? .0076 : .0108) * Math.max(.68,Math.min(1.12,Math.sqrt(90/tempo)));
+  function strumDelay(index,up,tempo,beat,gentle=false) {
+    const spacing=gentle ? (up ? .046 : .054) : (up ? .0076 : .0108);
+    const seconds=spacing * Math.max(.68,Math.min(1.12,Math.sqrt(90/tempo)));
     const distance=[0,1.1,2.08,2.96,3.88,4.92][index] ?? index;
     return distance*seconds*(1+.068*Math.sin(beat*5.2))*tempo/60;
   }
@@ -147,6 +148,7 @@ const GuitarParts = (() => {
       const strings=stringsFor(step,frets);
       if(!strings.length)return;
       const strum='↓↑⇓'.includes(action);
+      const gentle=strum && step.gentle===true;
       const end=barEnd ?? duration;
       // Follow sounding attacks, not the number of empty cells in the editor.
       // Give a fast final stroke its local pulse, capped at half a beat.
@@ -158,14 +160,16 @@ const GuitarParts = (() => {
       // Fit a sweep inside the time available, including very fast
       // sixteenth-note and compound-meter returns.
       const span=Math.min(end,attacks[i+1]?.beat ?? end)-onset;
+      const velocity=action==='×'?48:up?63:onset===0?96:Number.isInteger(onset)?84:74;
       strings.forEach((string,k)=>{
         const j=6-string, fret=fretFor(step,string,frets);
-        const delay=strum ? strumDelay(k,up,tempo,onset) : action==='×' ? k*.004*tempo/60 : 0;
+        const delay=strum ? strumDelay(k,up,tempo,onset,gentle) : action==='×' ? k*.004*tempo/60 : 0;
         const beat=onset+Math.min(delay,span*k/strings.length);
         notes.push({beat,duration:action==='×'?Math.min(.085*tempo/60,end-beat):end-beat,
           trailingBeats,
           pitch:tuning[j]+fret+Number(capo),string,strum,up,muted:action==='×',
-          velocity:action==='×'?48:action==='↑'?63:onset===0?96:Number.isInteger(onset)?84:74});
+          ...(gentle ? {gentle:true,strokeOffset:beat-onset} : {}),
+          velocity:gentle ? Math.round(velocity*(.76-.014*k)) : velocity});
       });
     });
     return notes;

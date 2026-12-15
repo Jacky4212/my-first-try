@@ -19,6 +19,7 @@ const GuitarQuickTab=(()=>{
     });
     const mag=new Float32Array(790), old=mag.slice();
     const frames=Math.ceil(samples.length/hop), flux=new Float32Array(frames);
+    const harmony=new Float32Array(frames*25);
     const pitches=new Float32Array(89), events=[], live=new Map();
     let peak=0;
     for(let i=0;i<samples.length;i++)peak=Math.max(peak,Math.abs(samples[i]));
@@ -50,12 +51,25 @@ const GuitarQuickTab=(()=>{
       if(frame%80===0)progress(10+Math.round(frame/frames*68),'分析音高与起音');
       flux[frame]=spectrum(frame*hop);
       const peaks=[];
-      for(let k=28;k<505;k++){
+      const row=frame*25;
+      for(let k=12;k<505;k++){
         if(mag[k]<peak || mag[k]<mag[k-1] || mag[k]<=mag[k+1])continue;
         const delta=.5*(mag[k-1]-mag[k+1])/(mag[k-1]-2*mag[k]+mag[k+1]);
         const hz=(k+delta)*sr/size;
         const pitch=Math.round(69+12*Math.log2(hz/440));
-        if(pitch>=40 && pitch<=88)peaks.push({pitch,hz,power:mag[k]});
+        // Listen below the open sixth string for the bass player. These
+        // bins inform the chord chart only, never the six-line note track.
+        if(pitch>=24 && pitch<=88){
+          const power=mag[k];
+          harmony[row]+=power*power;
+          harmony[row+1+pitch%12]+=power*(pitch<40?.45:pitch>70?.55:1);
+          if(pitch<55){
+            // The fifth on a brighter string often masks the lower root.
+            const low=Math.min(2.5,2**((45-pitch)/3.5));
+            harmony[row+13+pitch%12]+=power*low*Math.min(1,(55-pitch)/10);
+          }
+        }
+        if(k>=28 && pitch>=40 && pitch<=88)peaks.push({pitch,hz,power:mag[k]});
       }
       peaks.sort((a,b)=>b.power-a.power);
       const kept=[];
@@ -99,27 +113,63 @@ const GuitarQuickTab=(()=>{
     let speed=bpm||90, phase=0;
     if(accents.length>=4){
       let best=0;
+      const weight=accents.reduce((sum,a)=>sum+a[1],0);
       const step=Math.max(.03,3/duration);
-      function compare(tempo){
-        let c=0,s=0;
+      function compare(tempo,rounded=false){
+        // Even fingerpicking can cancel the quarter-note component.
+        // Test the eighth-note pulse too, but require clear support
+        // before giving it precedence over an actual beat.
+        let c=0,s=0,c2=0,s2=0;
         for(const [t,w] of accents){
           const a=t*tempo*Math.PI/30;
-          c+=Math.cos(a)*w;s+=Math.sin(a)*w;
+          const x=Math.cos(a),y=Math.sin(a);
+          c+=x*w;s+=y*w;
+          c2+=(x*x-y*y)*w;s2+=2*x*y*w;
         }
-        const strength=Math.hypot(c,s)/(1+.05*Math.abs(tempo-96)/48);
-        if(strength>best){
+        const beat=Math.hypot(c,s), eighth=Math.hypot(c2,s2);
+        const useEighth=eighth>.22*weight && .93*eighth>beat;
+        const strength=(useEighth?.93*eighth:beat)/(1+.05*Math.abs(tempo-96)/48);
+        if(strength>best*(rounded?.98:1)){
           best=strength;speed=tempo;
-          phase=Math.atan2(s,c)/(2*Math.PI)*60/speed;
+          phase=(useEighth?Math.atan2(s2,c2)/2:Math.atan2(s,c))/(2*Math.PI)*60/speed;
         }
       }
       if(bpm)compare(bpm);
       else {
         for(let tempo=58;tempo<=148;tempo+=step)compare(tempo);
-        compare(Math.round(speed));
+        compare(Math.round(speed),true);
       }
       if(Math.abs(phase)<.09)phase=0;
     }
     const end=Math.max(...events.slice(-128).map(n=>n.end));
+    // Match the local service's pulse map: one row per eighth note,
+    // independent of how many simultaneous notes fit on the guitar.
+    const origin=phase-Math.round(phase*speed/30)*30/speed;
+    // A few analysis frames of decay beyond the last beat shouldn't
+    // create a new pickup-sized bar or an extra chord at the end.
+    const count=Math.max(1,Math.round((end-origin)*speed/30));
+    const rows=Array.from({length:count},()=>Array(25).fill(0));
+    const sizes=new Uint16Array(count);
+    for(let i=0;i<frames && i*dt<end;i++){
+      const j=Math.max(0,Math.min(count-1,Math.floor((i*dt-origin)*speed/30)));
+      sizes[j]++;
+      rows[j][0]+=Math.sqrt(harmony[i*25]);
+      for(let k=1;k<25;k++)rows[j][k]+=harmony[i*25+k];
+    }
+    const levels=rows.map((r,i)=>r[0]/Math.max(1,sizes[i]));
+    const high=levels.slice().sort((a,b)=>a-b)[Math.floor(count*.95)]||1;
+    rows.forEach((row,i)=>{
+      row[0]=Math.round(255*Math.min(1,levels[i]/high));
+      const body=row.slice(1,13).reduce((s,n)=>s+n,0);
+      for(const start of [1,13]){
+        let sum=0;
+        for(let k=start;k<start+12;k++)sum+=row[k];
+        // Normalising the bleed below a high voicing to full volume
+        // would give the leakage a stronger vote than the root.
+        if(start===13 && sum<body*.008){row.fill(0,13);continue;}
+        for(let k=start;k<start+12;k++)row[k]=Math.round(255*row[k]/(sum||1));
+      }
+    });
     const bars=Array.from({length:Math.ceil(Math.max(.1,end-phase)*speed/(60*meter))},()=>({notes:[]}));
     for(const n of events){
       let at=n.at+.025;
@@ -135,7 +185,9 @@ const GuitarQuickTab=(()=>{
       bars[index].notes.push({pitch:n.pitch,beat:tick/12-index*meter,
         duration:Math.max(1/12,(n.end-n.at)*speed/60),velocity:Math.min(110,55+Math.round(n.power/peak*.23))});
     }
+    const ms=rows.map((_,i)=>i?Math.round((origin+i*30/speed)*1000):0);
     return {bars,tempo:Math.round(speed),meter,duration:Number(duration.toFixed(2)),engine:'browser',
+      pulse:{rows,locked:!!bpm,ms},separated:false,mode,
       warnings:[mode==='song'?'浏览器快速估算未分离人声，可能含其他乐器。需要钢琴主唱时，请启动本机服务后重新分析。':
         '浏览器快速估算，复杂扫弦可用本机服务复核。']};
   }

@@ -10,6 +10,23 @@ const GuitarTranscription = (()=>{
   const allowed=/^(?:[A-G][b#]?(?:m7b5|maj7|dim7|sus[24]|add9|aug|dim|m7|m6|m|[5679])?(?:\/[A-G][b#]?)?|N\.C\.)$/;
   const clean=(s,n=100)=>typeof s==='string'?s.trim().slice(0,n):'';
   const validName=s=>typeof s==='string' && allowed.test(s);
+  function pulseMap(value,limit){
+    const rows=value?.rows;
+    if(!Array.isArray(rows) || !rows.length || rows.length>Math.min(12000,limit) ||
+       !rows.every(r=>Array.isArray(r) && r.length===25 &&
+         r.every(n=>Number.isInteger(n) && n>=0 && n<=255)))return null;
+    const ms=value.ms;
+    const validTimes=Array.isArray(ms) && ms.length===rows.length && ms[0]===0 &&
+      ms.every((t,i)=>Number.isInteger(t) && t<=900000 && (!i || t>ms[i-1]));
+    return {locked:value.locked===true,rows,...(validTimes?{ms}:{})};
+  }
+  function preferences(value,meter){
+    if(!value || !['auto','regular','half'].includes(value.feel) ||
+       !['auto','pick','strum'].includes(value.style) ||
+       value.pickup!=='auto' && !Array.from({length:meter*2},(_,i)=>String(i/2)).includes(value.pickup))
+      return undefined;
+    return {active:value.active===true,feel:value.feel,pickup:value.pickup,style:value.style};
+  }
   function pc(note){return (pcs[note[0]]+(note[1]==='b'?-1:note[1]==='#'?1:0)+12)%12;}
   function shift(chord,semitones) {
     if (!validName(chord) || chord===silent) return silent;
@@ -117,7 +134,12 @@ const GuitarTranscription = (()=>{
       .filter(s=>Number.isInteger(s?.bar) && s.bar>=0 && s.bar<bars.length && /^[\w\u3400-\u9fff ·-]{1,20}$/.test(s.label))
       .map(s=>({bar:s.bar,label:s.label,pattern:Number.isInteger(s.pattern)?s.pattern:null}));
     const key=typeof raw.key==='string' && /^[A-G][b#]?$/.test(raw.key)?raw.key:'';
+    const lyrics=raw.lyrics?.length?GuitarLyrics.normalize(raw.lyrics):[];
     return {version:2,title:clean(raw.title)||'未命名曲谱',artist:clean(raw.artist,60),key,tempo,meter,bars,sections,
+      lyrics,lyricSource:lyrics.length && raw.lyricSource==='asr'?'asr':'',
+      pulse:pulseMap(raw.pulse,(bars.length+1)*meter*2),separated:raw.separated===true,
+      mode:raw.mode==='guitar'?'guitar':'song',
+      simple:preferences(raw.simple,meter),
       duration:Number(raw.duration)>0?Number(raw.duration):Number((bars.length*meter*60/tempo).toFixed(1)),
       suggested_capo:Number.isInteger(raw.suggested_capo) && raw.suggested_capo>=0 && raw.suggested_capo<=12?
         raw.suggested_capo:suggest(key),
@@ -131,6 +153,7 @@ const GuitarTranscription = (()=>{
   // individual frets, with rests in every remaining eighth-note slot.
   function arrange(data,mode,capo,resolve) {
     const meter=data.meter, signature=meter+'/4', lines=[];
+    const words=data.lyrics?.length?GuitarLyrics.group(GuitarLyrics.rawBars(data),data.lyrics):[];
     if(mode==='chords' && !data.chord_count)throw new Error('未辨认出和弦，请按音符编辑。');
     const transpose=name=>{
       const symbol=data.demo || !capo?name:shift(name,-capo);
@@ -149,7 +172,7 @@ const GuitarTranscription = (()=>{
       if(mode==='chords'){
         lines.push(changes.map((c,k)=>{
           const length=(changes[k+1]?.beat??meter)-c.beat;
-          return '['+c.name+(length===meter?'':':'+length)+']';
+          return '['+c.name+(length===meter?'':':'+length)+']'+(!k && words[i] || '');
         }).join(''));
         continue;
       }
@@ -170,7 +193,7 @@ const GuitarTranscription = (()=>{
       });
       const token=GuitarTab.encode(changes[0].name,{steps,signature});
       if(!GuitarTab.decode(token))throw new Error('第 '+(i+1)+' 小节过密，请使用和弦编配。');
-      lines.push('['+token+']');
+      lines.push('['+token+']'+(words[i]||''));
     }
     const lead=data.melody.length?{lead:{capo,notes:data.melody.map(n=>({...n}))}}:{};
     return {title:data.title,artist:data.artist,key:data.key,capo:String(capo),

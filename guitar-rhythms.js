@@ -95,6 +95,7 @@ const GuitarRhythms = (() => {
     const steps=frames(pattern).flat();
     const used = new Set(steps.map(s => s.symbol));
     const text = Object.entries(legend).filter(([s]) => used.has(s)).map(([s, gloss]) => scoreSymbols(s) + ' ' + gloss);
+    if (steps.some(s=>s.gentle)) text.push('柔 轻柔慢扫');
     if (steps.some(s=>s.strings)) text.push('选弦按实际弦号，品位跟随和弦');
     if (steps.some(s => /[1-6]/.test(s.symbol))) text.push('数字从最细的发声弦起算');
     return text.join('　');
@@ -103,6 +104,7 @@ const GuitarRhythms = (() => {
   // pitch in the source song, not a fret to impose on every future chord.
   function gesture(step){
     const action={symbol:step.symbol==='品'?'拨':step.symbol};
+    if (step.gentle) action.gentle=true;
     if (step.strings) action.strings=step.strings.slice().sort((a,b)=>b-a);
     return action;
   }
@@ -120,7 +122,7 @@ const GuitarRhythms = (() => {
   function stepLabel(step){
     const glyph=step.symbol==='拨'?'':scoreSymbols(step.symbol);
     const strings=step.strings?.slice().sort((a,b)=>step.symbol==='↑'?a-b:b-a);
-    return glyph+(strings?.join('') || '');
+    return (step.gentle?'柔':'')+glyph+(strings?.join('') || '');
   }
   function caption(steps){
     return steps.map(stepLabel).join(' ');
@@ -169,7 +171,7 @@ const GuitarRhythms = (() => {
           (s.strings && (!Array.isArray(s.strings) || !s.strings.length ||
             s.strings.some(n=>!Number.isInteger(n)||n<1||n>6)))))return null;
       const clean=steps.map(s=>({...gesture(s),beat:s.beat}));
-      if(preferCompact && measures.length===1 && divisionsOf(clean,signature) && !clean.some(s=>s.strings)){
+      if(preferCompact && measures.length===1 && divisionsOf(clean,signature) && !clean.some(s=>s.strings || s.gentle)){
         const compact=custom(signature,title,clean.map(s=>s.symbol).join(''));
         if(compact)return compact;
       }
@@ -179,7 +181,7 @@ const GuitarRhythms = (() => {
   }
   function sameSteps(a,b){
     return a.length===b.length && a.every((s,i)=>Math.round(s.beat*12)===Math.round(b[i].beat*12) &&
-      s.symbol===b[i].symbol && (s.strings?.join('')||'')===(b[i].strings?.join('')||''));
+      s.symbol===b[i].symbol && !!s.gentle===!!b[i].gentle && (s.strings?.join('')||'')===(b[i].strings?.join('')||''));
   }
   function rename(pattern,title){
     return pattern.code?fromCode(pattern.signature,title,pattern.code):custom(pattern.signature,title,pattern.symbols);

@@ -202,6 +202,23 @@ const GuitarArranger = (() => {
     return GuitarParts.strokeNotes(steps, item.duration, shape, capo, tempo);
   }
 
+  // A whole-bar cue skips only leading silence. Earlier piano notes (or
+  // a held lyric) still count when that track is enabled. An all-rest
+  // bar stays addressable and keeps its full written duration.
+  function cueBeat(bar,melody=[]) {
+    const end=bar.beat+bar.duration;
+    const first=bar.cells.find(c=>c.strings.length && c.action.symbol!=='·');
+    let at=first ? bar.beat+first.tick/GuitarTab.TICKS : end;
+    if (at>bar.beat) for (const note of melody) {
+      if (note.beat>=at) break;
+      if (note.beat+note.duration>bar.beat) {
+        at=Math.max(bar.beat,note.beat);
+        break;
+      }
+    }
+    return at<end ? at : bar.beat;
+  }
+
   // Keep the same notes, voicings and stroke spacing as full playback.
   // A chord can straddle a bar line. Only attacks in [start,end) belong here.
   function barNotes(bar,capo,tempo,resolve,tick=0) {
@@ -277,9 +294,11 @@ const GuitarArranger = (() => {
     const selection = byId('arrSelection'), target = byId('arrTarget');
     const style = byId('ctPattern'), status = byId('ctAudioStatus');
     const layout = byId('ctEView'), paste = byId('arrPaste'), options = byId('arrOptions');
+    const editToggle = byId('arrEditToggle');
     const undo = [], redo = [];
     let score, track, activeSection, selected, anchor, view, tool;
-    let playing = -1, lastSource, lastPattern, textGroup, lastMark;
+    let playing = -1, playingOffset = 0, lastSource, lastPattern, textGroup, lastMark;
+    let listening=false, editView='blocks';
 
     function el(tag, className, text) {
       const node = document.createElement(tag);
@@ -316,6 +335,8 @@ const GuitarArranger = (() => {
       activeSection = Math.min(activeSection, score.sections.length - 1);
       track = timeline(score,patternById(style.value),patternByName);
       track.bars = GuitarTab.tracks(track.items,chord);
+      editToggle.disabled=!listening && !track.bars.length;
+      byId('ctFillLyrics').disabled=listening || !track.bars.length;
       track.labels = [];
       for (const bar of track.bars) {
         for (const cell of bar.cells) {
@@ -332,8 +353,8 @@ const GuitarArranger = (() => {
       if (!isPlaying()) status.textContent = '';
     }
     function historyState() {
-      byId('arrUndo').disabled = !undo.length;
-      byId('arrRedo').disabled = !redo.length;
+      byId('arrUndo').disabled = listening || !undo.length;
+      byId('arrRedo').disabled = listening || !redo.length;
     }
     function historyEntry() {
       const focus = tabs.target;
@@ -452,7 +473,7 @@ const GuitarArranger = (() => {
       }
     }
 
-    function setView(name) {
+    function setView(name,keepTrack=false) {
       view = name;
       clearTarget();
       textGroup = null;
@@ -462,10 +483,33 @@ const GuitarArranger = (() => {
       byId('arrSource').hidden = name !== 'source';
       sheet.hidden = name === 'source';
       scroll.scrollTop = 0;
-      render();
+      render(keepTrack);
       if (name === 'source') source.focus();
     }
     for (const b of byId('arrViews').children) b.onclick = () => setView(b.dataset.view);
+
+    // A temporary view of the current in-memory draft. Don't reopen it
+    // from storage or reset its undo stack, dirty state or audio transport.
+    function listenOnly(value) {
+      listening=value;
+      byId('ctFillLyrics').disabled=listening || !track?.bars.length;
+      layout.classList.toggle('listen-only',value);
+      editToggle.setAttribute('aria-checked',String(!value));
+      editToggle.title=value ? '开启编辑，点弦改谱' : '关闭编辑，只选小节和播放';
+      byId('arrListenHint').hidden=!value;
+      byId('ctETitle').readOnly=value || reading();
+    }
+    editToggle.onclick=()=>{
+      const place=view==='blocks' ? tabs.viewPlace() : null;
+      const cue=tabs.cue;
+      if (!listening) editView=view;
+      listenOnly(!listening);
+      setView(listening ? 'blocks' : editView,true);
+      if (view==='blocks') {
+        tabs.showCue(cue);
+        tabs.restorePlace(place);
+      }
+    };
 
     const paletteToggle = byId('arrPaletteToggle');
     // On stacked layouts leave the staff in view when opening an existing
@@ -474,7 +518,7 @@ const GuitarArranger = (() => {
     let paletteChoice=null;
     function fitPalette() {
       const compact=stacked.matches && view==='blocks' && source.value.trim();
-      setPalette(!reading() && (paletteChoice ?? !compact));
+      setPalette(!reading() && !listening && (paletteChoice ?? !compact));
     }
     stacked.addEventListener('change',()=>{
       if (layout.classList.contains('on') && !tabs.editing && !anchor && selected===null) fitPalette();
@@ -548,7 +592,7 @@ const GuitarArranger = (() => {
       }
       const tip = byId('arrTip');
       tip.hidden = !track.items.length || view !== 'blocks' || item;
-      tip.textContent = '点弦输入品位，点拍号改弹法';
+      tip.textContent = '点弦改谱，点小节编号或空白处定位';
       const name = score.sections[activeSection].label || '主歌';
       target.replaceChildren();
       syncCustom();
@@ -767,7 +811,7 @@ const GuitarArranger = (() => {
     function renderSection(sec, index) {
       const node = el('section', 'arr-section');
       node.dataset.section = index;
-      if (reading()) {
+      if (reading() || listening) {
         if (sec.label) node.append(el('h3','arr-read-title',sec.label));
         let grid;
         for (const line of sec.lines) {
@@ -778,7 +822,7 @@ const GuitarArranger = (() => {
           }
           for (const item of line.segments || []) for (const bar of item.bars || []) {
             if (!grid) {grid=el('div','tab-grid');node.append(grid);}
-            grid.append(tabs.renderBar(bar,true));
+            grid.append(tabs.renderBar(bar,listening ? 'listen' : 'reader'));
           }
         }
         return node;
@@ -877,8 +921,8 @@ const GuitarArranger = (() => {
       return node;
     }
 
-    function render() {
-      read();
+    function render(keepTrack=false) {
+      if (!keepTrack) read();
       historyState();
       layout.classList.toggle('new-score',view==='blocks' && !source.value.trim());
       sheet.replaceChildren();
@@ -890,7 +934,7 @@ const GuitarArranger = (() => {
       }
       refreshTarget();
       lastMark = null;
-      mark(playing);
+      mark(playing,playingOffset);
     }
 
     const pads = byId('arrPads');
@@ -1058,17 +1102,19 @@ const GuitarArranger = (() => {
 
     const tabs = GuitarTabEditor.mount({
       chord, patternById, drawDiagram, hear:onHear, play:onBeatPlay, barPreview, isPlaying, renderLyric, setPalette, fitPalette, reveal,
+      cueBeat:bar=>cueBeat(bar,byId('leadOn').checked ? getLead()?.notes : undefined),
       track:()=>track, apply:applyTab, rhythmReset, barAction, onLibraryChange,
       cancelEntry(entry) { if (textGroup===entry) restore(undo,[]); },
-      onSelect(index,beat) {
+      onSelect(index,beat,whole=false) {
         clearTarget();
         activeSection=index;
         refreshTarget();
-        if (!isPlaying()) {mark(-1);onCue(beat);}
+        if (whole || !isPlaying()) {mark(-1);onCue(beat,whole);}
       }
     });
     function mark(index, localBeat = 0) {
       playing=index;
+      playingOffset=localBeat;
       const item = track?.items[index];
       if (view==='blocks') {
         tabs.mark(item ? item.beat+localBeat : null);
@@ -1089,6 +1135,7 @@ const GuitarArranger = (() => {
     }
     function keyboard(event) {
       if (options.open || paste.open || event.isComposing || event.defaultPrevented) return;
+      if (listening) return;
       if (tabs.shortcut(event)) return;
       if (event.key==='Escape' && tabs.editing) {
         const last=tabs.target;
@@ -1122,6 +1169,7 @@ const GuitarArranger = (() => {
         octave.value = '4'; length.value = '1'; custom.value = 'C';
         byId('arrWords').value = '';
         paletteChoice=null;
+        listenOnly(false);
         setView('blocks'); setTool('pads'); syncCustom(); renderKeys();
         tabs.restorePlace(place);
       },
@@ -1142,6 +1190,11 @@ const GuitarArranger = (() => {
         clearTarget(); render();
       },
       track:() => track, sections:() => score.sections, mark, keyboard, displayName,
+      setLyrics(lines){
+        if(listening || reading())return;
+        const changes=GuitarLyrics.patches(track.bars,lines);
+        if(changes.length)edit(0,source.value.length,GuitarTab.replace(source.value,changes));
+      },
       previewBar:tabs.previewBar,
       setSectionPattern(index, pattern) { changeStyle(index,pattern.id); },
       refreshRhythms() {
@@ -1154,5 +1207,5 @@ const GuitarArranger = (() => {
     };
   }
 
-  return {parse, music, timeline, notesFor, barNotes, chordBars, previewTrack, mount};
+  return {parse, music, timeline, notesFor, barNotes, cueBeat, chordBars, previewTrack, mount};
 })();

@@ -97,6 +97,14 @@ const GuitarSound = (() => {
     } else if (note.solo) {
       hold+=Math.min(spb*.2,.15);
     }
+    // Open up the release into silence. A returning pick or a loop still
+    // damps the same string at its next attack, even on a slow brush.
+    if (note.gentle) {
+      if (preview || (final && !loop)) {
+        hold=preview ? 1.55 : Math.max(length+.2,1.55)+extra;
+        fade=(bass ? 2.55 : 2.16)+(preview ? 0 : extra);
+      } else fade+=.22;
+    }
     if (gap<=hold+.012) {
       // Keep the original vibration until the pick returns, then damp the
       // old string under the new attack. No advance dip before the beat.
@@ -366,6 +374,9 @@ const GuitarSound = (() => {
       damp=filter(ctx,'lowpass',1700,-1);
       damp.frequency.setValueAtTime(1700,at);
       damp.frequency.exponentialRampToValueAtTime(310,at+.037);
+      src.connect(damp); damp.connect(env);
+    } else if (note.gentle) {
+      damp=filter(ctx,'highshelf',2650,0,-3.2);
       src.connect(damp); damp.connect(env);
     } else src.connect(env);
     env.connect(graph.guitar);

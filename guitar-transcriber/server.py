@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from transcribe import transcribe, export_midi
+from lyrics import available as lyrics_available
 
 BASE_DIR = Path(__file__).parent
 OUTPUT_DIR = Path(os.environ.get("GUITAR_OUTPUT_DIR", BASE_DIR / "outputs"))
@@ -89,7 +90,7 @@ def _update_progress(task_id: str, progress: int, message: str = ''):
                 tasks[task_id]['message'] = message
 
 
-def run_transcribe(task_id, audio_path, title, mode, bpm, meter, keep):
+def run_transcribe(task_id, audio_path, title, mode, bpm, meter, keep, include_lead=True, include_lyrics=False):
     """Run transcription in background thread with cancel support."""
     cancel_event = _cancel_events.get(task_id)
     if not cancel_event:
@@ -113,7 +114,8 @@ def run_transcribe(task_id, audio_path, title, mode, bpm, meter, keep):
             audio_path,
             str(OUTPUT_DIR),
             task_id,
-            remove_vocals=mode=="song", bpm=bpm, meter=meter, keep=keep,
+            remove_vocals=mode=="song", bpm=bpm, meter=meter, keep=keep, include_lead=include_lead,
+            include_lyrics=include_lyrics,
             progress_callback=lambda p, m: _update_progress(task_id, p, m),
             cancel_event=cancel_event,
         )
@@ -152,7 +154,8 @@ def run_transcribe(task_id, audio_path, title, mode, bpm, meter, keep):
 
 @app.post("/api/transcribe")
 async def api_transcribe(audio: UploadFile = File(...), mode: str = Form("song"),
-                         bpm: int = Form(0), meter: int = Form(4), keep: bool = Form(False)):
+                         bpm: int = Form(0), meter: int = Form(4), keep: bool = Form(False),
+                         include_lead: bool = Form(True), include_lyrics: bool = Form(False)):
     """Upload audio file for transcription."""
     if mode not in ("song","guitar") or (bpm and not 20 <= bpm <= 300) or meter not in (3,4):
         raise HTTPException(400,"请检查模式、拍号和速度")
@@ -203,7 +206,7 @@ async def api_transcribe(audio: UploadFile = File(...), mode: str = Form("song")
 
     thread = threading.Thread(
         target=run_transcribe,
-        args=(task_id, str(save_path), title, mode, bpm, meter, keep),
+        args=(task_id, str(save_path), title, mode, bpm, meter, keep, include_lead, include_lyrics),
         daemon=True,
     )
     thread.start()
@@ -324,7 +327,7 @@ async def api_cancel(task_id: str):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok"}
+    return {"status": "ok", "lyrics": lyrics_available()}
 
 
 if __name__ == "__main__":

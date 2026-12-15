@@ -65,6 +65,11 @@
   font-variant-numeric: tabular-nums;
 }
 .tab-bar.selected, .tab-bar.drop-here { border-color: #ad93da; box-shadow: 0 0 0 2px #c4a6fd24; }
+#ctOvl:not(.reading) .tab-bar { cursor:pointer; }
+#ctOvl .tab-bar.cued { border-color:var(--mint); box-shadow:0 0 0 2px #91e3c82a; }
+#ctOvl .tab-bar-head button.tab-number { padding-inline:4px; min-width:29px; font-variant-numeric:tabular-nums; transition:none; }
+#ctOvl .tab-bar-head button.tab-number[aria-pressed="true"] { background:var(--mint); color:var(--dark-text); font-weight:700; }
+#ctOvl .listen-only .tab-bar { user-select:none; }
 #ctOvl .tab-bar.sounding { border-color: #74cbba; background-color: var(--card); box-shadow: 0 0 0 2px #91e3c82a; }
 .tab-bar-head, .tab-inspector-head, .tab-edit-meta, .tab-beat-foot, .tab-style-meta, .tab-dialog-header, .tab-start-heading {
   display: flex; align-items: center; min-width: 0; gap: 7px;
@@ -125,10 +130,10 @@
    out of line. Reserve a chord row only in runs with mid-bar changes.
    The editor has fixed-height lyric fields, so it can align row by row. */
 .tab-staff.multiple,
-#ctOvl.reading .tab-grid:has(.multiple) .tab-staff { --cap: 20px; }
+#ctOvl .tab-grid:has(.multiple) .tab-staff:not(.editable) { --cap: 20px; }
 .tab-staff:not(.multiple) .tab-change { display:none; }
-#ctOvl:not(.reading) .tab-grid .tab-scroll { margin-top: auto; }
-#ctOvl.reading .tab-read-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#ctOvl .tab-grid .tab-scroll:has(.editable) { margin-top: auto; }
+#ctOvl .tab-read-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tab-string-labels {
   display: flex; flex-direction: column;
   padding-top: calc(var(--count) + var(--cap));
@@ -178,6 +183,7 @@
 .tab-cell .tab-line .tab-fret.fixed { color: var(--pink); }
 .tab-cell[data-mode="空拍"] .tab-action { color: #bcb7cf; font-size: 16px; }
 .tab-cell[data-mode="扫弦"] .tab-action { font-size: 17px; font-weight: 640; }
+.tab-cell[data-mode="扫弦"].gentle .tab-action { color:var(--play); font-size:11px; white-space:nowrap; }
 .tab-action { height: var(--action-height); line-height: var(--action-height); font-size: 11px; }
 :is(#ctOvl,#rhythmWorkbench,#rhythmPanel) .tab-staff .tab-cell[aria-pressed="true"] { --cell-bg: #463961; box-shadow: inset 0 0 0 1px #bc9aed; }
 :is(#ctOvl,#rhythmWorkbench,#rhythmPanel) .tab-staff .tab-cell[aria-pressed="true"] .tab-count { color: white; }
@@ -311,6 +317,9 @@
 }
 #ctOvl .tab-presets button { background: transparent; font-size: 13px; }
 #ctOvl .tab-presets button[aria-pressed="true"] { color: var(--blue); border-color: #6998bc; background: #293950; }
+#ctOvl .tab-presets:has(.tab-gentle) { grid-template-columns:.84fr 1fr 1fr minmax(60px,1.14fr); }
+#ctOvl .tab-presets .tab-gentle { color:var(--mint); border-color:#45635f; }
+#ctOvl .tab-presets .tab-gentle[aria-pressed="true"] { color:var(--dark-text); background:var(--mint); border-color:var(--mint); }
 .tab-beat-foot { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; }
 #ctOvl .tab-beat-foot .tab-hear[aria-pressed="true"] { color: var(--blue); }
 .tab-hear[aria-pressed="false"] { text-decoration: line-through; }
@@ -485,7 +494,7 @@
 @media (max-width: 480px) {
   #ctEView[data-view="blocks"] #arrScroll { padding-inline:8px; }
 }
-#ctOvl.reading .tab-cell[data-mode="拨弦"] .tab-action { visibility:hidden; }
+#ctOvl .tab-grid .tab-cell[data-mode="拨弦"] .tab-action { visibility:hidden; }
 .tab-grid .tab-bar .tab-staff {
   --step:18px;
   min-width:calc(var(--label) + var(--cells)*var(--step));
@@ -521,14 +530,14 @@
   .tab-scroll { margin-inline:4px; }
   .tab-bar .tab-staff, .tab-bar .tab-staff.editable { --label:13px; --digits:12px; }
   .tab-bar .tab-string-labels span { padding-right:2px; font-size:10px; }
-  #ctOvl:not(.reading) .tab-bar-head { display:grid; grid-template-columns:auto minmax(0,1fr) 31px 31px; padding-top:1px; }
+  #ctOvl .tab-bar-head:has(.tab-chord) { display:grid; grid-template-columns:auto minmax(0,1fr) 31px 31px; padding-top:1px; }
   #ctOvl .tab-bar-head .tab-chord { min-width:0; justify-content:flex-start; }
   #ctOvl .tab-bar-head .tab-pattern {
     grid-column:1/-1; grid-row:2; justify-content:flex-start; min-height:26px;
     max-width:100%; padding-block:1px; margin-top:-2px;
   }
   #ctOvl .tab-bar-head .tab-pattern .gi { display:block; width:14px; height:14px; }
-  #ctOvl.reading .tab-bar-head { gap:4px; }
+  #ctOvl .tab-bar-head:has(.tab-read-name) { gap:4px; }
   #ctOvl .tab-lyrics .arr-lyric { padding:6px; }
 }
 /* Keep a two-digit fret and its caret visible even at the outside strings. */
