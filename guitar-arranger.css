@@ -661,3 +661,51 @@
 .tune-shapes figure:last-child { color:var(--play); }
 .tune-shapes figcaption { font-size:13px; font-variant-numeric:tabular-nums; }
 #ctCompare p { color:var(--muted); text-align:center; font-size:12px; margin-top:8px; }
+
+#ctOvl .arr-section[data-ending] .arr-section-name{margin-right:4px}
+.opening-panel,.opening-choice{display:flex;align-items:center}
+.opening-panel{gap:10px;margin-right:auto;flex:none;flex-wrap:wrap}
+.opening-choice{border-radius:12px;background:#131524;padding:3px;gap:3px}
+#ctOvl .opening-choice button{border-radius:10px;padding:5px 12px;min-height:34px;border:none;white-space:nowrap;font-weight:600}
+#ctOvl .opening-choice [aria-pressed=true]{background:#443d64;color:#f4eeff}
+#ctOvl .arr-section-head .opening-listen{display:inline-flex;align-items:center;gap:6px;color:var(--play);white-space:nowrap;font-weight:600}
+#ctOvl .opening-listen:before{content:'';border-left:9px solid;border-top:6px solid transparent;border-bottom:6px solid transparent}
+#ctOvl .opening-listen:hover{background:#23383d}
+#ctOvl .four-intro .tab-bar .tab-staff.fine{--step:16px}
+@container score (min-width:340px){
+ .four-intro>.tab-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container score (340px <= width < 660px){
+ .four-intro[data-ending=upper]>.tab-grid .tab-bar:nth-child(n+3){grid-column:1/-1}
+}
+@container score (min-width:1070px){
+ .four-intro>.tab-grid{grid-template-columns:1fr 1fr minmax(320px,1.18fr) 1fr}
+ .four-intro[data-ending=low]>.tab-grid{grid-template-columns:repeat(4,1fr)}
+}
+@container score (width < 850px){
+ #ctOvl .arr-section[data-ending] .arr-section-head{flex-wrap:wrap;row-gap:3px}
+ #ctOvl .arr-section[data-ending] .arr-section-name{margin-right:auto}
+ .opening-panel{order:8;width:100%;justify-content:space-between;gap:4px}
+ #ctOvl .opening-choice button{padding-inline:12px}
+ #ctOvl .arr-section-head .opening-listen{font-size:13px;padding-inline:4px}
+}
+@container score (width < 400px){
+ #ctOvl .opening-choice button{padding-inline:7px}
+}
+
+/* Keep all six strings level under different-width measure headers. */
+@container score (min-width:660px) {
+ #ctOvl .four-intro .tab-bar-head{padding:4px 7px 2px;gap:4px;min-height:44px}
+ #ctOvl .four-intro .tab-bar-head button{min-height:36px}
+ #ctOvl .four-intro .tab-bar-head .tab-chord{font-size:18px}
+ #ctOvl .four-intro .tab-lyrics .arr-lyric{font-size:14px;padding:8px 10px}
+ #ctOvl .four-intro .tab-scroll{margin-bottom:5px}
+ #ctOvl .four-intro .tab-staff.editable{--lane:22px;--count:22px;--action-height:22px;--digits:14px}
+}
+@container score (min-width:1070px) {
+ #ctOvl .four-intro .tab-bar-head .tab-pattern{padding-inline:3px}
+}
+@container score (width < 350px){
+ #ctOvl .opening-choice button{padding-inline:6px;font-size:12px}
+ #ctOvl .arr-section-head .opening-listen{font-size:12px;padding-inline:2px;gap:4px}
+}

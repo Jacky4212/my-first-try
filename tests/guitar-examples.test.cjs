@@ -81,3 +81,52 @@ test('saving an example as a draft keeps an existing same-id import and the publ
   assert.equal(Object.keys(library.all()).length,2);
   assert.equal(sheet.content.startsWith('{sov: 引入}'),true);
 });
+
+function chooseIntro(text,choice,allowPickup=true){
+  const plan=GuitarArranger.introChoices(text,allowPickup);
+  assert.ok(plan?.[choice],'missing opening '+choice);
+  return GuitarTab.replace(text,plan[choice]);
+}
+
+test('both four-bar openings keep the public arrangement and its original pickup recoverable',()=>{
+  assert.equal(example.intro,true);
+  const original=sheet.content, base=original.slice(original.indexOf('{sov: 主歌}'));
+  const upper=chooseIntro(original,'upper');
+  const low=chooseIntro(upper,'low');
+  assert.equal(chooseIntro(low,'upper'),upper);
+  assert.equal(chooseIntro(low,'pickup'),original);
+  assert.equal(chooseIntro(upper,'pickup'),original);
+  assert.equal(chooseIntro(original,'low'),low);
+  assert.equal(GuitarArranger.introChoices(original),null);
+  for(const [text,max] of [[low,4],[upper,7]]){
+    const part=GuitarArranger.timeline(GuitarArranger.parse(text),music.byId(sheet.pattern),music.byName);
+    const measures=GuitarTab.tracks(part.items,music.chord);
+    assert.equal(measures.length,21);
+    assert.equal(part.beats,81);
+    assert.equal(measures[4].beat,16);
+    assert.equal(text.slice(text.indexOf('{sov: 主歌}')),base);
+    const intro=measures.slice(0,4);
+    const frets=intro.flatMap(bar=>bar.cells.flatMap(c=>c.strings.map(s=>GuitarParts.fretFor(c.action,s,c.shape))));
+    assert.equal(Math.max(...frets),max);
+    const notes=bar=>GuitarArranger.barNotes(bar,1,70,music.chord);
+    assert.ok(intro.every(b=>b.duration===4 && notes(b).length>0));
+    assert.equal(notes(intro.at(-1)).filter(n=>n.strum&&n.gentle).length,4);
+    assert.equal(JSON.stringify(measures.slice(4).map(notes)),JSON.stringify(bars.slice(1).map(notes)));
+  }
+  assert.equal(sheet.content,original);
+});
+
+test('changing the intro fingering leaves typed lyrics and custom measures alone',()=>{
+  const low=chooseIntro(sheet.content,'low');
+  const custom=low.replace('拨62.2=3','拨62.2=2').replace(']\n[D|',']前奏歌词\n[D|');
+  const result=chooseIntro(custom,'upper',false);
+  assert.ok(result.includes('拨62.2=2'));
+  assert.ok(result.includes('前奏歌词'));
+  assert.equal(chooseIntro(result,'low',false),custom);
+  assert.equal(GuitarArranger.introChoices(custom,true).pickup,undefined);
+  assert.equal(GuitarArranger.introChoices(low,false).pickup,undefined);
+  assert.equal(GuitarArranger.introChoices(low.replace('品4.4','品4.2'),true),null);
+  assert.equal(GuitarArranger.introChoices(low.replace('前奏','主歌'),true),null);
+  assert.equal(GuitarArranger.introChoices(sheet.content.replace('[D:1.5]','[D:1.5]手改歌词'),true),null);
+  assert.equal(GuitarArranger.introChoices('',true),null);
+});

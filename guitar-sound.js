@@ -261,6 +261,20 @@ const GuitarSound = (() => {
     gain.linearRampToValueAtTime(target,now+.024);
   }
 
+  // Imported leads store silence as gaps. Restore phrase boundaries so they
+  // get the same release and re-entry as the written rests in 《后来》.
+  function voicedPhrases(notes) {
+    const line=[];
+    let end=0;
+    for (const note of notes) {
+      const gap=note.beat-end;
+      if (note.pitch && gap>=.25-1e-6) line.push({beat:end,pitch:0,duration:gap});
+      line.push(note);
+      end=Math.max(end,note.beat+note.duration);
+    }
+    return line;
+  }
+
   // Shape the piano lead from the written phrase, not from playback order.
   // Seeking and looping therefore give the same touch as playing through.
   function pianoNote(melody,i,{capo,spb,length,strum}) {
@@ -396,6 +410,6 @@ const GuitarSound = (() => {
   }
 
   return {sampleStore,touch,envelope,amplitude,applyGain,room,graph,close,pluck,playString,
-    pianoRoots,pianoGain,setPianoVolume,pianoNote,playPiano};
+    pianoRoots,pianoGain,setPianoVolume,voicedPhrases,pianoNote,playPiano};
 })();
 if (typeof module!=='undefined' && module.exports) module.exports=GuitarSound;

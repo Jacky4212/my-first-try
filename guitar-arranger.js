@@ -11,6 +11,49 @@ const GuitarArranger = (() => {
   const sectionChoices = ['前奏','主歌','预副歌','副歌','间奏','桥段','尾奏'];
   const durations = [0.25, 0.5, 1, 1.5, 2, 3, 4];
 
+  // A reusable G–Em7–C–D intro. Both fingerings occupy exactly 16 beats.
+  const startPair=[
+    '[G|4/4;0:拨62.2=3,6:拨3,12:拨2,18:·,24:拨63.3=2,30:拨3,36:拨4,42:拨2]',
+    '[Em7|4/4;0:拨62,6:拨3,12:拨1,18:拨2,24:拨42.2=0,30:拨3,36:拨2,42:·]'
+  ];
+  const endings={
+    upper:[
+      '[C|4/4;0:拨51,6:拨3,12:拨2,18:拨4,24:拨51.1=3,30:拨2,36:·,39:品1.2,42:品1.3,45:品1.5]',
+      '[D|4/4;0:拨41.1=7,6:品3.0,12:品1.7,18:品1.5,24:·,30:柔↓4321,36:·,42:·]'
+    ],
+    low:[
+      '[C|4/4;0:拨51,6:拨3,12:拨2,18:拨4,24:拨52,30:品4.4,36:品3.0,42:品3.2]',
+      '[D|4/4;0:拨42.2=0,6:拨3,12:品2.0,18:拨3,24:·,30:柔↓4321,36:·,42:·]'
+    ]
+  };
+  const pickup='{sov: 引入}\n[D:1.5]';
+  function introText(name) {
+    return ['{sov: 前奏}',...startPair,...endings[name]].join('\n');
+  }
+
+  // Only a pristine pickup supplied by an example can change length. For
+  // existing four-bar intros, patch two known tokens, never the lyric text.
+  function introChoices(text,allowPickup=false,section=parse(text).sections[0]) {
+    if (!section) return null;
+    const block=text.slice(section.start,section.end);
+    const whole=value=>[{start:section.start,end:section.end,text:value}];
+    if (allowPickup && block===pickup) {
+      return {active:'pickup',upper:whole(introText('upper')),low:whole(introText('low'))};
+    }
+    if (section.label!=='前奏') return null;
+    const notes=section.lines.flatMap(line=>line.segments?.filter(n=>n.chord) || []);
+    if (notes.length!==4 || notes[0].chord!=='G' || notes[1].chord!=='Em7' ||
+        notes.some(n=>(n.duration ?? n.length ?? 4)!==4)) return null;
+    const pair=notes.slice(2);
+    const active=Object.keys(endings).find(name=>
+      pair.every((n,i)=>text.slice(n.start,n.textAt)===endings[name][i]));
+    if (!active) return null;
+    const patches=name=>pair.map((n,i)=>({start:n.start,end:n.textAt,text:endings[name][i]}));
+    const plan={active,upper:patches('upper'),low:patches('low')};
+    if (allowPickup && block===introText(active)) plan.pickup=whole(pickup);
+    return plan;
+  }
+
   function parse(source) {
     const meta = {}, sections = [];
     let current, offset = 0;
@@ -299,7 +342,7 @@ const GuitarArranger = (() => {
     const undo = [], redo = [];
     let score, track, activeSection, selected, anchor, view, tool;
     let playing = -1, playingOffset = 0, lastSource, lastPattern, textGroup, lastMark;
-    let listening=false, editView='blocks';
+    let listening=false, editView='blocks', allowPickup=false;
 
     function el(tag, className, text) {
       const node = document.createElement(tag);
@@ -324,6 +367,53 @@ const GuitarArranger = (() => {
       menu.value = value;
       menu.onchange = () => change(menu.value);
       return menu;
+    }
+    function currentIntro() {
+      return introChoices(source.value,allowPickup && !getLead(),score.sections[0]);
+    }
+    function selectIntro(name) {
+      // Recheck the text after in-place edits that only re-render one bar.
+      const plan=currentIntro();
+      if (listening || reading() || !plan?.[name] || name===plan.active) return;
+      const updated=GuitarTab.replace(source.value,plan[name]);
+      edit(0,source.value.length,updated,{section:0});
+      sheet.querySelector('.opening-choice [aria-pressed="true"]')?.focus({preventScroll:true});
+    }
+    function introControls(node) {
+      const plan=currentIntro();
+      const panel=node.querySelector('.opening-panel');
+      if (!plan) {
+        panel?.remove();
+        node.classList.remove('four-intro');
+        delete node.dataset.ending;
+        return;
+      }
+      const active=plan.active;
+      const hasPickup=!!plan.pickup || active==='pickup';
+      if (panel && node.dataset.ending===active && !!panel.querySelector('[data-choice="pickup"]')===hasPickup) return;
+      panel?.remove();
+      node.dataset.ending=active;
+      node.classList.toggle('four-intro',active!=='pickup');
+      const holder=el('div','opening-panel');
+      const choices=el('div','opening-choice');
+      choices.setAttribute('role','group');
+      choices.setAttribute('aria-label','前奏弹法');
+      for (const [key,label,description] of [
+        ['pickup','短引入','保留原谱的 1 拍半引入'],
+        ['upper','原音区','四小节指弹，一弦上行至 7 品'],
+        ['low','低把位','四小节指弹，旋律低八度，最高 4 品']
+      ]) {
+        if (key==='pickup' && !hasPickup) continue;
+        const b=button(label,()=>selectIntro(key),'opening-swap');
+        b.dataset.choice=key;
+        b.title=description;
+        b.setAttribute('aria-pressed',String(active===key));
+        choices.append(b);
+      }
+      const short=active==='pickup';
+      const play=button(short?'试听引入':'从第 3 小节听',()=>onBeatPlay(short?0:8),'opening-listen');
+      holder.append(choices,play);
+      node.querySelector('.arr-section-name').after(holder);
     }
     function read() {
       lastSource = source.value;
@@ -645,6 +735,7 @@ const GuitarArranger = (() => {
         source.value = source.value.slice(0, textAt) + lyric.value + source.value.slice(textEnd);
         textEnd = textAt + lyric.value.length;
         read();
+        if (!item.section) refreshIntro();
         onEdit();
       };
       lyric.onblur = () => {
@@ -790,6 +881,12 @@ const GuitarArranger = (() => {
           appendLines(example);
           scroll.scrollTop=0;
         },'tab-demo','加入四小节指弹与扫弦示例'));
+        if (index===0 && score.sections[0].label==='前奏' && pattern.signature==='4/4' && !getLead()) {
+          choices.append(button('低把位前奏',()=>{
+            activeSection=0;
+            appendLines([...startPair,...endings.low].join('\n'));
+          },'tab-demo','加入 G、Em7、C、D 四小节指弹前奏'));
+        }
         box.append(heading,tabs.example(pattern,begin),choices);
         box.append(el('p','','点拍位试听示例，点弦填品位，跨弦拖动扫弦'));
       } else box.append(el('h2','','加入和弦组'));
@@ -924,6 +1021,7 @@ const GuitarArranger = (() => {
         }
         node.append(actions);
       }
+      if (!index && view==='blocks') introControls(node);
       return node;
     }
 
@@ -1011,6 +1109,11 @@ const GuitarArranger = (() => {
       onStop(); remember(source); read(); onEdit();
     });
     source.addEventListener('blur', () => {textGroup = null;});
+    function refreshIntro() {
+      if (view!=='blocks' || listening || reading()) return;
+      const node=sheet.querySelector('.arr-section[data-section="0"]');
+      if (node) introControls(node);
+    }
     function applyTab(bar,changes,entry) {
       const updated = GuitarTab.replace(source.value,changes);
       if (updated===source.value) return;
@@ -1021,6 +1124,7 @@ const GuitarArranger = (() => {
         remember(entry);
         source.value=updated;
         read();
+        if (!bar.section) refreshIntro();
         tabs.refreshNames(bar.index);
         onEdit();
         return;
@@ -1046,6 +1150,7 @@ const GuitarArranger = (() => {
         const left=card.querySelector('.tab-scroll').scrollLeft;
         const replacement=tabs.renderBar(next);
         card.replaceWith(replacement);
+        if (!bar.section) refreshIntro();
         tabs.refreshNames(next.index);
         replacement.querySelector('.tab-scroll').scrollLeft=left;
         refreshTarget();
@@ -1172,7 +1277,8 @@ const GuitarArranger = (() => {
 
     return {
       viewPlace:tabs.viewPlace,
-      open(place) {
+      open(place,withPickup=false) {
+        allowPickup=withPickup;
         undo.length = redo.length = 0;
         activeSection = 0; playing = -1; textGroup = null;
         octave.value = '4'; length.value = '1'; custom.value = 'C';
@@ -1187,7 +1293,7 @@ const GuitarArranger = (() => {
         clearTarget(); render();
       },
       setMelody(lead) {
-        onStop(); remember(); setLead(lead); onEdit();
+        onStop(); remember(); setLead(lead); refreshIntro(); onEdit();
       },
       changeCapo(capo) {
         const tuning=getTuning();
@@ -1216,5 +1322,5 @@ const GuitarArranger = (() => {
     };
   }
 
-  return {parse, music, timeline, notesFor, barNotes, cueBeat, chordBars, previewTrack, mount};
+  return {parse, music, timeline, introChoices, notesFor, barNotes, cueBeat, chordBars, previewTrack, mount};
 })();

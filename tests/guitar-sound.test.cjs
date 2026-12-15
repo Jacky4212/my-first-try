@@ -202,6 +202,36 @@ test('the piano lead follows every score pitch, including repeats and capo chang
   for(const name of samples)assert.ok(fs.existsSync(path.join(__dirname,'../piano-samples',name+'.mp3')));
 });
 
+test('an imported vocal line plays the same piano part as the original 《后来》 score',()=>{
+  const page=fs.readFileSync(path.join(__dirname,'../guitar.html'),'utf8');
+  for (const id of ['pianoVolume','leadVolume']) {
+    assert.match(page,new RegExp('id="'+id+'"[^>]*value="80"'));
+  }
+  const {houraiOrder,pianoEvents}=vm.runInNewContext(
+    fs.readFileSync(path.join(__dirname,'../hourai-score.js'),'utf8')+'\n({houraiOrder,pianoEvents})');
+  const score=houraiOrder.flatMap((bar,i)=>pianoEvents(bar).map(n=>({...n,beat:i*4+n.beat})));
+  const lead=score.filter(n=>n.pitch).map(n=>({...n,pitch:n.pitch+3}));
+  function performance(line,capo) {
+    return Array.from(line).flatMap((n,i)=>n.pitch ? [{
+      beat:n.beat,...S.pianoNote(line,i,{capo,spb:.8,length:n.duration*.8,
+        strum:houraiOrder[Math.floor(n.beat/4)]>=51})
+    }] : []);
+  }
+  assert.deepEqual(performance(S.voicedPhrases(lead),0),performance(score,3));
+});
+
+test('piano phrase gaps preserve short articulations, explicit rests and the saved lead',()=>{
+  const lead=Object.freeze([
+    {beat:0,pitch:60,duration:.375}, {beat:.5,pitch:60,duration:.25},
+    {beat:1,pitch:60,duration:.5}, {beat:1.5,pitch:0,duration:.125},
+    {beat:1.625,pitch:64,duration:.5}
+  ].map(Object.freeze));
+  const line=S.voicedPhrases(lead);
+  assert.deepEqual(line,[lead[0],lead[1],{beat:.75,pitch:0,duration:.25},...lead.slice(2)]);
+  assert.deepEqual(S.voicedPhrases(line),line);
+  assert.deepEqual(S.voicedPhrases([]),[]);
+});
+
 test('piano phrases separate repeated notes, connect legato, and lift the lead over strums',()=>{
   const melody=[60,60,60,62,64,0].map((pitch,i)=>({pitch,beat:i,duration:i===3?.25:1}));
   const note=(i,strum=false)=>S.pianoNote(melody,i,{spb:1,length:melody[i].duration,capo:3,strum});

@@ -5,7 +5,8 @@
 const GuitarExamples = [
   {
     slug: 'tiantang-1',
-    description: '粤语弹唱 · 主歌指弹，副歌扫弦',
+    intro: true,
+    description: '粤语弹唱 · 可选原音区或低把位前奏',
     sheet: {
       id: 'tab_tiantang_1',
       title: '天堂办事处1-插曲',
