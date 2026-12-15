@@ -192,14 +192,18 @@ nav{gap:5px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 }
 @media screen{
-#patternName{border-left:1px solid #525574;padding-left:18px;font-size:15px;font-weight:540;color:#e4d8fa;min-width:124px;letter-spacing:.04em}
-.layers{gap:17px}.layer input[type=range]{width:94px}
+ #patternName{border-left:1px solid #525574;padding-left:15px;font-size:14px;font-weight:540;color:#e4d8fa;min-width:100px}
+ .layers{gap:16px}
+ .layer input[type=range]{width:clamp(78px,8vw,100px)}
+ .layer button{white-space:nowrap}
 }
+@media screen and (max-width:1060px){#patternName{display:none}}
 @media screen and (max-width:835px){
- .layers{gap:12px}.layer input[type=range]{width:95px}
- #patternName{min-width:100px;font-size:14px;padding-left:12px}
+ .layers{width:100%;gap:clamp(10px,5vw,38px)}
+ .layer{flex:1;min-width:0;max-width:225px}
+ .layer input[type=range]{min-width:42px;width:0;flex:1}
+ #here small{white-space:nowrap}
 }
-@media screen and (max-width:365px){.layer input[type=range]{width:63px}}
 @media screen {#sizeGuide{display:none}}
 @media screen and (max-width:553px){
  #sizeGuide{display:inline-flex;background:#34364f;color:#e4d9ff;min-width:49px;font-size:14px;padding-inline:7px}
@@ -244,7 +248,6 @@ nav{gap:5px}
  .guide-main:not(.larger) .system .fret-bg{transform:scaleX(1.4)}
  .guide-main:not(.larger) .system .vocal text:last-of-type:not(:only-of-type){transform:scaleX(1.245)}
  .guide-main:not(.larger) .system .vocal text{transform-box:fill-box;transform-origin:center;transform:scaleX(1.29)}
- .guide-main:not(.larger) :is(#sys0,#sys7) .system .vocal text:last-of-type:not(:only-of-type){transform:scaleX(1.05)}
  .guide-main:not(.larger) .system :is(.string-zone,.fret){transform:translateY(77px) scaleY(2.02)}
  .guide-main:not(.larger) .system :is(.string-zone,.fret) text{transform:scaleX(1.94)}
  .guide-main:not(.larger) .system .beatpoint text{font-size:26px}

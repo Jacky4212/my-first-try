@@ -1,18 +1,31 @@
 'use strict';
-// Keep the playhead, vocal notation and string hits on the same beat clock
-// at both speeds. The vocal line is a reading aid, with no audio channel.
+// One beat clock drives notation, both instruments, seeking and practice loops.
 (() => {
 const get=id=>document.getElementById(id);
 const slug=document.body.dataset.score;
-const doc=GuitarExamples.find(example=>example.slug===slug).sheet;
-const layout=JSON.parse(get('coordinates').textContent);
+const example=GuitarExamples.find(e=>e.slug===slug);
+const doc=example.sheet;
+const layout=GuitarGuide.arrange(example);
+const instruments=GuitarPerformance.instruments({base:'../'});
+const {bars,lead}=layout;
+const spb=60/Number(doc.tempo),last=layout.beats*spb;
+get('seek').max=last;
+instruments.warm(true);
+document.querySelectorAll('.scrollrow').forEach((holder,i)=>{
+ const ids=bars.slice(i*2,i*2+2).map(bar=>bar.index);
+ holder.innerHTML=GuitarGuide.row(layout,ids);
+});
+if(location.hash==='#home'){
+ const back=document.querySelector('.return');
+ back.href=back.href.split('#')[0];
+ back.setAttribute('aria-label','返回全部曲谱');
+ back.title='返回全部曲谱';
+}
 const rows=[...document.querySelectorAll('.system')];
-const byKind=['chord','vocal','fret','beatpoint'].map(k=>[...document.querySelectorAll('g.'+k)].sort((a,b)=>+a.dataset.at-+b.dataset.at));
-const cues=[{id:'verse',beat:1.5},{id:'chorus',beat:32.75},{id:'lastLine',beat:61},{id:'first',beat:0}];
-const spb=60/Number(doc.tempo),last=59.15,bars=layout.bars;
-const lead=layout.lead;
-const loopCache=new Map(),buffers=new Map(),vols={g:1},enabled={g:true};
-let ctx,mix,voices=[],seq=0,frame=0,startSec=0,clock=0,rate=1,running=false,pending=false,loop=null,activeRow=-1,prevBar=-1,prevText='',dismiss,holdScroll=0;
+const byKind=['chord','vocal','fret','beatpoint'].map(k=>[...document.querySelectorAll('g.'+k)]);
+const cues=[{id:'first',beat:0},{id:'verse',beat:lead[0].beat},{id:'chorus',beat:47.25},{id:'lastLine',beat:75.5}];
+const vols={g:100,p:80},enabled={g:true,p:true};
+let ctx,mix,timer,seq=0,frame=0,startSec=0,clock=0,rate=1,running=false,pending=false,loop=null,activeRow=-1,prevBar=-1,prevText='',dismiss,holdScroll=0;
 const symbol=id=>'<svg class="icon" aria-hidden="true"><use href="#ic-'+id+'"></use></svg>';
 const time=s=>Math.floor(s/60)+':'+('0'+Math.floor(s%60)).slice(-2);
 function msg(v,duration=2300){clearTimeout(dismiss);const box=get('notice');box.textContent=v;box.classList.add('on');dismiss=setTimeout(()=>box.classList.remove('on'),duration)}
@@ -21,7 +34,10 @@ function lastBefore(a,v,fetch){
  while(lo<hi){const mi=(lo+hi)>>>1;if(fetch(a[mi])<=v+1e-5)lo=mi+1;else hi=mi}
  return a[Math.max(0,lo-1)]
 }
-function at(){return Math.max(0,Math.min(last,startSec+(running?Math.max(0,ctx.currentTime-clock)*rate:0)))}
+function at(){
+ const raw=startSec+(running?Math.max(0,ctx.currentTime-clock)*rate:0);
+ return Math.max(0,Math.min(last,GuitarPlayer.wrapBeat(raw,loop)));
+}
 function paintRange(e){e.style.setProperty('--val',(Number(e.value)/Number(e.max)*100)+'%')}
 function safeTop(){return get('top').offsetHeight+13}
 const motion=window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
@@ -45,15 +61,15 @@ function show(sec,focus=false,cursor=true){
  const stamp=time(sec);if(stamp!==get('now').textContent)get('now').textContent=stamp;
  const b=sec/spb;
  const bar=lastBefore(bars,b,v=>v.beat);
- const chord=lastBefore(bar.changes,b,v=>v.beat);
+ const chord=bar.cells[0];
  const hint=lastBefore(lead,b,v=>v.beat);
- const text=hint&&hint.beat<=b&&b<hint.beat+hint.duration?hint.syllable:'';
- const marker=(bar.id?bar.id===17?'收束':b>=32.75?'副歌':'主歌':'引入')+' '+String(bar.id+1).padStart(2,'0');
- if(bar.id!==prevBar||text!==prevText){
-   get('patternName').textContent=bar.id===0?'下扫一次':bar.id===17?'下扫收尾':bar.id<9?'低 3 2 1 × 2':'下－下下上';
-   get('pos').textContent=marker+(text?' · '+text:'');
-   get('pos').classList.toggle('isWarn',!!(text&&hint.approx));
-   prevBar=bar.id;prevText=text;
+ const text=hint && hint.beat<=b && b<hint.beat+hint.duration?hint.syllable:'';
+ const id=bar.index;
+ if(id!==prevBar||text!==prevText){
+   const section=id<4?'前奏':id<12?'主歌':id<20?'副歌':'收尾';
+   get('patternName').textContent=id<4?'前奏指弹':id<12?'低 3 2 1 × 2':id<20?'民谣切分':'轻扫收尾';
+   get('pos').textContent=section+' '+String(id+1).padStart(2,'0')+(text?' · '+text:'');
+   prevBar=id;prevText=text;
  }
  if(get('name').textContent!==chord.name)get('name').textContent=chord.name;
  const k=rows.findLastIndex(el=>Number(el.dataset.start)<=b+.0001);
@@ -71,7 +87,7 @@ function show(sec,focus=false,cursor=true){
    }
  }
  for(const c of cues){
-   const sel=c.id==='lastLine'?b>=61:c.id==='chorus'?b>=32.75&&b<61:c.id==='verse'?b>=1.5&&b<32.75:b<1.5;
+   const sel=c===lastBefore(cues,b,item=>item.beat);
    if(get(c.id).getAttribute('aria-pressed')!==String(sel))get(c.id).setAttribute('aria-pressed',String(sel));
  }
  if(focus||running)moveRow(k,xx,diff,focus);
@@ -84,114 +100,104 @@ function label(){
  pl.setAttribute('aria-pressed',String(running||pending))
 }
 function volume(tag){
- const name='吉他',el=get('mix'+tag),sl=get('vol'+tag);
+ const pick=tag==='p',name=pick?'钢琴主唱':'吉他';
+ const el=get('mix'+tag),sl=get('vol'+tag),value=enabled[tag]?vols[tag]:0;
  el.setAttribute('aria-pressed',String(enabled[tag]));
  el.title=(enabled[tag]?'静音':'开启')+name;
  el.parentNode.classList.toggle('off',!enabled[tag]);
- sl.setAttribute('aria-valuetext',String(+sl.value)+'%');
+ sl.setAttribute('aria-valuetext',sl.value+'%');
  sl.title=name+' '+sl.value+'%';paintRange(sl);
- if(ctx&&mix){const g=mix[tag].gain;g.cancelScheduledValues(ctx.currentTime);g.setTargetAtTime(enabled[tag]?vols[tag]:0,ctx.currentTime,.012)}
-}
-function channel(){
- if(ctx)return;
- ctx=new AudioContext();mix={};
- const gain=ctx.createGain();gain.gain.value=enabled.g?vols.g:0;gain.connect(ctx.destination);mix.g=gain
-}
-function load(tag,ratio){
- const key=tag+(ratio===1?'1':'8');
- if(!buffers.has(key)){
-   const file=slug+(ratio===1?'':'-slow')+'.mp3?v=20261214p';
-   const wait=fetch(file,{cache:'force-cache'}).then(response=>{
-     if(!response.ok)throw new Error('Audio HTTP '+response.status);
-     return response.arrayBuffer();
-   }).then(bytes=>ctx.decodeAudioData(bytes)).catch(error=>{
-     buffers.delete(key);
-     throw error;
-   });
-   buffers.set(key,wait)
- }
- return buffers.get(key)
+ if(!mix)return;
+ if(pick)GuitarSound.setPianoVolume(mix.p,value);
+ else mix.g.gain.setTargetAtTime(value/100,ctx.currentTime,.012);
 }
 function silence(){
- if(ctx)for(const {src,gain} of voices){
-    const now=ctx.currentTime;
-    try{gain.gain.cancelScheduledValues(now);gain.gain.setTargetAtTime(0,now,.005);src.stop(now+.028)}catch{}
- }
- voices=[];running=false;pending=false;seq++;
- cancelAnimationFrame(frame);
+ clearInterval(timer);cancelAnimationFrame(frame);
+ running=false;pending=false;seq++;
+ GuitarSound.close(ctx);
+ ctx=mix=null;
 }
 function stop(end=false){
  startSec=end?0:at();silence();label();show(startSec,false,!end);
 }
-function animate(){
- if(!running)return;
- let sec=at();
- if(loop&&sec>=loop.end){
-   const d=loop.end-loop.start;
-   startSec=loop.start+(sec-loop.start)%d;clock=ctx.currentTime;sec=startSec;
- }else if(!loop&&sec>=last-.003){stop(true);return}
- show(sec,false);frame=requestAnimationFrame(animate)
-}
-function loopClip(buf,tag,m,range){
- const key=tag+'|'+m+'|'+range.start;
- if(loopCache.has(key))return loopCache.get(key);
- const sr=buf.sampleRate,first=Math.round(range.start*sr/m),last=Math.round(range.end*sr/m);
- const N=last-first,sub=ctx.createBuffer(buf.numberOfChannels,N,sr);
- for(let ch=0;ch<buf.numberOfChannels;ch++){
-  const a=sub.getChannelData(ch);a.set(buf.getChannelData(ch).subarray(first,last));
-  const fade=Math.min(Math.floor(.009*sr),Math.floor(N/5));
-  for(let i=0;i<fade;i++){const k=i/fade,shape=k*k*(3-2*k);a[i]*=shape;a[N-i-1]*=shape}
- }
- if(loopCache.size>=6)loopCache.delete(loopCache.keys().next().value);
- loopCache.set(key,sub);return sub
-}
 async function go(target,focus=true){
  if(!Number.isFinite(target))target=0;
- if(!enabled.g){msg('吉他已静音，点击吉他可恢复声音。');return}
- if(loop&&(target<loop.start-.002||target>=loop.end))clearLoop();
+ if(!enabled.g && !enabled.p){msg('请开启吉他或主唱。');return}
+ if(loop && (target<loop.start-.002 || target>=loop.end))clearLoop();
  silence();startSec=target>=last-.015?0:Math.max(0,target);
  pending=true;label();holdScroll=0;show(startSec,focus);
  const run=seq;
  try{
-   channel();const m=rate;const [sound]=await Promise.all([load('g',m),ctx.resume()]);
+   const ac=new (window.AudioContext || window.webkitAudioContext)();
+   ctx=ac;
+   const [samples,piano]=await Promise.all([
+     instruments.load('guitar',ac),instruments.load('piano',ac),ac.resume()
+   ]);
    if(seq!==run)return;
-   clock=ctx.currentTime+.035;
-   {const tag='g';
-     const src=ctx.createBufferSource(),gain=ctx.createGain();
-     src.buffer=loop?loopClip(sound,tag,m,loop):sound;
-     if(loop){src.loop=true;src.loopStart=0;src.loopEnd=src.buffer.duration}
-     gain.gain.value=1;
-     if(startSec>.05){gain.gain.setValueAtTime(.001,clock);gain.gain.linearRampToValueAtTime(1,clock+.009)}
-     src.connect(gain);gain.connect(mix[tag]);
-     src.onended=()=>{src.disconnect();gain.disconnect()};
-     src.start(clock,(startSec-(loop?loop.start:0))/m);voices.push({src,gain});
+   const graph=GuitarSound.graph(ac);
+   mix={g:ac.createGain(),p:ac.createGain()};
+   mix.g.gain.value=enabled.g?vols.g/100:0;
+   mix.p.gain.value=GuitarSound.pianoGain(enabled.p?vols.p:0);
+   mix.g.connect(graph.guitar);mix.p.connect(graph.piano);
+   const range=loop && {start:loop.start/spb,end:loop.end/spb};
+   const offset=startSec/spb,period=spb/rate;
+   const voices=GuitarPerformance.voices(ac,{
+     graph:{guitar:mix.g},samples,piano,spb:period,clock:()=>clock-offset*period,
+     scoreEnd:layout.beats,range,left:range?.start??offset,right:range?.end??Infinity
+   });
+   const audio=layout.audio(Number(doc.tempo)*rate);
+   voices.guitar(audio);
+   voices.melody(audio,GuitarSound.voicedPhrases(lead),mix.p,0,()=>enabled.p);
+   const upcoming=voices.queue.sort((a,b)=>a.beat-b.beat);
+   const dispatch=GuitarPlayer.scheduler(upcoming,offset,range);
+   const ahead=GuitarPlayer.lookahead(period);
+   clock=ac.currentTime+.1;
+   function schedule(){
+     const beat=offset+(ac.currentTime-clock)/period;
+     if(dispatch(beat-.035/period,beat+ahead/period,
+       (voice,time,skip)=>voice.startVoice(time,skip)))clearInterval(timer);
    }
-   pending=false;running=true;label();animate()
+   function animate(){
+     if(!running || run!==seq)return;
+     const sec=at();
+     if(!range && sec>=last-.001 && ac.currentTime>voices.ringingUntil+graph.tail){
+       stop(true);return;
+     }
+     show(sec);frame=requestAnimationFrame(animate);
+   }
+   timer=setInterval(schedule,100);schedule();
+   pending=false;running=true;label();animate();
  }catch(err){
    if(seq!==run)return;
-   silence();label();msg('音频加载失败，点播放可重试，或进入编曲页试听。',5800);
+   silence();label();msg('暂时无法播放，请重试。',4500);
    console.error(err.message);
  }
 }
-function toggle(){if(running||pending)stop();else go(startSec)}
+function toggle(){
+ if(running||pending)stop();
+ else go(!enabled.g && !loop && startSec===0?lead[0].beat*spb:startSec);
+}
 function clearLoop(){loop=null;get('loop').setAttribute('aria-pressed','false');get('loop').title='循环当前小节'}
 function offset(q){
  const beat=at()/spb;
- const b=lastBefore(bars,beat,v=>v.beat),idx=Math.max(0,Math.min(bars.length-1,b.id+q));
+ const b=lastBefore(bars,beat,v=>v.beat),idx=Math.max(0,Math.min(bars.length-1,b.index+q));
  if(loop)clearLoop();go(bars[idx].beat*spb)
 }
-{const tag='g';
+for(const tag of ['g','p']){
  const el=get('mix'+tag),sl=get('vol'+tag);
  el.onclick=()=>{
    enabled[tag]=!enabled[tag];
-   if(enabled[tag]&&!vols[tag]){sl.value=100;vols[tag]=1}
-
-   volume(tag)
+   if(enabled[tag]&&!vols[tag]){vols[tag]=tag==='p'?80:100;sl.value=vols[tag]}
+   volume(tag);
  };
- sl.oninput=()=>{vols[tag]=Number(sl.value)/100;enabled[tag]=vols[tag]>0;volume(tag)};
- volume(tag)
+ sl.oninput=()=>{vols[tag]=Number(sl.value);enabled[tag]=vols[tag]>0;volume(tag)};
+ volume(tag);
 }
-for(const c of cues)get(c.id).onclick=()=>{clearLoop();go(c.beat*spb)};
+for(const c of cues)get(c.id).onclick=()=>{
+ clearLoop();
+ if(c.id==='verse' && !enabled.p)get('mixp').click();
+ go(c.beat*spb);
+};
 get('play').onclick=toggle;
 get('back').onclick=()=>offset(-1);get('next').onclick=()=>offset(1);
 get('rate').onclick=()=>{
@@ -208,7 +214,7 @@ get('loop').onclick=()=>{
  const bar=lastBefore(bars,s/spb,b=>b.beat);
  loop={start:bar.beat*spb,end:Math.min(last,(bar.beat+bar.duration)*spb)};
  get('loop').setAttribute('aria-pressed','true');get('loop').title='退出循环';
- msg('循环第 '+(bar.id+1)+' 小节',1550);
+ msg('循环第 '+(bar.index+1)+' 小节',1550);
  go(s>=loop.end-.08?loop.start:s);
 };
 let scrub=false,resume=false;
@@ -262,5 +268,7 @@ function fit(){
 }
 window.addEventListener('resize',fit);
 document.fonts.ready.then(fit);
-fit();label();show(0,false,false);
+fit();label();get('duration').textContent=time(last);
+if(location.hash==='#voice')startSec=lead[0].beat*spb;
+show(startSec,!!startSec,!!startSec);
 })();

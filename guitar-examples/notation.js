@@ -1,0 +1,149 @@
+'use strict';
+
+// The printed score, playhead and editor read one set of note positions.
+// A turn adds a second pitch to the preceding character without consuming
+// another lyric. Bar lines split the printed tie, never the sounded note.
+const GuitarGuide=(()=>{
+  function arrange(example){
+    const {sheet,turns}=example;
+    const music=GuitarArranger.music(sheet.music,()=>null);
+    const score=GuitarArranger.parse(sheet.content);
+    const track=GuitarArranger.timeline(score,music.byId(sheet.pattern),music.byName);
+    const bars=GuitarTab.tracks(track.items,music.chord);
+    const text=Array.from(track.items.map(i=>i.text).join('').replace(/\s/g,''));
+    const same=new Set(turns);
+    let word=-1;
+    const lead=sheet.lead.notes.map((n,i)=>{
+      if(!same.has(i))word++;
+      return {...n,syllable:text[word],turn:same.has(i)};
+    });
+    const audio=tempo=>bars.map(bar=>({
+      notes:GuitarArranger.barNotes(bar,Number(sheet.capo),tempo,music.chord)
+    }));
+    return {bars,lead,audio,beats:track.beats};
+  }
+
+  function melody(lead,start,end){
+    let at=start;
+    const marks=[];
+    function rest(stop){
+      while(at<stop){
+        const duration=Math.min(Math.floor(at)+1,stop)-at;
+        marks.push({beat:at,duration,pitch:0});
+        at+=duration;
+      }
+    }
+    for(const note of lead){
+      if(note.beat>=end || note.beat+note.duration<=start)continue;
+      rest(note.beat);
+      const beat=Math.max(start,note.beat);
+      at=Math.min(end,note.beat+note.duration);
+      // A quarter plus a sixteenth needs a tie in numbered notation.
+      if(at-beat===1.25){
+        marks.push({...note,beat,duration:1,tied:note.beat<start});
+        marks.push({...note,beat:beat+1,duration:.25,tied:true});
+      }else marks.push({...note,beat,duration:at-beat,tied:note.beat<start});
+    }
+    rest(end);
+    return marks;
+  }
+
+  const ink='#202844',muted='#58637b',soft='#8b94a9',green='#086655',purple='#635197';
+  const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+  const rect=(x,y,w,h,color='transparent',r=0,cls='')=>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" rx="${r}" class="${cls}"/>`;
+  const line=(a,b,c,d,color=ink,width=1,extra='')=>
+    `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${color}" stroke-width="${width}" ${extra}/>`;
+  const text=(x,y,value,size=18,weight=500,color=ink,extra='')=>
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" ${extra}>${esc(value)}</text>`;
+  const dot=(x,y,r,color)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>`;
+  const hit=(kind,bar,beat,label,body)=>
+    `<g data-at="${beat}" data-kind="${kind}" data-bar="${bar}" aria-label="${esc(label)}" class="hit ${kind}"><title>${esc(label)}</title>${body}</g>`;
+  function shape(x,strings){
+    let out='';
+    for(let fret=0;fret<=4;fret++)out+=line(x,18+fret*9,x+41,18+fret*9,muted,fret ? .8 : 2);
+    strings.forEach((fret,i)=>{
+      const a=x+8.2*i;
+      out+=line(a,18,a,54,soft);
+      if(fret<0)out+=line(a-2,10,a+2,14,muted,1.4)+line(a-2,14,a+2,10,muted,1.4);
+      else if(!fret)out+=dot(a,12,2.85,green)+dot(a,12,1.7,'white');
+      else out+=dot(a,13.5+fret*9,3.45,green);
+    });
+    return out;
+  }
+
+  function row({bars,lead},ids){
+    const first=bars[ids[0]],last=bars[ids.at(-1)];
+    const start=first.beat, stop=last.beat+last.duration;
+    const step=1015/(stop-start),unit=step/4;
+    const x=beat=>51+(beat-start)*step+unit/2, y=n=>171+16.65*(n-1);
+    const zone='class="string-zone"';
+    let svg=`<svg class="system" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 300" preserveAspectRatio="xMinYMin meet" text-anchor="middle" data-start="${start}" data-stop="${stop}" aria-label="第 ${ids[0]+1} 至 ${ids.at(-1)+1} 小节">`;
+    svg+=rect(0,0,1080,300,'white')+text(18,39,'和弦',15,550,muted)+text(18,99,'主唱',15,550,purple)+
+      text(18,144,'歌词',15,550,muted)+text(18,282,'拍点',15,550,muted,'class="beat-caption"');
+    svg+=line(51,65,1066,65,'#dce3e9')+line(51,155,1066,155,'#e4e7ee');
+    svg+='<g class="string-zone">';
+    for(let n=1;n<=6;n++)svg+=text(32,y(n)+5,n,13.5,600,muted)+line(51,y(n),1066,y(n),'#a2abba',1.18);
+    svg+='</g>';
+    for(const id of ids){
+      const {beat,duration,cells}=bars[id],number=id+1;
+      const left=x(beat)-unit/2;
+      svg+=line(left,71,left,111,soft,1.6)+line(left,y(1),left,y(6),ink,1.9,zone);
+      const chord=cells[0].name, label=String(number).padStart(2,'0');
+      const chordBox=rect(left,0,step*duration,65)+rect(left+2,18,33,27,'#f1eef9',7)+
+        text(left+18.5,37,label,15,700,purple)+text(left+45,40,chord,24,715,green,'text-anchor="start"')+
+        `<g class="shape${chord.length>1?' extended':''}">${shape(left+65+chord.length*14,cells[0].shape)}</g>`;
+      svg+=hit('chord',id,beat,label+' 小节 · '+chord,chordBox);
+      for(let slot=0;slot<duration*4;slot++){
+        const at=beat+slot/4,xx=x(at), on=slot%4===0;
+        const active=cells.some(c=>c.tick===slot*3 && c.strings.length);
+        const count=on?String(1+slot/4):['','e','&','a'][slot%4];
+        if(on && slot)svg+=line(xx-unit/2,y(1)-4,xx-unit/2,y(6)+4,'#b0b8ca',1,zone+' stroke-dasharray="3 4"');
+        svg+=hit('beatpoint',id,at,'第 '+number+' 小节 · '+count,rect(xx-unit/2,263,unit,35)+
+          (slot%2 && !active ? dot(xx,277,1.5,'#d2d6df') : text(xx,283,count,on?16.5:14,on?700:500,active?ink:soft)));
+      }
+      cells.forEach((cell,index)=>{
+        const at=beat+cell.tick/12,xx=x(at);
+        const width=((cells[index+1]?.tick??duration*12)-cell.tick)*step/12;
+        const detail=cell.strings.map(n=>n+'弦'+GuitarTab.fret(cell,n)+'品').join(' ');
+        let content=rect(xx-unit/2,y(1)-11,width,y(6)-y(1)+22);
+        const sweep=GuitarTab.isStrum(cell.action.symbol);
+        if(sweep && cell.strings.length>1){
+          const a=y(cell.strings[0]),b=y(cell.strings.at(-1)),off=cell.tick%12?-12:12;
+          const ax=xx+off,dy=a<b?-6.5:6.5;
+          content+=`<g class="sweep-mark${off<0?' back':''}">`+rect(ax-3.8,Math.min(a,b)-2,7.6,Math.abs(a-b)+4,'white')+
+            line(ax,a,ax,b,green,2)+line(ax-3.6,b+dy,ax,b,green,2)+line(ax+3.6,b+dy,ax,b,green,2)+'</g>';
+        }
+        for(const n of cell.strings)content+=rect(xx-7.7,y(n)-8.2,15.4,16.4,'white',2,'fret-bg')+
+          text(xx,y(n)+6.1,GuitarTab.fret(cell,n),17.7,700,sweep?green:ink);
+        svg+=hit('fret',id,at,'第 '+number+' 小节 · '+cell.name+' · '+(detail||'延续'),content);
+      });
+      const marks=melody(lead,beat,beat+duration);
+      marks.forEach((n,i)=>{
+        const xx=x(n.beat),len=n.duration*4, color=n.pitch?purple:soft;
+        const gap=n.pitch-56; // 1 = A-flat 3, displayed at concert pitch.
+        const digit=n.pitch?1+[0,2,4,5,7,9,11].indexOf((gap+12)%12):0;
+        const octave=n.pitch?Math.floor(gap/12):0;
+        const linked=n.turn||n.tied;
+        const word=n.tied?'延音':n.turn?'转音':n.syllable||'休止';
+        let body=rect(xx-unit/2,67,unit*len,87);
+        if(linked){
+          const prev=i?x(marks[i-1].beat)+5:xx-unit/2;
+          const top=octave>0 || marks[i-1]?.pitch>=68?75:81;
+          body+=`<path d="M ${prev} ${top} Q ${(prev+xx-5)/2} ${top-13} ${xx-5} ${top}" stroke="${purple}" stroke-width="1.5" fill="none"/>`;
+        }
+        body+=text(xx,101,digit,23,n.pitch?680:480,color);
+        if(octave)body+=dot(xx,octave>0?78:119,2.1,color);
+        if(len===3 || len===6)body+=dot(xx+12,94,2.2,color);
+        if(len<=3)body+=line(xx-7.6,107,xx+7.6,107,color,1.85);
+        if(len===1)body+=line(xx-7.6,112,xx+7.6,112,color,1.65);
+        if(!linked && n.syllable)body+=text(xx,143,n.syllable,19.5,510,ink);
+        svg+=hit('vocal',id,n.beat,'主唱 · '+word+'  '+digit,body);
+      });
+    }
+    svg+=line(1066,71,1066,111,soft,1.6)+line(1066,y(1),1066,y(6),ink,2,zone);
+    if(last===bars.at(-1))svg+=line(1060,y(1),1060,y(6),ink,1.4,zone)+line(1060,71,1060,111,soft);
+    return svg+'<g class="cursor" visibility="hidden" pointer-events="none"><rect x="-12" y="68" width="24" height="221" rx="6" fill="#279f8b" opacity=".14"/><path d="M0 69 V290" stroke="#259681" stroke-width="2"/></g></svg>';
+  }
+  return {arrange,row,melody};
+})();

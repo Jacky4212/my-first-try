@@ -603,7 +603,18 @@
 #ctOvl #leadMix #leadVolume { background:transparent;border:0;min-height:26px;width:0; }
 #ctOvl #leadMix #leadOn { appearance:none;border:0;padding:3px;min-height:0;display:flex;align-items:center;background:#646783;border-radius:16px;height:23px;width:38px; }
 #ctOvl #leadMix #leadOn:checked { background:var(--play); }
-#ctOvl #leadEdit { min-height:32px;padding:2px 10px;color:var(--lilac); }
+#ctOvl #leadEdit,#ctOvl #leadCue { min-height:34px;padding:2px 10px;color:var(--lilac);white-space:nowrap; }
+#ctOvl #leadCue { color:var(--play);background:#213638;border-color:#335659; }
+@media(max-width:520px){
+  #ctOvl #leadMix { gap:7px;padding-inline:10px; }
+  #ctOvl #leadMix :is(#leadCue,#leadEdit) { padding-inline:7px;font-size:13px; }
+  #ctOvl #leadMix #leadVolume { max-width:none; }
+}
+@media(max-width:360px){
+  #ctOvl #leadMix { gap:5px;padding-inline:6px; }
+  #ctOvl #leadMix output { min-width:2.55em; }
+  #ctOvl #leadMix label { gap:4px; }
+}
 #ctOvl #leadDialog { width:min(450px,96vw); }
 #leadMessage { margin:12px 0;color:var(--blue);font-size:13px; }
 .lead-select,.lead-foot { display:flex;align-items:center;gap:10px; }

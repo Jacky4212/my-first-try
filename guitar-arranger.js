@@ -28,7 +28,7 @@ const GuitarArranger = (() => {
   };
   const pickup='{sov: 引入}\n[D:1.5]';
   function introText(name) {
-    return ['{sov: 前奏}',...startPair,...endings[name]].join('\n');
+    return ['{sov: 前奏}','{rhythm: 4/4 · 5321 循环}',...startPair,...endings[name]].join('\n');
   }
 
   // Only a pristine pickup supplied by an example can change length. For
@@ -50,8 +50,33 @@ const GuitarArranger = (() => {
     if (!active) return null;
     const patches=name=>pair.map((n,i)=>({start:n.start,end:n.textAt,text:endings[name][i]}));
     const plan={active,upper:patches('upper'),low:patches('low')};
-    if (allowPickup && block===introText(active)) plan.pickup=whole(pickup);
+    const original=introText(active);
+    if (allowPickup && (block===original || block===original.replace('{rhythm: 4/4 · 5321 循环}\n',''))) {
+      plan.pickup=whole(pickup);
+    }
     return plan;
+  }
+
+  // All three intros meet at the same downbeat of the verse. A vocal
+  // written inside the intro makes resizing unsafe; voicing swaps still fit.
+  function openingPlan(text,lead,allowPickup,first) {
+    const plan=introChoices(text,allowPickup,first);
+    if(!plan || !lead?.notes?.length)return plan;
+    const boundary=plan.active==='pickup'?1.5:16;
+    if(!lead.notes.some(note=>note.beat<boundary))return plan;
+    if(plan.active==='pickup')return null;
+    delete plan.pickup;
+    return plan;
+  }
+
+  function switchOpening(text,lead,plan,name){
+    if(!plan?.[name])return null;
+    const duration=key=>key==='pickup'?1.5:16;
+    const delta=duration(name)-duration(plan.active);
+    const content=GuitarTab.replace(text,plan[name]);
+    if(!lead || !delta)return {content,lead};
+    const notes=lead.notes.map(n=>({...n,beat:n.beat+delta}));
+    return {content,lead:{...lead,notes}};
   }
 
   function parse(source) {
@@ -589,14 +614,14 @@ const GuitarArranger = (() => {
       return menu;
     }
     function currentIntro() {
-      return introChoices(source.value,allowPickup && !getLead(),score.sections[0]);
+      return openingPlan(source.value,getLead(),allowPickup,score.sections[0]);
     }
     function selectIntro(name) {
       // Recheck the text after in-place edits that only re-render one bar.
       const plan=currentIntro();
       if (listening || reading() || !plan?.[name] || name===plan.active) return;
-      const updated=GuitarTab.replace(source.value,plan[name]);
-      edit(0,source.value.length,updated,{section:0});
+      const updated=switchOpening(source.value,getLead(),plan,name);
+      edit(0,source.value.length,updated.content,{section:0,lead:updated.lead});
       sheet.querySelector('.opening-choice [aria-pressed="true"]')?.focus({preventScroll:true});
     }
     function introControls(node) {
@@ -704,9 +729,10 @@ const GuitarArranger = (() => {
     byId('arrUndo').onclick = () => restore(undo, redo);
     byId('arrRedo').onclick = () => restore(redo, undo);
 
-    function edit(start, end, text, {section = activeSection, select = null, focusEnd = false} = {}) {
+    function edit(start, end, text, {section = activeSection, select = null, focusEnd = false, lead = getLead()} = {}) {
       onStop();
       remember();
+      if(lead!==getLead())setLead(lead);
       source.value = source.value.slice(0, start) + text + source.value.slice(end);
       clearTarget();
       activeSection = section;
@@ -1664,5 +1690,5 @@ const GuitarArranger = (() => {
     };
   }
 
-  return {parse, music, timeline, introChoices, notesFor, barNotes, cueBeat, chordBars, previewTrack, progression, splitWord, harmonyPatches, workbenchChords, mount};
+  return {parse, music, timeline, introChoices, openingPlan, switchOpening, notesFor, barNotes, cueBeat, chordBars, previewTrack, progression, splitWord, harmonyPatches, workbenchChords, mount};
 })();

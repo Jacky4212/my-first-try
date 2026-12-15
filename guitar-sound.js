@@ -11,36 +11,44 @@ const GuitarSound = (() => {
   function sampleStore({open=()=>caches.open('guitar-instruments-v1'),request=(url,options)=>fetch(url,options)}={}) {
     const files=new Map();
     let storage;
-    async function read(url,reload=false) {
-      const cache=await (storage ??= Promise.resolve().then(open).catch(()=>null));
+    const ready=()=>storage ??= Promise.resolve().then(open).catch(()=>null);
+    async function cached(paths){
+      const cache=await ready();
+      if(!cache?.keys)return [];
+      const urls=new Set((await cache.keys()).map(request=>request.url));
+      return paths.filter(path=>urls.has(new URL(path,document.baseURI).href));
+    }
+    async function read(url,reload=false,cacheOnly=false) {
+      const cache=await ready();
       if (cache && !reload) {
         try {
           const hit=await cache.match(url);
           if (hit?.ok) return {bytes:await hit.arrayBuffer(),cache:null};
         } catch {} // Private browsing and disabled storage still allow playback.
       }
+      if(cacheOnly)throw Error('采样尚未缓存');
       const response=await request(url,{
         cache:reload?'reload':'default',signal:globalThis.AbortSignal?.timeout?.(15000)
       });
       if (!response.ok) throw Error('采样无法加载');
       return {bytes:await response.arrayBuffer(),cache};
     }
-    function get(url,reload=false) {
+    function get(url,reload=false,cacheOnly=false) {
       if (reload || !files.has(url)) {
-        files.set(url,read(url,reload).catch(error=>{
+        files.set(url,read(url,reload,cacheOnly).catch(error=>{
           files.delete(url);
           throw error;
         }));
       }
       return files.get(url);
     }
-    async function decode(ctx,url) {
+    async function decode(ctx,url,{cacheOnly=false}={}) {
       // A click can coincide with the failure of a background fetch. Retry
       // only the unavailable take, not every recording in the bank.
       for (let attempt=0;attempt<2;attempt++) {
         let file;
         try {
-          file=await get(url,attempt>0);
+          file=await get(url,attempt>0,cacheOnly);
           const buffer=await ctx.decodeAudioData(file.bytes.slice(0));
           if (file.cache) {
             const cache=file.cache;
@@ -54,11 +62,11 @@ const GuitarSound = (() => {
         } catch (error) {
           if (ctx.state==='closed') throw error;
           if (file) files.delete(url);
-          if (attempt || globalThis.navigator?.onLine===false || error.name==='TimeoutError') throw error;
+          if (cacheOnly || attempt || globalThis.navigator?.onLine===false || error.name==='TimeoutError') throw error;
         }
       }
     }
-    return {decode,warm:url=>get(url).catch(()=>{})};
+    return {decode,cached,warm:url=>get(url).catch(()=>{})};
   }
 
   // Keep the original close-miked instrument and its pick transient. Some
@@ -370,6 +378,7 @@ const GuitarSound = (() => {
     const take=bank && nearest(bank,t=>Math.abs(t.pitch-note.pitch));
     const {level,support}=touch(note,beat,take?.pitch);
     if (take) {
+      bank.prepare?.(bank.indexOf(take));
       src.buffer=take.buffer;
       src.playbackRate.value=2**((note.pitch-take.pitch)/12);
       offset=take.offset;
