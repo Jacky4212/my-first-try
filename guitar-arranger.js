@@ -513,15 +513,16 @@ const GuitarArranger = (() => {
     };
 
     const paletteToggle = byId('arrPaletteToggle');
-    // On stacked layouts leave the staff in view when opening an existing
-    // song. A new score still shows the chord pads. Respect manual toggles.
+    // Leave room for the staff and audition bar on short phones. On taller
+    // screens a new score still shows chord pads. Respect manual toggles.
     const stacked = window.matchMedia('(max-width: 820px)');
+    const shortPhone = window.matchMedia('(max-width: 519px) and (max-height: 650px)');
     let paletteChoice=null;
     function fitPalette() {
-      const compact=stacked.matches && view==='blocks' && source.value.trim();
+      const compact=stacked.matches && view==='blocks' && (source.value.trim() || shortPhone.matches);
       setPalette(!reading() && !listening && (paletteChoice ?? !compact));
     }
-    stacked.addEventListener('change',()=>{
+    for (const query of [stacked,shortPhone]) query.addEventListener('change',()=>{
       if (layout.classList.contains('on') && !tabs.editing && !anchor && selected===null) fitPalette();
     });
     function setPalette(open) {
@@ -764,15 +765,19 @@ const GuitarArranger = (() => {
         const pattern=score.sections[index].pattern;
         const heading=el('div','tab-start-heading');
         const title=el('h2','','从节奏开始');
-        const preset=button(pattern.name+(pattern.frames?.length===2?' · 两小节':''),()=>tabs.choosePattern(),'tab-choose','选择节奏型');
+        const preset=button('',()=>tabs.choosePattern(),'tab-choose','选择节奏型');
+        preset.append(el('span','',pattern.name));
+        preset.title=pattern.name+(pattern.frames?.length===2?' · 两小节':'');
         heading.append(title,preset);
-        const begin=(tick,{string=0,blank=false,token='C'}={}) => {
+        const begin=(tick,{string=0,blank=false,token='C',frame=0}={}) => {
           clearTarget(); activeSection=index;
           if (blank) token=GuitarTab.encode(GuitarParts.noChord,{
             signature:pattern.signature,steps:pattern.steps.map(({beat})=>({beat,symbol:'·'}))
           });
-          addTokens(!blank && pattern.frames?.length===2 ? [token,'C'] : [token],false);
-          const bar=track.bars.find(b=>b.section===index);
+          const tokens=!blank && pattern.frames?.length===2 ? ['C','C'] : ['C'];
+          tokens[frame]=token;
+          addTokens(tokens,false);
+          const bar=track.bars.filter(b=>b.section===index)[frame];
           if (bar) tabs.select(bar,tick,{string,sound:!blank});
         };
         const choices=el('div','tab-start-buttons');
@@ -786,7 +791,7 @@ const GuitarArranger = (() => {
           scroll.scrollTop=0;
         },'tab-demo','加入四小节指弹与扫弦示例'));
         box.append(heading,tabs.example(pattern,begin),choices);
-        box.append(el('p','','点弦填品位，跨弦拖动扫弦'));
+        box.append(el('p','','点拍位试听示例，点弦填品位，跨弦拖动扫弦'));
       } else box.append(el('h2','','加入和弦组'));
       const rows = el('div','tab-progressions');
       for (const names of [['C','G','Am','F'], ['G','D','Em','C'], ['Am','F','C','G']]) {
@@ -934,6 +939,7 @@ const GuitarArranger = (() => {
         score.sections.forEach((section, index) => sheet.append(renderSection(section, index)));
       }
       refreshTarget();
+      tabs.refreshAudition();
       lastMark = null;
       mark(playing,playingOffset);
     }
@@ -1198,7 +1204,7 @@ const GuitarArranger = (() => {
         const changes=GuitarLyrics.patches(track.bars,lines);
         if(changes.length)edit(0,source.value.length,GuitarTab.replace(source.value,changes));
       },
-      previewBar:tabs.previewBar,
+      previewBar:tabs.previewBar,refreshAudition:tabs.refreshAudition,
       setSectionPattern(index, pattern) { changeStyle(index,pattern.id); },
       refreshRhythms() {
         tabs.refreshNames();

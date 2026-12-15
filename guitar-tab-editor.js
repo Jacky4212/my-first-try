@@ -76,6 +76,15 @@ const GuitarTabEditor = (() => {
     return bar.pattern.signature.endsWith('/8') ? '第 '+(Math.floor(c.tick/4)+1)+' 拍'+(c.tick%4?' &':'') :
       '第 '+beat+' 拍'+(c.tick%12 ? ' '+T.count(bar,c) : '');
   }
+  // A measure cue defaults to the first attack. An explicit rest is still
+  // a valid starting point, retaining the silence before the next note.
+  function auditionSelection(bar,cell) {
+    const sounds=c=>c.action.symbol!=='·' && c.strings.length>0;
+    const first=bar?.cells.find(sounds);
+    cell=cell || first || bar?.cells[0];
+    return {bar,cell,canPlayCell:!!cell && sounds(cell),canPlayBar:!!first,
+      canPlayTail:!!first && bar.cells.some(c=>c.tick>=cell.tick && sounds(c))};
+  }
   function glyph(cell) {
     const symbol = cell.action.symbol;
     if (symbol==='·') return '·';
@@ -212,10 +221,12 @@ const GuitarTabEditor = (() => {
     const {chord,drawDiagram,hear,play,isPlaying,renderLyric,track,apply,rhythmReset,barAction,reveal,setPalette,onSelect} = api;
     const rail = byId('arrPalette'), inspector = byId('tabInspector');
     const monitor = byId('arrMonitor'), status = byId('ctAudioStatus');
+    const foot = byId('tabAuditions');
     const getBar = index => track().bars[index];
     let selected, lastCell, lastPlaying, lastBar, cuedBar, dragFrom;
     const touchOrigins=new WeakMap();
     let rapid=false, finished=false, activeString=0, previewScope=null;
+    let sample, auditionTarget;
     function clear() {
       api.barPreview.stop();
       cancelSweep?.();
@@ -239,6 +250,7 @@ const GuitarTabEditor = (() => {
       cuedBar=index==null ? null : byId('tab-bar-'+index);
       cuedBar?.classList.add('cued');
       pressedIf(cuedBar?.querySelector('.tab-number'),true);
+      if (cuedBar) setAudition(getBar(Number(index)));
       byId('arrListenHint').textContent=cuedBar ? '已选第 '+(Number(index)+1)+' 小节，按播放开始' : '点选小节，再按播放';
     }
     function cueBar(index) {
@@ -422,8 +434,10 @@ const GuitarTabEditor = (() => {
       } else reveal(node);
     }
     function audition(bar,c,force=false) {
-      if ((!monitor.checked && !force) || !c.shape || c.action.symbol==='·') return;
+      if ((!monitor.checked && !force) || c.action.symbol==='·') return;
       const beat=position(bar,c);
+      if (c.item.single) return hear(c.item.single,null,null,{beat});
+      if (!c.shape) return;
       let span=1;
       if (c.action.gentle) {
         const next=bar.cells.find(s=>s.tick>c.tick && (s.change || s.action.symbol!=='·'));
@@ -739,21 +753,94 @@ const GuitarTabEditor = (() => {
       if (!event.repeat) action.click();
       return true;
     }
+    // A preview is independent of opening the inspector. Keep one set of
+    // controls mounted while switching between a measure, a cell and the
+    // unsaved C example. Selecting a preview never inserts a chord.
+    const where=el('span','tab-audition-target');
+    const briefing=btn('tab-audition','试听这一格',()=>{
+      if (auditionTarget) audition(auditionTarget.bar,auditionTarget.cell,true);
+    },'试听这一格','play');
+    briefing.dataset.short='这一格';
+    const ranges=['bar','tail'].map(scope=>{
+      const button=btn('tab-audition-bar','',()=>{
+        if (!auditionTarget) return;
+        const {bar,cell}=auditionTarget;
+        api.barPreview.play(bar,scope==='tail'?cell.tick:0,scope,bar===sample?.bar?null:undefined);
+      });
+      button.dataset.scope=scope;
+      setBarButton(button);
+      return button;
+    });
+    const listen=pressed(btn('tab-hear','点选听音',()=>{
+      monitor.checked=!monitor.checked;
+      pressed(listen,monitor.checked);
+      if (monitor.checked && auditionTarget) audition(auditionTarget.bar,auditionTarget.cell);
+    },'点选听音','volume'),monitor.checked);
+    monitor.addEventListener('change',()=>pressed(listen,monitor.checked));
+    foot.append(where,briefing,...ranges,listen);
+
+    function setAudition(bar,cell) {
+      if (cell && auditionTarget?.bar===bar && auditionTarget?.cell===cell) return;
+      const target=auditionSelection(bar,cell);
+      cell=target.cell;
+      auditionTarget=cell ? target : null;
+      const demo=bar && bar===sample?.bar;
+      const name=demo?'C 示例'+(sample.count>1?' '+(bar.index+1)+'/'+sample.count:''):bar?'第 '+(bar.index+1)+' 小节':'暂无小节';
+      const at=cell?formatCount(bar,cell).replace('第 ',''):'';
+      where.textContent=name+(at?' · '+at:'');
+      where.title=where.textContent;
+      where.dataset.short=bar?(demo?'C 示例':(bar.index+1)+' 节')+' · '+at:name;
+      briefing.disabled=!target.canPlayCell;
+      briefing.title=cell ? T.describe(cell) : '请先添加音符';
+      for (const button of ranges) {
+        button.disabled=!(button.dataset.scope==='tail'?target.canPlayTail:target.canPlayBar);
+        setBarButton(button);
+      }
+    }
+    function refreshAudition() {
+      const editor=byId('ctEView');
+      foot.hidden=editor.dataset.view!=='blocks' || byId('ctOvl').classList.contains('reading');
+      if (!sample?.box.isConnected) sample=null;
+      if (foot.hidden) {
+        auditionTarget=null;
+        return;
+      }
+      const bars=track().bars;
+      if (!bars.length) return setAudition(sample?.bar,sample?.cell);
+      if (lastCell?.isConnected) {
+        const bar=getBar(Number(lastCell.closest('.tab-bar').dataset.bar));
+        if (bar) return setAudition(bar,T.cellAt(bar.cells,Number(lastCell.dataset.tick)));
+      }
+      const beat=api.barPreview.position();
+      const bar=bars[GuitarPlayer.findBar(bars,beat)];
+      const tick=(beat-bar.beat)*T.TICKS;
+      setAudition(bar,tick>0?T.cellAt(bar.cells,tick+1e-6):null);
+    }
     function setBarButton(button) {
       const on=button.dataset.scope===previewScope;
       const tail=button.dataset.scope==='tail';
       const label=on?'停止试听':tail?'从这格到节末':'试听这一小节';
+      button.title=button.disabled?'没有可试听的音符':tail && !on?'从选中格试听到本小节结束':label;
+      if (button.getAttribute('aria-label')===label) return;
       pressed(button,on);
       button.setAttribute('aria-label',label);
       button.dataset.short=on?'停止':tail?'到节末':'整小节';
-      button.title=tail && !on?'从选中格试听到本小节结束':label;
       button.replaceChildren(svg(on?'stop':'play'),el('span','',label));
     }
     function previewBar(active,beat=0) {
       const scope=active?.scope || null;
       if (previewScope!==scope) {
         previewScope=scope;
-        inspector.querySelectorAll('.tab-audition-bar').forEach(setBarButton);
+        ranges.forEach(setBarButton);
+      }
+      if (sample?.box.isConnected && (sample.playing || active && auditionTarget?.bar===sample.bar)) {
+        const cell=active && T.cellAt(sample.bar.cells,(active.start+beat-sample.bar.beat)*T.TICKS+1e-6);
+        if (cell!==sample.playing) {
+          sample.box.querySelector('[aria-current]')?.removeAttribute('aria-current');
+          if (cell) sample.box.querySelector('[data-tick="'+cell.tick+'"]')?.setAttribute('aria-current','true');
+          sample.playing=cell;
+        }
+        return;
       }
       mark(active ? active.start+beat : null);
     }
@@ -820,6 +907,7 @@ const GuitarTabEditor = (() => {
       return box;
     }
     function inspect(bar,c) {
+      setAudition(bar,c);
       const action = c.action, symbol = action.symbol, mode = modeOf(symbol);
       const active = symbol==='⇓'?'↓':symbol;
       const head = el('div','tab-inspector-head');
@@ -942,29 +1030,8 @@ const GuitarTabEditor = (() => {
       if (action.gentle && !activeString) info.textContent=strokeLabel(active)+' · 轻柔慢扫，尾音更长';
       if (!activeString && symbol!=='·' && symbol!=='×' && (mode==='扫弦' || attackSpan(bar,c)>T.span(bar,c)))
         info.textContent+=' · 占 '+R.beatFraction(attackSpan(bar,c))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍');
-      const foot = el('div','tab-beat-foot');
-      const listen = pressed(btn('tab-hear','点选听音',()=>{
-        monitor.checked=!monitor.checked;
-        pressed(listen,monitor.checked);
-        if (monitor.checked) audition(bar,c);
-      },'点选听音','volume'),monitor.checked);
-      const briefing = btn('tab-audition','试听这一格',()=>audition(bar,c,true),'试听这一格','play');
-      briefing.dataset.short='这一格';
-      briefing.title=T.describe(c);
-      briefing.disabled=mode==='空拍';
-      foot.append(briefing);
-      for (const scope of ['bar','tail']) {
-        const tick=scope==='tail' ? c.tick : 0;
-        const measure=btn('tab-audition-bar','',()=>api.barPreview.play(bar.index,tick,scope));
-        measure.dataset.scope=scope;
-        setBarButton(measure);
-        measure.disabled=!bar.cells.some(slot=>slot.tick>=tick && slot.action.symbol!=='·');
-        if (measure.disabled) measure.title='没有可试听的音符';
-        foot.append(measure);
-      }
-      foot.append(listen);
       const tools=rapid ? [rapidPanel(bar,c)] : [modes,body];
-      inspector.replaceChildren(head,meta,timingTools(bar,c),...tools,note,foot);
+      inspector.replaceChildren(head,meta,timingTools(bar,c),...tools,note);
     }
     function dialog(title) {
       const d = el('dialog','tab-dialog');
@@ -1441,13 +1508,14 @@ const GuitarTabEditor = (() => {
     }
 
     function mark(beat) {
-      if (beat!=null && cuedBar) showCue(null);
+      if (beat!=null && cuedBar && !previewScope) showCue(null);
       if (beat==null) browsingUntil=0;
       const bars = track()?.bars || [];
       const bar = beat==null || !bars.length ? null : bars[GuitarPlayer.findBar(bars,beat)];
       const c = bar && T.cellAt(bar.cells,(beat-bar.beat)*T.TICKS+1e-6);
       const key = bar && indexOf(bar,c.tick);
       if (key && lastPlaying?.isConnected && lastPlaying.dataset.playing===key) return;
+      if (bar && !selected && !previewScope && !foot.hidden) setAudition(bar,c);
       const next=bar ? findCell(bar,c) : null;
       const node=next?.closest('.tab-bar');
       // Measure before changing highlight styles to avoid forced layout.
@@ -1468,19 +1536,43 @@ const GuitarTabEditor = (() => {
       }
     }
     function example(pattern,action) {
-      const mock = GuitarArranger.timeline(GuitarArranger.parse('[C]'),pattern);
-      const bar = T.tracks(mock.items,chord)[0];
-      const preview = el('div','tab-example');
-      preview.setAttribute('role','group');
-      preview.setAttribute('aria-label','点弦填品位，跨弦拖动扫弦，创建 C 小节');
-      const grid=staff(bar,(tick,e)=>action(tick,{string:Number(e.target.closest('.tab-line')?.dataset.string)||0}),true);
-      enableSweep(grid,()=>bar,(current,cell,stroke)=>{
-        // Insert the starter and its first stroke as one undoable edit.
-        const steps=T.changeAction(current,cell,stroke).map(c=>({...c.action,beat:c.tick/T.TICKS}));
-        action(cell.tick,{token:T.encode('C',{signature:pattern.signature,steps})});
-      });
-      preview.append(grid);
-      return preview;
+      const mock = GuitarArranger.previewTrack('C',pattern,chord);
+      const bars = T.tracks(mock.items,chord);
+      const box = el('div','tab-example');
+      box.setAttribute('role','group');
+      box.setAttribute('aria-label','C 和弦示例。点拍位试听，点弦或跨弦拖动开始编曲');
+      const tabs=el('div','tab-example-tabs');
+      if (bars.length>1) {
+        for (const bar of bars) tabs.append(btn('','第 '+(bar.index+1)+' 小节',()=>show(bar)));
+        box.append(tabs);
+      }
+      function show(bar) {
+        if (box.isConnected) api.barPreview.stop();
+        const frame=bar.index;
+        for (const [i,b] of Array.from(tabs.children).entries()) pressed(b,i===frame);
+        const grid=staff(bar,(tick,e)=>{
+          const string=Number(e.target.closest('.tab-line')?.dataset.string);
+          if (string) return action(tick,{string,frame});
+          api.barPreview.stop();
+          const cell=T.cellAt(bar.cells,tick);
+          pressedIf(grid.querySelector('[aria-pressed="true"]'),false);
+          pressed(e.currentTarget,true);
+          sample={bar,cell,box,count:bars.length};
+          setAudition(bar,cell);
+          audition(bar,cell);
+        },true);
+        enableSweep(grid,()=>bar,(current,cell,stroke)=>{
+          // Insert the starter and its first stroke as one undoable edit.
+          const steps=T.changeAction(current,cell,stroke).map(c=>({...c.action,beat:c.tick/T.TICKS}));
+          action(cell.tick,{token:T.encode('C',{signature:pattern.signature,steps}),frame});
+        });
+        box.querySelector('.tab-scroll')?.remove();
+        box.append(grid);
+        sample={bar,box,count:bars.length};
+        if (box.isConnected) setAudition(bar);
+      }
+      show(bars[0]);
+      return box;
     }
     function refreshNames(edited) {
       // Only adjacent measures can gain or lose a two-bar match during
@@ -1500,7 +1592,7 @@ const GuitarTabEditor = (() => {
       const bar = getBar(Number(lastCell.closest('.tab-bar').dataset.bar));
       inspect(bar,T.cellAt(bar.cells,Number(lastCell.dataset.tick)));
     }
-    return {clear,mark,previewBar,renderBar,select,example,choosePattern,refreshPitch,refreshNames,shortcut,viewPlace,restorePlace,
+    return {clear,mark,previewBar,refreshAudition,renderBar,select,example,choosePattern,refreshPitch,refreshNames,shortcut,viewPlace,restorePlace,
       showCue,get cue(){return cuedBar?.dataset.bar;},
       get rapid(){return rapid;},get finished(){return finished;},
       get editing(){return !!selected;}, get target(){return lastCell;}};
@@ -1559,5 +1651,5 @@ const GuitarTabEditor = (() => {
     };
     return {set,show,stop:()=>show(0,null)};
   }
-  return {mount,rhythmName,formatCount,glyph,preview};
+  return {mount,rhythmName,formatCount,glyph,preview,auditionSelection};
 })();

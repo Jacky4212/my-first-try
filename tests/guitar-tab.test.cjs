@@ -478,6 +478,36 @@ test('pattern menus and legends use the same string directions as the staff',()=
   }
 });
 
+test('audition at entry finds the first attack, but selecting a rest keeps its exact time', () => {
+  const [bar]=read('[G|4/4;0:·,6:↓,12:·,30:↑,36:·]').bars;
+  const state=cell=>{
+    const t=Editor.auditionSelection(bar,cell);
+    return [t.cell.tick,t.canPlayCell,t.canPlayBar,t.canPlayTail];
+  };
+  assert.deepEqual(state(),[6,true,true,true]);
+  assert.deepEqual(state(bar.cells[0]),[0,false,true,true]);
+  assert.deepEqual(state(bar.cells[2]),[12,false,true,true]);
+  assert.deepEqual(state(bar.cells.at(-1)),[36,false,true,false]);
+  assert.equal(A.barNotes(bar,0,90,chord,12)[0].beat,1.5);
+});
+
+test('the audition controls recognise single notes, empty measures and both halves of the starter', () => {
+  for (const bar of [undefined,read('[@R:4]').bars[0],read('[N.C.]').bars[0]]) {
+    const t=Editor.auditionSelection(bar);
+    assert.deepEqual([t.canPlayCell,t.canPlayBar,t.canPlayTail],[false,false,false]);
+  }
+  const note=Editor.auditionSelection(read('[@R:1][@E4:1][@R:2]').bars[0]);
+  assert.equal(note.cell.tick,12);
+  assert.equal(note.canPlayCell,true);
+  const bars=T.tracks(A.previewTrack('C',R.byId(41),chord).items,chord);
+  assert.equal(bars.length,2);
+  for (const bar of bars) {
+    const t=Editor.auditionSelection(bar);
+    assert.deepEqual([t.cell.tick,t.canPlayCell,t.canPlayBar,t.canPlayTail],[0,true,true,true]);
+    assert.equal(Editor.auditionSelection(bar,bar.cells[1]).canPlayTail,bar.index===1);
+  }
+});
+
 test('bar and tail previews keep the score pitches, capo, stroke order and timing, and stop at the bar', () => {
   const text = '[N.C.|4/4;0:品6.0][G|4/4;0:品5.2,6:·,12:品4.3,15:品3.4,18:↑21.1=2/2=1,24:Am>低,36:品1.12,42:·]我的谱[BadChord]';
   const {bars} = read(text);

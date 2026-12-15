@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="guitar-lyrics.css?v=20261215d">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261215e">
 <link rel="stylesheet" href="guitar-player.css?v=20261214m">
-<link rel="stylesheet" href="guitar-tab.css?v=20261215e">
+<link rel="stylesheet" href="guitar-tab.css?v=20261215f">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -422,6 +422,7 @@
         </div>
       </aside>
     </div>
+    <div id="tabAuditions" class="tab-beat-foot" role="group" aria-label="局部试听" hidden></div>
     <div class="player" id="draftPlayer" role="group" aria-label="编曲播放" hidden>
       <button class="player-main" id="ctAudition" aria-label="播放曲谱"></button>
       <div class="player-info"><span id="draftChords"></span><span id="draftPosition"></span><span class="player-wait" role="status">准备音色…</span></div>
@@ -683,9 +684,9 @@
 <script src="guitar-transcriber/browser.js?v=20261215d"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
 <script src="guitar-transcriber/tab_renderer.js?v=20261214j"></script>
-<script src="guitar-tab-editor.js?v=20261215e"></script>
+<script src="guitar-tab-editor.js?v=20261215f"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
-<script src="guitar-arranger.js?v=20261215e"></script>
+<script src="guitar-arranger.js?v=20261215f"></script>
 <script src="guitar-pdf.js?v=20261215d"></script>
 <script src="guitar-sheet.js?v=20261215d"></script>
 <script src="guitar-workbench.js?v=20261215e"></script>
@@ -3352,7 +3353,7 @@ var arranger=GuitarArranger.mount({
     showDraftCursor(beat,false);
   },
   onStop:function(){if(draftActive || activeBarPreview)stopPlayback();},
-  barPreview:{play:auditionDraftBar,stop:stopBarPreview},
+  barPreview:{play:auditionDraftBar,stop:stopBarPreview,position:()=>draftPlayer.beat},
   onHear:hearDraftNote, isPlaying:function(){return draftActive && draftPlayer.running;}
 });
 function draftBpm(){return Math.max(20,Math.min(300,Math.round(Number(ctETempo.value)||90)));}
@@ -3370,6 +3371,7 @@ function showDraftCursor(beat,mark=true){
     draftChords.textContent=label;
   }
   if(bar && draftPosition.textContent!==bar.label)draftPosition.textContent=bar.label;
+  if(!mark)arranger.refreshAudition();
   if(mark)arranger.mark(index,beat-item.beat);
 }
 function syncDraftPlayer(reset=false){
@@ -3429,7 +3431,7 @@ function stopDraftAudio(){
   monitorVoices.clear();
 }
 async function hearDraftNote(single,shape,action,{beat=0,offset=0,span=1}={}){
-  stopBarPreview();
+  if(draftActive || activeBarPreview)stopPlayback();
   if(single?.rest || (!single && !shape))return;
   var request=++monitorRequest;
   try{
@@ -3462,13 +3464,13 @@ async function hearDraftNote(single,shape,action,{beat=0,offset=0,span=1}={}){
 function stopBarPreview(){
   if(activeBarPreview)stopPlayback();
 }
-function auditionDraftBar(index,tick,scope,lead=ctLead,solo=false){
+function auditionDraftBar(bar,tick,scope,lead=ctLead,solo=false){
+  if(!bar)return;
+  const index=bar.index;
   if(activeBarPreview?.index===index && activeBarPreview.scope===scope) {
     stopBarPreview();
     return;
   }
-  const bar=arranger.track().bars[index];
-  if(!bar)return;
   stopDraftAudio();
   const tempo=draftBpm(), capo=Number(ctECapo.value);
   const offset=tick/GuitarTab.TICKS;
@@ -3520,7 +3522,7 @@ GuitarLead.mount({
   get:()=>ctLead,commit:lead=>arranger.setMelody(lead),bars:()=>arranger.track().bars,
   capo:()=>Number(ctECapo.value),
   position:()=>Number(document.querySelector('.tab-bar.selected')?.dataset.bar ?? GuitarPlayer.findBar(draftMeasures,draftPlayer.beat)),
-  preview:(index,lead,solo)=>auditionDraftBar(index,0,'bar',lead,solo),stop:stopDraftAudio
+  preview:(index,lead,solo)=>auditionDraftBar(arranger.track().bars[index],0,'bar',lead,solo),stop:stopDraftAudio
 });
 
 var workbench=GuitarWorkbench.mount({

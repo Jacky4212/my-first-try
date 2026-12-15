@@ -85,7 +85,7 @@
   gap: 6px; padding: 3px 8px; color: var(--muted); background: transparent;
   border: 1px solid transparent; border-radius: 10px; flex-shrink: 0; font-size: 13px;
 }
-#ctOvl .tab-chord > span, #ctOvl .tab-pattern > span, #ctOvl .tab-choose {
+#ctOvl .tab-chord > span, #ctOvl .tab-pattern > span, #ctOvl .tab-choose > span {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 #ctOvl .tab-chord::after, #ctOvl .tab-choose::after {
@@ -320,8 +320,6 @@
 #ctOvl .tab-presets:has(.tab-gentle) { grid-template-columns:.84fr 1fr 1fr minmax(60px,1.14fr); }
 #ctOvl .tab-presets .tab-gentle { color:var(--mint); border-color:#45635f; }
 #ctOvl .tab-presets .tab-gentle[aria-pressed="true"] { color:var(--dark-text); background:var(--mint); border-color:var(--mint); }
-.tab-beat-foot { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; }
-#ctOvl .tab-beat-foot .tab-hear[aria-pressed="true"] { color: var(--blue); }
 .tab-hear[aria-pressed="false"] { text-decoration: line-through; }
 .tab-caption, .tab-none { font-size: 13px; color: var(--muted); line-height: 1.7; }
 .tab-none { text-align: center; padding: 18px 4px; }
@@ -331,8 +329,14 @@
 #ctOvl .arr-start { margin: clamp(8px,2vh,24px) auto; max-width: 538px; }
 .tab-start-heading { justify-content: space-between; margin-bottom: 16px; }
 .tab-start-heading h2 { font-size: clamp(22px,2vw,28px); white-space: nowrap; }
-#ctOvl .tab-choose { max-width: 53%; color: var(--lilac); background: #352f4f; border-color: #635781; }
+#ctOvl .tab-choose { flex-shrink:1; min-width:0; color:var(--lilac); background:#352f4f; border-color:#635781; }
 #ctOvl .tab-example { display: block; padding: 6px 0 1px; width: 100%; }
+.tab-example-tabs { display:flex; justify-content:center; gap:3px; margin:4px auto; }
+#ctOvl .tab-example-tabs button {
+  color:var(--muted); background:transparent; font-size:13px; min-height:32px;
+  padding:4px 14px; border:0; border-radius:9px;
+}
+#ctOvl .tab-example-tabs button[aria-pressed="true"] { color:var(--ink); background:#443b63; }
 #ctOvl .tab-begin {
   width: 100%; padding: 11px; border-radius: 12px; background: var(--lilac);
   color: var(--dark-text); border: 0; margin: 12px auto 8px; font-weight: 700;
@@ -378,7 +382,7 @@
 #ctOvl .tab-bar-menu button:last-child { color: var(--red); }
 #ctOvl .tab-bar-menu .tab-batch-shortcut { grid-column:1/-1; color:var(--play); }
 @media (hover:hover) {
-  #ctOvl .tab-bar-head button:hover, #ctOvl .tab-beat-foot button:hover { background-color: #393853; }
+  #ctOvl .tab-bar-head button:hover, #ctOvl .tab-example-tabs button:hover { background-color: #393853; }
   :is(#ctOvl,#rhythmWorkbench,#rhythmPanel) .tab-staff button.tab-cell:not([aria-current],[aria-pressed="true"]):hover { --cell-bg: #343451; }
   #ctOvl .tab-dialog button:hover:not(:disabled), #ctOvl #tabInspector button:hover:not(:disabled) { border-color: var(--blue); }
   #ctOvl .tab-begin:hover { background: #e1cdff; }
@@ -395,8 +399,6 @@
   #ctOvl .tab-edit-meta :is(button,select) { min-height: 36px; padding-block: 4px; }
   .tab-beat-body { margin-block: 6px; gap: 5px; }
   #ctOvl :is(.tab-modes,.tab-presets) button { font-size: 13px; min-height: 35px; padding-block: 4px; }
-  #ctOvl .tab-beat-foot button { min-height: 33px; padding-block: 3px; }
-  .tab-beat-foot { padding-top: 2px; }
   .tab-staff { --lane: 16px; --count: 21px; }
   #ctOvl .arr-start { margin-block: 0 8px; }
   .tab-start-heading { margin-bottom: 9px; }
@@ -454,9 +456,8 @@
   #ctOvl .tab-inspector-head { margin-bottom: 3px; }
   #ctOvl .tab-edit-meta { margin-bottom: 4px; }
   #ctOvl .tab-beat-body { margin-block: 4px; gap: 3px; }
-  #ctOvl .tab-beat-foot { border-top: 0; padding: 0; }
   #ctOvl .tab-inspector-head, #ctOvl .tab-inspector-head button { min-height: 32px; }
-  #ctOvl #tabInspector :is(.tab-presets,.tab-modes,.tab-beat-foot) button { min-height: 32px; }
+  #ctOvl #tabInspector :is(.tab-presets,.tab-modes) button { min-height: 32px; }
   #ctEView:has(#arrPalette.inspecting:not([hidden])) #draftPlayer {
     --key: 34px; --play-size: 38px;
     grid-template: "keys time repeat" auto / auto minmax(0,1fr) auto;
@@ -475,9 +476,6 @@
   #ctOvl #tabInspector .tab-edit-meta .tab-chord { padding-inline: 5px; min-width: 49px; font-size: 14px; }
   #ctOvl #tabInspector .tab-edit-meta .gi { display: none; }
   #ctOvl #tabInspector .tab-beat-body { gap: 4px; margin: 4px 0; }
-  #ctOvl #tabInspector .tab-beat-foot { padding-top: 1px; }
-  #ctOvl #tabInspector .tab-beat-foot button { font-size: 12px; padding-inline: 1px; }
-  #ctOvl #tabInspector .tab-hear .gi { display: none; }
   #ctOvl .ct-top { padding-top: max(4px,env(safe-area-inset-top)); }
 }
 
@@ -605,7 +603,6 @@
   #ctOvl #arrPalette.inspecting { padding: 12px 15px; }
   #ctOvl .tab-inspector-head, #ctOvl .tab-edit-meta { margin-bottom: 9px; }
   .tab-beat-body { gap: 7px; margin-block: 9px; }
-  .tab-beat-foot { padding-top: 5px; }
 }
 
 
@@ -673,7 +670,6 @@
   .tab-note .gi { display:none; }
   .tab-note-info { font-size:12px; }
   #ctOvl #tabInspector .tab-note button { font-size:12px; padding-inline:5px; }
-  #ctOvl .tab-beat-foot button { font-size:12px; }
 }
 @media (min-width:520px) and (max-width:740px) and (max-height:560px) {
   #ctOvl #tabInspector .tab-edit-meta .tab-rapid { gap: 3px; padding-inline: 0; }
@@ -698,8 +694,6 @@
 }
 @media (min-width: 520px) and (max-height: 368px) {
   #ctOvl #tabInspector .tab-note { margin-block:0; }
-  #ctOvl #tabInspector .tab-beat-foot { border:0; padding-top:0; }
-  #ctOvl #tabInspector .tab-beat-foot button { min-height:30px; padding-block:1px; }
   #ctOvl #tabInspector .tab-note button { min-height:30px; }
   #ctOvl #tabInspector .tab-note-info { line-height:1.2; }
   #ctOvl #tabInspector .tab-note:has(.tab-only + .tab-follow) { flex-wrap:nowrap; }
@@ -713,8 +707,8 @@
   #ctOvl #ctEView.new-score #arrWorkbench { padding-inline: 6px; font-size: 13px; }
 }
 /* Keep the first measure and start actions in reach on short phones. */
-@media (max-width: 519px) and (max-height: 700px) {
-  #ctOvl #ctEView.new-score #arrPalette:has(#arrPads:not([hidden])) { max-height: 141px; }
+@media (max-width: 519px) and (max-height: 780px) {
+  #ctOvl #ctEView.new-score #arrPalette:has(#arrPads:not([hidden])) { max-height:clamp(132px,calc(100dvh - 550px),230px); }
   #ctOvl #ctEView.new-score .arr-section-head { margin-bottom: 0; min-height: 32px; }
   #ctOvl #ctEView.new-score .arr-section-name { min-height: 32px; padding-block: 4px; }
   #ctOvl #ctEView.new-score .tab-start-heading { margin-bottom: 5px; }
@@ -722,36 +716,74 @@
   #ctOvl #ctEView.new-score .tab-start-buttons { margin-top: 6px; }
 }
 
-/* Keep the three audition ranges together, even on the narrow side rail. */
-#ctOvl .tab-beat-foot {
-  container: auditions / inline-size;
-  display: grid; grid-template-columns: auto auto auto auto; gap: 3px; align-items: center;
+/* The same controls stay reachable with or without the editing tools. */
+@media (max-width:519px) and (max-height:675px) {
+  #ctOvl #arrPalette.inspecting { max-height:clamp(108px,calc(100dvh - 420px),255px); }
+  #ctOvl .tab-bar .tab-staff.editable { --lane:18px; --count:18px; --action-height:20px; }
 }
-#ctOvl #tabInspector .tab-beat-foot button {
-  padding-inline: 5px; gap: 4px; white-space: nowrap; min-width: 0;
+@media (min-width:520px) and (max-height:460px) {
+  #ctOvl #ctEView.new-score .arr-section-head { float:left; max-width:33%; min-height:34px; margin:0; }
+  #ctOvl #ctEView.new-score .arr-start { margin-top:0; }
+  #ctOvl #ctEView.new-score .tab-start-heading { justify-content:flex-end; margin-bottom:4px; }
+  #ctOvl #ctEView.new-score .tab-start-heading h2 { display:none; }
+  #ctOvl #ctEView.new-score .tab-example { clear:both; padding-top:0; }
+  #ctOvl .tab-example-tabs { margin-block:1px; }
+  #ctOvl .tab-bar .tab-staff.editable { --lane:16px; --count:17px; --action-height:18px; }
 }
-#ctOvl #tabInspector .tab-beat-foot :is(.tab-audition,.tab-audition-bar) { color: var(--play); }
-.tab-audition-bar .gi { width: 15px; height: 15px; fill: currentColor; }
-#ctOvl #tabInspector .tab-beat-foot .tab-audition-bar[aria-pressed="true"] {
-  color: var(--dark-text); background: var(--play);
+#ctOvl #tabAuditions[hidden],
+#ctOvl #ctEView[data-view="blocks"] .arr-monitor,
+#ctOvl #ctEView.listen-only #tabAuditions .tab-hear { display:none; }
+#ctOvl #tabAuditions {
+  flex:none; justify-content:center; gap:8px; padding:6px 12px;
+  background:var(--surface); border-top:1px solid var(--line);
 }
-#ctOvl #tabInspector .tab-beat-foot .tab-hear { position: relative; }
-#ctOvl #tabInspector .tab-beat-foot .tab-hear .gi { display: inline-block; width: 18px; height: 18px; }
-@container auditions (max-width: 415px) {
-  #ctOvl #tabInspector .tab-beat-foot .tab-hear span { display: none; }
-  #ctOvl #tabInspector .tab-beat-foot .tab-hear[aria-pressed="false"]::after {
-    content: ""; position: absolute; width: 21px; border-top: 2px solid currentColor; transform: rotate(-45deg);
+.tab-audition-target {
+  color:var(--blue); font-size:13px; font-weight:580; font-variant-numeric:tabular-nums;
+  min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline-end:8px;
+}
+#ctOvl #tabAuditions button {
+  background:#223838; border-color:#385751; color:var(--play); font-size:13px;
+  padding:4px 12px; min-height:35px; min-width:0; gap:4px; border-radius:10px;
+}
+#ctOvl #tabAuditions button[aria-pressed="true"]:not(.tab-hear) {
+  color:var(--dark-text); background:var(--play);
+}
+#ctOvl #tabAuditions .tab-hear { color:var(--muted); background:transparent; border-color:transparent; position:relative; }
+#ctOvl #tabAuditions .tab-hear[aria-pressed="true"] { color:var(--blue); }
+#ctOvl #tabAuditions .tab-hear .gi { display:inline-block; width:18px; height:18px; }
+.tab-audition-bar .gi { width:15px; height:15px; fill:currentColor; }
+@media (hover:hover) {
+  #ctOvl #tabAuditions button:enabled:hover { border-color:var(--play); }
+}
+@media (max-width:670px), (max-height:560px) {
+  #ctOvl #tabAuditions { padding:4px 8px; gap:5px; }
+  #ctOvl #tabAuditions button { padding-inline:7px; min-height:34px; }
+  #ctOvl #tabAuditions .tab-hear span { display:none; }
+  #ctOvl #tabAuditions .tab-hear[aria-pressed="false"]::after {
+    content:""; position:absolute; width:21px; border-top:2px solid currentColor; transform:rotate(-45deg);
   }
 }
-@container auditions (max-width: 358px) {
-  #ctOvl #tabInspector .tab-beat-foot button { padding-inline: 3px; font-size: 12px; }
-  #ctOvl #tabInspector .tab-beat-foot .tab-audition-bar:not([aria-pressed="true"]) .gi { display:none; }
+@media (max-width:555px) {
+  #ctOvl #tabAuditions button[data-short] span { display:none; }
+  #ctOvl #tabAuditions button[data-short]::after { content:attr(data-short); }
+  #ctOvl #tabAuditions button[data-short] .gi { width:13px; height:13px; }
+  .tab-audition-target { font-size:0; padding-inline-end:1px; }
+  .tab-audition-target::after { content:attr(data-short); font-size:12px; }
 }
-@container auditions (max-width: 275px) {
-  #ctOvl #tabInspector .tab-beat-foot button { padding-inline: 1px; gap: 2px; }
-  #ctOvl #tabInspector .tab-beat-foot button[data-short] span { display:none; }
-  #ctOvl #tabInspector .tab-beat-foot button[data-short]::after { content:attr(data-short); }
-  #ctOvl #tabInspector .tab-beat-foot button[data-short] .gi { display:inline-block; width:13px; height:13px; }
+@media (max-width:405px), (max-height:410px) {
+  #ctOvl #tabAuditions { padding:3px 5px; gap:4px; }
+  #ctOvl #tabAuditions button { padding-inline:5px; font-size:12px; gap:2px; min-height:34px; }
+}
+@media (max-width:365px) {
+  #ctOvl #tabAuditions button { padding-inline:3px; }
+  #ctOvl #tabAuditions button[data-short] .gi { width:12px; height:12px; }
+}
+@media (min-width:520px) and (max-height:380px) {
+  #ctOvl .arr-tools, #ctOvl #ctEView.new-score .arr-transport { padding-block:1px; }
+  #ctOvl .tab-bar .tab-staff.editable { --lane:15px; }
+  #ctOvl #tabAuditions { padding-block:2px; }
+  #ctOvl #tabAuditions button, #ctOvl .tab-example-tabs button { min-height:30px; }
+  #ctOvl #ctEView.new-score .tab-start-heading { margin-bottom:1px; }
 }
 
 /* Local note lengths belong to the selected slot. Grid density above it
