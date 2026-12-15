@@ -107,7 +107,10 @@ const GuitarEasy=(()=>{
   // smallest useful capo when two sets of open shapes are equally easy.
   function fingering(key,bars,resolve){
     const counts=new Map();
-    for(const {name} of bars)if(name!==silent)counts.set(name,(counts.get(name)||0)+1);
+    for(const bar of bars)for(const [i,{name,beat}] of bar.changes.entries()){
+      const length=(bar.changes[i+1]?.beat??bar.length)-beat;
+      if(name!==silent)counts.set(name,(counts.get(name)||0)+length/bar.length);
+    }
     if(!counts.size)return null;
     const normal=T.suggest(key);
     let best=null;
@@ -150,7 +153,11 @@ const GuitarEasy=(()=>{
     if(!data.pulse || data.demo)return null;
     const rows=data.pulse.rows;
     const key=data.key||keyOf(rows);
-    return {rows,key,tempo:data.tempo,meter:data.meter,timing:timing(data),ms:data.pulse.ms};
+    // The analyser's detailed labels are useful even if a short
+    // passing chord is too quiet for the conservative pulse detector.
+    const written=data.bars.flatMap((bar,i)=>bar.changes.length>1 ?
+      bar.changes.map(c=>({beat:i*data.meter+c.beat,name:c.name})):[]);
+    return {rows,key,tempo:data.tempo,meter:data.meter,timing:timing(data),ms:data.pulse.ms,written};
   }
   function plan(evidence,{feel='auto',pickup='auto',style='auto'}={},resolve){
     if(!evidence)return null;
@@ -160,13 +167,27 @@ const GuitarEasy=(()=>{
     const first=pickup==='auto'?start:Math.round(Number(pickup)*2)*scale;
     const width=meter*2*scale;
     if(!Number.isInteger(first) || first<0 || first>=width || first>=rows.length)return null;
-    const bars=[];
+    const bars=[], written=evidence.written || [];
+    let cursor=0;
     for(let i=0;i<rows.length;){
       const size=!i && first?first:width;
       const frames=rows.slice(i,i+size);
       const length=Math.max(1,Math.round(frames.length/scale))/2;
       const time=evidence.ms?evidence.ms[i]/1000:i*30/tempo;
-      bars.push({name:chord(frames,K.index(key)),beat:i/(2*scale),time,length,level:mean(frames.map(r=>r[0]))});
+      const beat=i/(2*scale);
+      const explicit=[];
+      while(cursor<written.length && written[cursor].beat<(i+size)/2){
+        const c=written[cursor++];
+        const at=(c.beat-i/2)/scale;
+        if(at>=0 && at<length)explicit.push({beat:at,name:c.name});
+      }
+      let changes=T.pulseChanges(frames,scale);
+      // Only transfer a complete, aligned set. A new pickup or a half-time
+      // interpretation may put old bar boundaries inside the new one.
+      if(explicit.length>1 && explicit[0].beat===0 && explicit.length>=changes.length &&
+        explicit.every(c=>Number.isInteger(c.beat*12)))changes=explicit;
+      if(!changes.length)changes=[{beat:0,name:chord(frames,K.index(key))}];
+      bars.push({name:changes[0].name,changes,beat,time,length,level:mean(frames.map(r=>r[0]))});
       i+=size;
     }
     // Do not re-attack a ringing final chord as another measure. Keep
@@ -174,7 +195,7 @@ const GuitarEasy=(()=>{
     if(bars.length>1){
       const last=bars.at(-1), start=last.beat*scale*2;
       const levels=rows.slice(start-1).map(r=>r[0]);
-      if((last.name===bars.at(-2).name || last.name===silent) &&
+      if(last.changes.length===1 && (last.name===bars.at(-2).changes.at(-1).name || last.name===silent) &&
          levels.at(-1)<Math.max(7,levels[0]*.25) &&
          levels.slice(1).every((v,i)=>v<=levels[i]+2))bars.pop();
     }
@@ -183,6 +204,13 @@ const GuitarEasy=(()=>{
     const bpm=Math.round(tempo/scale);
     styles(bars,meter,bpm,style);
     return {bars,key,scale,style,tempo:bpm,pickup:first/(2*scale),...tuning};
+  }
+  function changesFor(bar){
+    if(bar.changes?.length)return bar.changes;
+    // Earlier simple charts represented a long pickup with two tokens.
+    const changes=[{beat:0,name:bar.name}];
+    if(bar.length===2.5 || bar.length===3.5)changes.push({beat:bar.length-.5,name:bar.name});
+    return changes;
   }
   function draft(data,plan){
     const {bars,key,tempo,capo,shapeKey}=plan;
@@ -194,11 +222,12 @@ const GuitarEasy=(()=>{
         lines.push('{sov: '+(pickup?'弱起':'伴奏')+'}');
         if(bar.pattern!==pattern)lines.push('{rhythm: '+R.byId(bar.pattern).name+'}');
       }
-      const name=T.shift(bar.name,-capo), length=bar.length;
-      // The editor represents 2½ and 3½ by two consecutive chord tokens.
-      const token=n=>'['+name+(n===data.meter?'':':'+n)+']';
-      const split=length===2.5 || length===3.5;
-      lines.push(token(split?length-.5:length)+(words[i]||'')+(split?token(.5):''));
+      const changes=changesFor(bar);
+      lines.push(changes.map((change,k)=>{
+        const name=T.shift(change.name,-capo);
+        const length=(changes[k+1]?.beat??bar.length)-change.beat;
+        return '['+GuitarTab.head(name,length===data.meter?null:length)+']'+(!k && words[i] || '');
+      }).join(''));
     }
     return {title:data.title,artist:data.artist,key,shapeKey,capo:String(capo),tempo:String(tempo),
       pattern,content:lines.join('\n')};
@@ -218,5 +247,8 @@ const GuitarEasy=(()=>{
     }
     return {easy:true,tempo,fromBeat,totalBeats:track.beats,bars:[{notes}]};
   }
-  return {analyse,plan,draft,preview};
+  function label(bar,capo){
+    return changesFor(bar).map(c=>c.name===silent?'休止':K.label(T.shift(c.name,-capo))).join(' → ');
+  }
+  return {analyse,plan,draft,preview,label};
 })();

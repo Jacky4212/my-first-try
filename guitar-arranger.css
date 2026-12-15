@@ -248,6 +248,8 @@
 #ctOvl .arr-word.chosen { background: #39304e; border-color: var(--accent); }
 #ctOvl .arr-word.sounding { background: #203e3b; border-color: var(--mint); }
 .arr-word b { min-height: 21px; color: var(--accent); font-size: 14px; }
+.arr-word b small {margin-left:5px;color:var(--muted);font-size:11px;font-weight:500;}
+.arr-split-time {color:var(--mint);flex-shrink:0;}
 #arrSource { height: 100%; display: flex; flex-direction: column; gap: 8px; }
 #ctOvl #ctEText { width: 100%; flex: 1; min-height: 140px; font: 15px/1.9 Consolas, "Score Sans", "Microsoft YaHei", monospace; resize: none; padding: 16px; }
 #ctOvl dialog {
@@ -267,7 +269,18 @@
 .arr-fields { grid-template-columns: 2fr 1fr; }
 .arr-transpose, .arr-exports { display: flex; align-items: center; gap: 8px; margin: 14px 0; }
 .arr-transpose output { min-width: 32px; text-align: center; }
-#ctOvl #arrWords { width: 100%; height: min(30vh,250px); resize: vertical; margin-bottom: 12px; }
+#ctOvl #arrPaste {width:min(510px,94vw); max-height:92dvh; overflow:auto;}
+#ctOvl #arrPaste p {margin-bottom:12px;}
+#ctOvl #arrWords { width:100%; height:clamp(90px,22vh,186px); resize:vertical; margin-bottom:10px; line-height:1.6; }
+#ctOvl .arr-timing {display:flex; align-items:center; gap:12px; font-size:14px; color:var(--muted);}
+#ctOvl .arr-timing select {flex:1; min-width:0;}
+#arrPastePreview {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0;max-height:20dvh;overflow:auto;font-size:14px;}
+#arrPastePreview span {padding:5px 7px; background:var(--bg);border-radius:7px;color:var(--accent);font-weight:650;}
+#arrPastePreview span.last {margin-right:5px; border-right:2px solid var(--mint);}
+#arrPastePreview small {color:var(--muted);font-weight:450; margin-left:5px;}
+#arrPastePreview .arr-estimate {width:100%;font-size:13px;margin:0;}
+#arrPastePreview.invalid {color:var(--pink,#f2a3be);}
+#ctOvl #arrAddWords {width:100%;}
 @media (hover:hover) {
   #ctOvl button:enabled:hover { border-color:#807ba2; box-shadow:0 1px 4px #100c2220; }
   #ctOvl .ct-lcard:hover { border-color:var(--blue); }
@@ -328,6 +341,15 @@
   #ctOvl #arrInstruments button { font-size: 12px; padding: 4px; }
 }
 #ctOvl .arr-edit-words { align-self: center; padding: 4px 8px; font-size: 12px; border: none; background: transparent; color: var(--muted); }
+#ctOvl .arr-edit-words.arr-reflow {color:var(--mint); font-size:14px; border:1px solid var(--line);}
+#ctOvl .arr-time-dialog {max-height:92dvh; overflow:auto; min-width:0; padding:clamp(14px,4vw,22px);}
+.arr-time-list {display:grid;gap:8px;margin-top:16px;max-height:42dvh;overflow:auto;}
+.arr-time-list label {display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;font-size:14px;}
+.arr-time-list b {color:var(--lilac);min-width:32px;}
+.arr-time-list span {color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+#ctOvl .arr-time-list select {width:min(40vw,144px);font-size:14px;}
+.arr-time-summary {display:block;font-size:14px;color:var(--blue);margin:15px 0;}
+#ctOvl .arr-time-apply {width:100%;background:var(--lilac);color:var(--dark-text);font-weight:650;}
 #ctOvl .moving-chord .arr-word:not([data-item]) { background: #393356; }
 .arr-edit-line { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .arr-edit-line h2 { width:100%; font-size:18px; margin-bottom: 4px; }

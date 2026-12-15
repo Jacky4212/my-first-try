@@ -369,7 +369,7 @@ const GuitarWorkbench = (() => {
       const base=R.byId(model.source);
       const example=model.source && base.signature===model.signature && R.frames(base).length===model.bars.length &&
         R.frames(base).every((steps,i)=>R.sameSteps(steps,model.bars[i])) && base.hint;
-      const help=model.bars.length===2 ? '两小节循环，默认每个和弦占一小节。' : '默认每个和弦一小节，写成 Em:2 C:2 就是各两拍。';
+      const help=(model.bars.length===2?'两小节循环。':'')+'用 | 分小节。C:0.5 G:0.5 合占一拍，Am:3 占三拍。';
       el('Info').textContent=(capo?'变调夹 '+capo+' 品 · ':'')+(example || help);
     }
     function listen() {

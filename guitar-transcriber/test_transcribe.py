@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 import pretty_midi
 
-from harmony import chord_path, pulse_map
+from harmony import chord_path, pulse_map, harmony
 from lead import melody
 from lyrics import words
 from score_grid import STD_TUNING, attacks, beat_position, midi_to_fretboard, notes_to_bars
@@ -188,6 +188,24 @@ class TimingTests(unittest.TestCase):
             bass[i,root]=1
         path,_=chord_path(chroma,bass,np.array([False,False,False,True]))
         self.assertEqual([name for name,_ in path],["C","G","C","N.C."])
+
+    def test_half_beat_change_requires_a_chord_and_not_just_a_bass_walk(self):
+        for meter in (3, 4):
+            t = np.arange(meter*20) / 20
+            body = np.zeros((12, len(t)))
+            bass = np.zeros_like(body)
+            for i, root in enumerate([0, 7] + [9]*(meter*2-2)):
+                span = slice(i*10, (i+1)*10)
+                body[[root, (root+(3 if root == 9 else 4))%12, (root+7)%12], span] = 1
+                bass[root, span] = 1
+            feats = (body, bass, np.ones_like(t), t)
+            _, bars = harmony(feats, [], 60, meter, 1)
+            self.assertEqual([(c["beat"],c["name"]) for c in bars[0]],
+                             [(0,"C"),(.5,"G"),(1,"Am")])
+            body[:] = 0
+            body[[0,4,7],:] = 1
+            _, bars = harmony(feats, [], 60, meter, 1)
+            self.assertFalse(any(c["beat"] == .5 for c in bars[0]))
 
     def test_midi_separates_vocal_and_guitar_with_correct_meter(self):
         target=io.BytesIO()

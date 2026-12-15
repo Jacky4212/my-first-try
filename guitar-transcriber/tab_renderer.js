@@ -10,7 +10,7 @@ function renderTab(data) {
   const fragment=document.createDocumentFragment();
   for(const [index,bar] of data.bars.entries()){
     const groups=GuitarTranscription.group(bar.notes,meter,data.demo);
-    const ticks=new Set([...groups.keys(),...bar.changes.map(c=>c.beat*12)]);
+    const ticks=new Set([...groups.keys(),...bar.changes.map(c=>GuitarTab.ticks(c.beat))]);
     if(!ticks.size)ticks.add(0);
     const ordered=[...ticks].sort((a,b)=>a-b);
     const slots=ordered.map(tick=>({tick,notes:GuitarTranscription.assign(groups.get(tick)||[])}));
@@ -23,12 +23,18 @@ function renderTab(data) {
     measure.setAttribute('aria-label','从第 '+(index+1)+' 小节 '+changes+' 开始播放');
     const canvas=document.createElement('canvas');
     const left=31,top=48,gap=20,height=169;
-    const width=Math.max(260,ordered.length*23+55);
-    let x=left+11;
-    for(const [i,slot] of slots.entries()){
-      const ideal=left+11+(width-left-28)*slot.tick/(meter*12);
-      slot.x=Math.min(Math.max(x,ideal),width-17-(slots.length-i-1)*23);
-      x=slot.x+23;
+    const labelsAt=new Map(bar.changes.map(c=>[GuitarTab.ticks(c.beat),c.name]));
+    let right=left;
+    for(const slot of slots){
+      slot.chord=labelsAt.get(slot.tick);
+      const radius=slot.chord?Math.max(12,slot.chord.length*5.5+5):11.5;
+      slot.min=right+radius;
+      right+=2*radius;
+    }
+    const width=Math.max(260,Math.ceil(right+12));
+    const pad=width-right-12;
+    for(const slot of slots){
+      slot.x=slot.min+pad*slot.tick/(meter*12);
       omitted+=(groups.get(slot.tick)?.length || 0)-slot.notes.length;
     }
     const dpr=Math.min(2,Math.max(1.5,window.devicePixelRatio || 1));
@@ -44,7 +50,8 @@ function renderTab(data) {
       ctx.fillText(content,x,y);
     }
     text(String(index+1).padStart(2,'0'),12,25,13,'#b8b8d0','left');
-    text(changes,width/2,27,18,'#ffafd0');
+    const marked=slots.filter(s=>s.chord);
+    for(const slot of marked)text(slot.chord,slot.x,27,16,'#ffafd0');
     for(let s=0;s<6;s++){
       const y=top+s*gap;
       ctx.beginPath();
@@ -71,10 +78,10 @@ function renderTab(data) {
     measure.beatAt=event=>{
       if(!event.detail)return 0;
       const rect=canvas.getBoundingClientRect();
-      if((event.clientY-rect.top)*height/rect.height<top-15)return 0;
       const x=(event.clientX-rect.left)*width/rect.width;
       if(x<left)return 0;
-      return slots.reduce((best,s)=>Math.abs(s.x-x)<Math.abs(best.x-x)?s:best).tick/12;
+      const targets=(event.clientY-rect.top)*height/rect.height<top-15 && marked.length?marked:slots;
+      return targets.reduce((best,s)=>Math.abs(s.x-x)<Math.abs(best.x-x)?s:best).tick/12;
     };
     measure.append(canvas);
     holder.append(measure);fragment.append(holder);

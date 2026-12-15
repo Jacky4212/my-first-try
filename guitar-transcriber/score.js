@@ -65,6 +65,47 @@ const GuitarTranscription = (()=>{
     return name;
   }
 
+  // An eighth-note bass walk on its own is not a chord progression.
+  // Require a clear root and simultaneous support for both the third and
+  // fifth before accepting a brief change. Weak bins merely sustain it.
+  function pulseChanges(rows,scale=1,includeHold=false) {
+    if(rows.length<scale*2)return [];
+    const floor=Math.max(10,Math.max(...rows.map(r=>r[0]))*.12);
+    const changes=[];
+    let supported=0;
+    function identify(row){
+      if(row[0]<floor)return null;
+      const low=row.slice(13), peak=Math.max(...low), root=low.indexOf(peak);
+      if(peak<78 || low.some((v,i)=>i!==root && v>peak*.67))return null;
+      const tones=row.slice(1,13), total=tones.reduce((s,v)=>s+v,0);
+      const voice=n=>tones[(root+n)%12]/(total||1);
+      const minor=voice(3)>voice(4);
+      const third=voice(minor?3:4);
+      if(voice(0)<.10 || voice(7)<.09 || third<.09 || voice(minor?4:3)>third*.62 ||
+         voice(0)+third+voice(7)<.65)return null;
+      return names[root]+(minor?'m':'');
+    }
+    for(let i=0;i<rows.length;i+=scale){
+      const group=rows.slice(i,i+scale).map(identify);
+      if(group.length!==scale || !group[0] || group.some(name=>name!==group[0]))continue;
+      if(!changes.length && i>0)return [];
+      supported++;
+      if(group[0]!==changes.at(-1)?.name)changes.push({beat:i/(2*scale),name:group[0]});
+    }
+    return changes.length>1 || includeHold && supported>=Math.max(2,rows.length/(2*scale))?changes:[];
+  }
+
+  function attackChanges(notes,meter) {
+    const changes=[];
+    for(const [tick,grouped] of [...group(notes,meter)].sort((a,b)=>a[0]-b[0])){
+      if(grouped.length<3)continue;
+      const name=chordGuess(grouped);
+      if(name===silent || pc(name)!==Math.min(...grouped.map(n=>n.pitch))%12)continue;
+      if(name!==changes.at(-1)?.name)changes.push({beat:tick/12,name});
+    }
+    return changes.length>1 && !changes[0].beat?changes:[];
+  }
+
   // Keep a separate assignment for each played string. Do not clamp a low
   // pitch into a wrong open string just to make it fit under a high capo.
   function assign(notes,capo=0) {
@@ -120,10 +161,13 @@ const GuitarTranscription = (()=>{
       });
       count+=notes.length;
       const changes=[];
-      for(const c of Array.isArray(bar.changes)?bar.changes:[]){
-        if(validName(c?.name) && Number.isInteger(c.beat) && c.beat>=0 && c.beat<meter &&
-           c.beat>(changes.at(-1)?.beat??-1)) changes.push({beat:c.beat,name:c.name,score:c.score});
+      const listed=Array.isArray(bar.changes)?bar.changes.filter(c=>Number.isFinite(c?.beat)).sort((a,b)=>a.beat-b.beat):[];
+      for(const c of listed){
+        if(!validName(c?.name) || !Number.isFinite(c.beat) || c.beat<0 || c.beat>=meter)continue;
+        const beat=GuitarTab.ticks(c.beat)/GuitarTab.TICKS;
+        if(beat<meter && beat>(changes.at(-1)?.beat??-1))changes.push({beat,name:c.name,score:c.score});
       }
+      if(!changes.length && !validName(bar.chord))changes.push(...attackChanges(notes,meter));
       if(!changes.length || changes[0].beat) changes.unshift({beat:0,name:validName(bar.chord)?bar.chord:chordGuess(notes)});
       chords+=changes.filter(c=>c.name!==silent).length;
       return {index,notes,changes,chord:changes[0].name};
@@ -172,12 +216,14 @@ const GuitarTranscription = (()=>{
       if(mode==='chords'){
         lines.push(changes.map((c,k)=>{
           const length=(changes[k+1]?.beat??meter)-c.beat;
-          return '['+c.name+(length===meter?'':':'+length)+']'+(!k && words[i] || '');
+          return '['+GuitarTab.head(c.name,length===meter?null:length)+']'+(!k && words[i] || '');
         }).join(''));
         continue;
       }
       const grid=new Map();
       for (let tick=0;tick<meter*12;tick+=6)grid.set(tick,{symbol:'·'});
+      // A labelled change can fall between two played notes.
+      for(const c of changes)grid.set(GuitarTab.ticks(c.beat),{symbol:'·'});
       for (const [tick,notes] of group(bar.notes,meter,data.demo)){
         const placed=assign(notes,data.demo?0:capo);
         omitted+=notes.length-placed.length;
@@ -188,7 +234,7 @@ const GuitarTranscription = (()=>{
         grid.set(tick,GuitarTab.voicing(symbol,placed.map(n=>n.string),pins));
       }
       const steps=[...grid.keys()].sort((a,b)=>a-b).map(tick=>{
-        const change=tick && changes.find(c=>c.beat*12===tick);
+        const change=tick && changes.find(c=>GuitarTab.ticks(c.beat)===tick);
         return {...grid.get(tick),beat:tick/12,...(change?{chord:change.name}:{})};
       });
       const token=GuitarTab.encode(changes[0].name,{steps,signature});
@@ -211,12 +257,22 @@ const GuitarTranscription = (()=>{
     const draft=arrange(includeLead?data:{...data,melody:[]},mode,anchor,resolve);
     return {...draft,shapeKey,capo:String(capo)};
   }
-  function preview(data,capo,fromBeat=0){
+  function preview(data,capo,fromBeat=0,resolve){
+    // Chord-only imports have no recorded guitar notes. Audition the
+    // same accompaniment that "按和弦编配" will open, with its actual cuts.
+    if(!data.note_count && data.chord_count && resolve){
+      const seed=arrange(data,'chords',0,resolve);
+      const track=GuitarArranger.timeline(GuitarArranger.parse(seed.content),GuitarRhythms.byId(seed.pattern));
+      const bars=GuitarTab.tracks(track.items,resolve).map((bar,i)=>({
+        ...data.bars[i],notes:GuitarArranger.barNotes(bar,capo,data.tempo,resolve)
+      }));
+      return {...data,fromBeat,bars,melody:data.melody.map(n=>({...n,pitch:n.pitch+capo}))};
+    }
     if(!capo)return {...data,fromBeat};
     const raise=n=>({...n,pitch:n.pitch+capo});
     return {...data,fromBeat,bars:data.bars.map(bar=>({...bar,notes:bar.notes.map(raise)})),
       melody:data.melody.map(raise)};
   }
-  return {normalize,shift,suggest,group,assign,finger,arrange,leadFor,cleanLead,chordGuess,
+  return {normalize,shift,suggest,group,assign,finger,arrange,leadFor,cleanLead,chordGuess,pulseChanges,attackChanges,
     importTuning,forEditor,preview};
 })();

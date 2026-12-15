@@ -74,7 +74,7 @@ const GuitarKeys=(()=>{
     if(!delta)return {text:source,changes,moved:0};
     function change(base){
       const [chord,length,...extra]=base.split(':');
-      if(extra.length || (length!=null && !/^(?:0\.25|0\.5|1|1\.5|2|3|4)$/.test(length)))
+      if(extra.length || (length!=null && !GuitarParts.durationOf(length)))
         throw new Error('请先检查拍数 '+base);
       if(chord===GuitarParts.noChord)return base;
       if(!changes.has(chord)){

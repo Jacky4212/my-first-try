@@ -26,8 +26,8 @@ var GuitarPlayer = (() => {
   function draftBars(items) {
     const bars = [];
     for (const item of items) {
-      const start = item.beat - item.phase;
-      for (let at = start; at < item.beat + item.duration; at += item.pattern.meter) {
+      const start = Math.round((item.beat-item.phase)*12)/12;
+      for (let at = start; at < item.beat + item.duration - 1e-8; at += item.pattern.meter) {
         if (!bars.length || bars.at(-1).beat < at) {
           bars.push({beat:at, label:'第 ' + (bars.length + 1) + ' 小节', section:item.section});
         }

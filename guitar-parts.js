@@ -90,10 +90,26 @@ const GuitarParts = (() => {
     const frets=strings.filter(f=>f>0);
     return {name,strings,baseFret:Math.max(...frets)>5?Math.min(...frets):1};
   }
+  // All editors use the same 12 ticks per pulse. Decimal quarter beats
+  // and exact fractions (including compound meter) share one validator.
+  function durationOf(value) {
+    const token=String(value);
+    if(!/^(?:[0-4](?:\.\d{1,2})?|\.\d{1,2}|\d{1,2}\/(?:2|3|4|6|12))$/.test(token))return null;
+    const [n,d=1]=token.split('/').map(Number),ticks=n*12/d;
+    return Number.isInteger(ticks) && ticks>0 && ticks<=48 ? ticks/12 : null;
+  }
+  function durationText(value) {
+    if(typeof value==='string')return value;
+    const n=Math.round(value*12);
+    if(n%3===0)return String(n/12);
+    const unit=n%4===0?4:n%2===0?2:1;
+    return (n/unit)+'/'+(12/unit);
+  }
   function eventToken(token){
-    const m=/^@(R|[A-G][#b]?[2-6])(?::(0\.25|0\.5|1|1\.5|2|3|4))?$/.exec(token);
+    const m=/^@(R|[A-G][#b]?[2-6])(?::([^:]+))?$/.exec(token);
     if(!m)return null;
-    const duration=Number(m[2]||1);
+    const duration=durationOf(m[2]||1);
+    if(!duration)return null;
     if(m[1]==='R')return {duration,rest:true};
     const pitch=12*(Number(m[1].slice(-1))+1)+pc(m[1].slice(0,-1));
     if(pitch<40||pitch>88)return null;
@@ -188,5 +204,5 @@ const GuitarParts = (() => {
     const steps=pattern.frames?pattern.frames[index%pattern.frames.length].map(s=>rhythmStep(s,shape)):pattern.steps;
     return strokeNotes(steps,pattern.meter,shape,capo,tempo);
   }
-  return {chord,noChord,eventToken,rhythmStep,patternNotes,strokeNotes,stringsFor,fretFor,strumDelay,tuning,names};
+  return {chord,noChord,durationOf,durationText,eventToken,rhythmStep,patternNotes,strokeNotes,stringsFor,fretFor,strumDelay,tuning,names};
 })();

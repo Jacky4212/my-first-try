@@ -195,12 +195,19 @@ const GuitarQuickTab=(()=>{
   function score(raw) {
     const T=GuitarTranscription;
     let omitted=0;
-    for(const bar of raw.bars){
+    for(const [index,bar] of raw.bars.entries()){
       const chosen=T.finger(bar.notes,0,raw.meter);
       omitted+=bar.notes.length-chosen.length;
       bar.notes=chosen;
       bar.chord=T.chordGuess(chosen);
-      if(raw.meter===4){
+      const start=index*raw.meter*2;
+      const pulses=T.pulseChanges(raw.pulse?.rows.slice(start,start+raw.meter*2) || [],1,true);
+      const hits=T.attackChanges(chosen,raw.meter);
+      const changes=hits.length>=pulses.length?hits:pulses;
+      if(changes.length>1 || changes.length && bar.chord==='N.C.'){
+        bar.changes=changes;
+        bar.chord=changes[0].name;
+      }else if(raw.meter===4){
         const a=T.chordGuess(chosen.filter(n=>n.beat<2)),b=T.chordGuess(chosen.filter(n=>n.beat>=2));
         if(a!==b && a!=='N.C.' && b!=='N.C.')bar.changes=[{beat:0,name:a},{beat:2,name:b}];
       }

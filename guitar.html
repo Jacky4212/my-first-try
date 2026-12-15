@@ -6,12 +6,12 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261215e">
-<link rel="stylesheet" href="guitar-arranger.css?v=20261215g">
+<link rel="stylesheet" href="guitar-studio.css?v=20261215h">
+<link rel="stylesheet" href="guitar-arranger.css?v=20261215h">
 <link rel="stylesheet" href="guitar-lyrics.css?v=20261215d">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261215e">
-<link rel="stylesheet" href="guitar-player.css?v=20261214m">
-<link rel="stylesheet" href="guitar-tab.css?v=20261215f">
+<link rel="stylesheet" href="guitar-player.css?v=20261215h">
+<link rel="stylesheet" href="guitar-tab.css?v=20261215h">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -105,9 +105,12 @@
     <summary>扫弦与指弹节奏</summary>
     <div class="pane-title"><h2>扫弦与指弹</h2><button id="rhythmTabToggle" aria-controls="rhythmTab" aria-pressed="false" title="查看六线谱">六线谱</button><button class="icon-btn" aria-label="收起节奏" data-hide-pane><svg class="gi" aria-hidden="true"><use href="#gi-close"></use></svg></button></div>
     <div class="rhythm-controls">
-      <label id="songPatternLabel" hidden>伴奏节奏<span>从第 9 小节起</span><select id="songPattern"></select></label>
+      <div id="chartTools" hidden>
+        <label id="songPatternLabel">伴奏节奏<span>参考编配</span><select id="songPattern"></select></label>
+        <button id="editChart" title="在编曲页调整和弦拍位，另存为本机副本">调整换和弦位置</button>
+      </div>
       <label>示例节奏<select id="rhythmSelect"></select></label>
-      <label>试听和弦<span>两拍可写 Em:2</span><input id="rhythmChords" value="C G Am F" autocomplete="off"></label>
+      <label>试听和弦<span>半拍写 G:0.5，竖线分小节</span><input id="rhythmChords" value="C G Am F" autocomplete="off"></label>
       <div id="rhythmGrid" aria-label="节奏拍格"></div>
       <div id="rhythmTab" class="tab-preview" aria-label="试听六线谱" hidden></div>
       <small id="rhythmDuration"></small>
@@ -378,7 +381,7 @@
           <div id="arrSheet"></div>
           <div id="arrSource" hidden>
             <label for="ctEText">ChordPro 文本</label>
-            <p>[C] 表示一个小节，[G:2] 表示两拍，[@E4:1] 表示一拍单音，[N.C.] 表示无和弦。竖线后是节奏和品位。文本按右手动作表示，↓ 下扫、↑ 上扫。六线谱按弦号方向显示。</p>
+            <p>[C] 表示一个小节，[C:0.5][G:0.5] 合占一拍，[G:2] 表示两拍，[@E4:1] 表示一拍单音，[N.C.] 表示无和弦。竖线后是节奏和品位。文本按右手动作表示，↓ 下扫、↑ 上扫。六线谱按弦号方向显示。</p>
             <textarea id="ctEText" spellcheck="false" placeholder="在这里粘贴或编辑已有曲谱"></textarea>
           </div>
         </div>
@@ -503,8 +506,14 @@
   <dialog id="arrPaste">
     <form method="dialog">
       <div class="arr-dialog-title"><h2>添加歌词或和弦</h2><button aria-label="关闭歌词窗口"><svg class="gi" aria-hidden="true"><use href="#gi-close"></use></svg></button></div>
-      <p>粘贴歌词后，点字配和弦。也可以直接粘贴用空格分开的和弦，例如 C G Am F。</p>
-      <textarea id="arrWords" aria-label="歌词或和弦" placeholder="输入或粘贴到这里"></textarea>
+      <p>粘贴和弦、带和弦的歌词，或先贴歌词再点字配和弦。用 | 分小节，写 G:0.5 表示半拍。</p>
+      <textarea id="arrWords" aria-label="歌词或和弦" placeholder="C:0.5 G:0.5 Am:3 | F G&#10;也可写 [C]春[G]风[Am]轻轻吹过田野"></textarea>
+      <label class="arr-timing">未标拍数时<select id="arrTiming">
+        <option value="auto">自动配拍</option><option value="one">每行一小节</option>
+        <option value="two">每行两小节</option><option value="whole">每个和弦一小节</option>
+        <option value="beat">每个和弦一拍</option><option value="half">每个和弦半拍</option>
+      </select></label>
+      <output id="arrPastePreview" aria-live="polite"></output>
       <button id="arrAddWords" value="add">加入当前段落</button>
     </form>
   </dialog>
@@ -586,7 +595,7 @@
       <label>每拍分格<select id="rwDivision"></select></label>
     </div>
     <div class="rw-preview">
-      <label>试听和弦<input id="rwChords" autocomplete="off" value="C G Am F" placeholder="C G Am F"></label>
+      <label>试听和弦<input id="rwChords" autocomplete="off" value="C G Am F" placeholder="C:0.5 G:0.5 Am:3 | F G"></label>
       <label>速度 BPM<input id="rwTempo" type="number" inputmode="numeric" min="20" max="300" value="90"></label>
       <button id="rwClick" type="button" aria-label="节拍器" title="跟着正拍数，第一拍稍重" aria-pressed="false"><svg class="gi" aria-hidden="true"><use href="#gi-beat"></use></svg><span>节拍器</span></button>
       <button id="rwPlay" aria-pressed="false">▶ 循环试听</button>
@@ -672,26 +681,27 @@
 <script src="guitar-examples.js?v=20261215g"></script>
 <script src="guitar-rhythms.js?v=20261215e"></script>
 <script src="guitar-sound.js?v=20261215e"></script>
-<script src="guitar-parts.js?v=20261215d"></script>
-<script src="guitar-player.js?v=20261214m"></script>
-<script src="guitar-tab.js?v=20261215e"></script>
-<script src="guitar-keys.js?v=20261214j"></script>
+<script src="guitar-parts.js?v=20261215h"></script>
+<script src="guitar-player.js?v=20261215h"></script>
+<script src="guitar-tab.js?v=20261215h"></script>
+<script src="guitar-keys.js?v=20261215h"></script>
 <script src="guitar-lyrics.js?v=20261215d"></script>
 <script src="guitar-lyrics-dialog.js?v=20261215d"></script>
-<script src="guitar-transcriber/score.js?v=20261215d"></script>
-<script src="guitar-transcriber/easy.js?v=20261215d"></script>
-<script src="guitar-transcriber/easy_view.js?v=20261215d"></script>
-<script src="guitar-transcriber/browser.js?v=20261215d"></script>
+<script src="guitar-transcriber/score.js?v=20261215h"></script>
+<script src="guitar-transcriber/easy.js?v=20261215h"></script>
+<script src="guitar-transcriber/easy_view.js?v=20261215h"></script>
+<script src="guitar-transcriber/browser.js?v=20261215h"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
-<script src="guitar-transcriber/tab_renderer.js?v=20261214j"></script>
-<script src="guitar-tab-editor.js?v=20261215f"></script>
+<script src="guitar-transcriber/tab_renderer.js?v=20261215h"></script>
+<script src="guitar-tab-editor.js?v=20261215h"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
-<script src="guitar-arranger.js?v=20261215g"></script>
+<script src="guitar-arranger.js?v=20261215h"></script>
 <script src="guitar-pdf.js?v=20261215d"></script>
 <script src="guitar-sheet.js?v=20261215d"></script>
-<script src="guitar-workbench.js?v=20261215e"></script>
+<script src="guitar-workbench.js?v=20261215h"></script>
 <script src="guitar-public.js?v=20261214k"></script>
 <script src="angel-score.js"></script>
+<script src="guitar-charts.js?v=20261215h"></script>
 <script src="hourai-score.js?v=20261214a"></script>
 <script>
 (function(){
@@ -746,7 +756,7 @@ var vwr=document.getElementById('vwr'), vBody=document.getElementById('vBody'),
     mTime=document.getElementById('mTime');
 
 var rolling=false, speed=4, zoom=100, rollTimer=null, rollAcc=0;
-var currentSongId = null;
+var currentSongId = null, currentChart = null;
 var filterText = '';
 var showFavOnly = false;
 var homeSheets=[];
@@ -807,8 +817,8 @@ function renderList(filter){
         '<button class="star'+(sm.fav?' on':'')+'" aria-label="收藏《'+title+'》" aria-pressed="'+!!sm.fav+'" data-id="'+id+'">'+icon('heart')+'</button>'+
         '<span class="row-arrow" aria-hidden="true">'+icon('next')+'</span></div>';
     }
-    var playable=s.id==='hourai'||s.id==='tianshi';
-    var description=s.id==='hourai'?'吉他 + 钢琴':s.id==='tianshi'?'吉他伴奏':'看谱';
+    var playable=s.id==='hourai'||GuitarCharts.has(s.id);
+    var description=s.id==='hourai'?'吉他 + 钢琴':playable?'吉他 · 参考编配':'看谱';
     var capo=Array.from({length:13},function(_,n){
       return '<option value="'+n+'"'+(Number(sm.capo)===n?' selected':'')+'>'+(n?n+' 品':'不夹')+'</option>';
     }).join('');
@@ -971,17 +981,10 @@ pianoReset.onclick=function(){
   savePianoVolume();
 };
 vImg.addEventListener('click',function(e){
-  if(currentSongId==='tianshi' && document.getElementById('seekScore').checked){
-    var bounds=vImg.getBoundingClientRect(), ratio=bounds.width/1080;
-    var px=(e.clientX-bounds.left)/ratio,py=(e.clientY-bounds.top)/ratio;
-    var near=angelTargets.flat().filter(function(n){return Math.abs(px-n.x)<30 && Math.abs(py-n.y)<27;});
-    if(near.length){
-      var distance=function(n){return Math.hypot(px-n.x,py-n.y);};
-      playAngel(near.reduce(function(a,b){return distance(a)<=distance(b)?a:b;}).beat);
-      return;
-    }
-    var hits=angelChords.map(function(c,i){return {c:c,i:i};}).filter(function(hit){return Math.abs(py-hit.c.y)<85;});
-    if(hits.length){var hit=hits.reduce(function(a,b){return Math.abs(px-a.c.x)<Math.abs(px-b.c.x)?a:b;});playAngel(hit.i*4);}
+  if(currentChart && document.getElementById('seekScore').checked && vImg.naturalWidth){
+    const bounds=vImg.getBoundingClientRect(), ratio=bounds.width/1080;
+    const at=GuitarCharts.hit(currentChart,(e.clientX-bounds.left)/ratio,(e.clientY-bounds.top)/ratio);
+    if(at!=null)playChart(at);
     return;
   }
   if(currentSongId!=='hourai'||!document.getElementById('seekScore').checked||!vImg.naturalWidth)return;
@@ -1011,18 +1014,15 @@ function scoreBeatX(events,box,beat){
   var a=events[i],b=events[i+1]||[4,box[2]];
   return a[1]+(b[1]-a[1])*(beat-a[0])/(b[0]-a[0]);
 }
-function playAngel(fromBeat){
+function playChart(fromBeat){
   stopRoll();stopMetro();
   scorePosition=scorePlayer.normalize(fromBeat ?? scorePlayer.beat);
-  var pattern=GuitarRhythms.byId(songPattern.value),capo=getMeta('tianshi').capo;
-  var bars=angelChords.map(function(c,i){
-    if(i<8)return {notes:angelIntro(i,capo)};
-    return {notes:GuitarParts.patternNotes(pattern,GuitarParts.chord(c.name,CHORD_DEFS).strings,capo,mBpmV_,i-8)};
-  });
-  playTab({angel:true,tempo:mBpmV_,fromBeat:scorePosition,bars:bars});
+  const pattern=GuitarRhythms.byId(songPattern.value),capo=getMeta(currentSongId).capo;
+  const bars=GuitarCharts.render(currentChart,pattern,resolveChord,capo,mBpmV_);
+  playTab({chart:true,tempo:mBpmV_,fromBeat:scorePosition,bars});
 }
 function playIntro(fromBeat){
-  if(currentSongId==='tianshi'){playAngel(fromBeat);return;}
+  if(currentChart){playChart(fromBeat);return;}
   stopRoll(); stopMetro(); highlightedRow=-1;
   var tuning=[64,59,55,50,45,40], capo=getMeta('hourai').capo;
   var bars=scoreBars.map(function(events,bar){
@@ -1058,18 +1058,22 @@ function showScoreCursor(beat,force=false){
   scorePosition=beat;
   if(force){highlightedRow=-1; _pbBarIdx=-1;}
   if(currentSongId==='hourai'){highlightIntro(beat);return;}
-  var barIdx=Math.min(angelChords.length-1,Math.floor(beat/4));
-  var chord=angelChords[barIdx], image=vImg.getBoundingClientRect(), area=vBody.getBoundingClientRect(), ratio=image.width/1080;
-  var notes=angelTargets[barIdx], active=notes && notes.findLast(function(n){return n.beat<=beat;});
-  var marker=active || chord, halfWidth=active?13:28, halfHeight=active?13:25, height=active?26:70;
-  var top=image.top+(marker.y-halfHeight)*ratio;
-  if(barIdx!==_pbBarIdx){
-    _pbBarIdx=barIdx;
+  if(!currentChart)return;
+  const barIdx=Math.min(currentChart.bars-1,Math.floor(beat/4));
+  const index=GuitarPlayer.findBar(currentChart.markers,beat);
+  const chord=currentChart.markers[index],area=vBody.getBoundingClientRect();
+  let image=vImg.getBoundingClientRect();
+  const ratio=image.width/1080, notes=currentChart.targets[barIdx];
+  const active=notes?.findLast(n=>n.beat<=beat);
+  const marker=active || chord, halfWidth=active?13:28, halfHeight=active?13:25, height=active?26:70;
+  let top=image.top+(marker.y-halfHeight)*ratio;
+  if(index!==_pbBarIdx){
+    _pbBarIdx=index;
     if(top<area.top||top+90*ratio>area.bottom){
       vBody.scrollTop+=top-area.top-30;
       image=vImg.getBoundingClientRect();top=image.top+(marker.y-halfHeight)*ratio;
     }
-    document.getElementById('scorePosition').value=chord.name+' · '+(barIdx+1)+'/'+angelChords.length;
+    document.getElementById('scorePosition').value=chord.name+' · '+(barIdx+1)+'/'+currentChart.bars;
   }
   var left=image.left+(marker.x-halfWidth)*ratio;
   introMark.hidden=!ratio || top<area.top||top+height*ratio>area.bottom || left<area.left || left+halfWidth*2*ratio>area.right;
@@ -1144,7 +1148,7 @@ var autoZoom=true;
 var seekScore=document.getElementById('seekScore');
 function updateHint(){
   var canSeek=!introPlay.hidden && seekScore.checked;
-  document.getElementById('readerHint').textContent=canSeek?'点谱跳转':'空格键播放';
+  document.getElementById('readerHint').textContent=canSeek?(currentChart?'点和弦跳转':'点谱跳转'):'空格键播放';
   vImg.classList.toggle('seekable',canSeek);
 }
 seekScore.addEventListener('change',updateHint);
@@ -1180,21 +1184,23 @@ vLd.onclick=function(){
 function openViewer(song){
   stopRoll();stopMetro();
   currentSongId=song.id;
+  currentChart=GuitarCharts.get(song.id);
   setReaderPanel(null);
   autoZoom=true; zoom=defaultZoom(); applyZoom();
   vTitle.textContent=song.title;
   document.getElementById('vArtist').textContent=song.artist;
   document.getElementById('vKey').textContent=song.key+' 调';
   mountPanel(vwr);
-  var order=song.id==='hourai'?houraiOrder:song.id==='tianshi'?angelChords.map((_,i)=>i+1):[];
+  var order=song.id==='hourai'?houraiOrder:currentChart?Array.from({length:currentChart.bars},(_,i)=>i+1):[];
   scorePlayer.setTrack(song.id==='hourai'?houraiMeasures:GuitarPlayer.sheetBars(order),order.length*4,song.bpm);
   scoreOptions.hidden=!order.length;
   if(order.length)warmSamples(song.id==='hourai');
   introMark.hidden=true;
   highlightedRow=-1; _pbBarIdx=-1;
   updateHint();
-  document.getElementById('songPatternLabel').hidden=song.id!=='tianshi';
-  refreshRhythms(song.id==='tianshi' ? songRhythm() : GuitarRhythms.byId(rhythmSelect.value));
+  document.getElementById('chartTools').hidden=!currentChart;
+  document.querySelector('#songPatternLabel span').textContent=currentChart?.targets.length?'参考编配 · 从第 9 小节起':'参考编配';
+  refreshRhythms(currentChart ? songRhythm() : GuitarRhythms.byId(rhythmSelect.value));
   scorePosition=0; document.getElementById('scorePosition').value='';
   document.getElementById('pianoSwitch').hidden=song.id!=='hourai';
   document.getElementById('pianoMix').hidden=song.id!=='hourai';
@@ -1206,7 +1212,7 @@ function closeViewer(){
   if(introActive || rhythmActive) stopPlayback();
   stopRoll();stopMetro();
   unmountPanel(vwr,listEl.querySelector('.card[data-id="'+currentSongId+'"] .open-score'));
-  currentSongId = null;
+  currentSongId = currentChart = null;
 }
 vClose.addEventListener('click', closeViewer);
 
@@ -1889,7 +1895,10 @@ function playResult(fromBeat=0){
     easyView.message('');
     try{playTab(GuitarEasy.preview(easyView.seed,resolveChord,fromBeat));}
     catch(error){easyView.message(error.message);}
-  }else playTab(GuitarTranscription.preview(data,window._tscCapo,fromBeat));
+  }else{
+    try{playTab(GuitarTranscription.preview(data,window._tscCapo,fromBeat,resolveChord));}
+    catch(error){easyView.message(error.message);}
+  }
 }
 function updateTabCapo(shift){
   const data=window._tscTabData;
@@ -1965,7 +1974,7 @@ lyricEdit.onclick=()=>{
   if(!data)return;
   stopPlayback();
   const bars=easyView.active?easyView.measures.map(b=>({time:b.time,
-    label:b.name==='N.C.'?'休止':GuitarKeys.label(GuitarTranscription.shift(b.name,-Number(easyView.seed.capo)))})):
+    label:GuitarEasy.label(b,Number(easyView.seed.capo))})):
     GuitarLyrics.rawBars(data).map((b,i)=>({...b,label:data.bars[i].changes.map(c=>c.name).join(' · ')}));
   GuitarLyricsDialog.open({bars,duration:data.duration,lyrics:data.lyrics,source:data.lyricSource,file:easyView.file,initial:lyricInput,
     commit(lines,events){
@@ -2073,7 +2082,7 @@ function refreshTransport(player,play) {
 }
 async function playTab(data) {
   stopPlayback();
-  var player=data.draft?draftPlayer:(data.intro||data.angel)?scorePlayer:null;
+  var player=data.draft?draftPlayer:(data.intro||data.chart)?scorePlayer:null;
   if(data.loop){
     activeLoop=data.loop;
     activeLoop.onStart();
@@ -2084,7 +2093,7 @@ async function playTab(data) {
   }
   if(data.draft){draftActive=true;ctAudioStatus.textContent='';}
   if(data.rhythm){rhythmActive=true;rhythmPlay.textContent='■ 停止示例';rhythmPlay.classList.add('active');rhythmStatus.textContent='加载中…';}
-  if(data.intro || data.angel)introActive=true;
+  if(data.intro || data.chart)introActive=true;
   if(player){
     player.render(data.fromBeat||0,true);
     player.setMode('loading');
@@ -2098,13 +2107,13 @@ async function playTab(data) {
     _pbPlaying=true;
     if(data.easy){
       _pbBarIdx=GuitarPlayer.findBar(easyView.measures,data.fromBeat);
-      easyView.mark(_pbBarIdx);
+      easyView.mark(_pbBarIdx,data.fromBeat);
       document.getElementById('tscPlay').style.display='none';
       document.getElementById('tscStop').style.display='';
     }
     if(player)currentTransport=session={player:player,ctx:ctx,paused:false};
     await ctx.resume();
-    const useGuitar=data.intro || data.angel || data.draft || data.barPreview || data.rhythm || data.loop || document.getElementById('tscTone').value==='sample';
+    const useGuitar=data.intro || data.chart || data.draft || data.barPreview || data.rhythm || data.loop || document.getElementById('tscTone').value==='sample';
     [samples,piano]=await Promise.all([
       useGuitar?loadGuitar(ctx):null,
       data.intro || data.melody?.length?loadBank(ctx,'piano',GuitarSound.pianoRoots):null
@@ -2115,7 +2124,7 @@ async function playTab(data) {
       if(data.draft || data.barPreview)ctAudioStatus.textContent='音色未加载，请检查网络后重试';
       else if(data.loop)data.loop.onError('吉他采样加载失败，请重试。');
       else if(data.rhythm)rhythmStatus.textContent='吉他音色加载失败，请重试。';
-      else if(data.intro||data.angel)document.getElementById('scorePosition').value='音色加载失败，请重试';
+      else if(data.intro||data.chart)document.getElementById('scorePosition').value='音色加载失败，请重试';
       else easyView.message('音频加载失败，可重试或切换到合成吉他。');
     }
     return;
@@ -2277,7 +2286,7 @@ async function playTab(data) {
     }
     if(data.barPreview && beat<scoreEnd)arranger.previewBar(data.barPreview,beat);
     if(data.draft)data.onBeat(beat);
-    if(data.rhythm && barIdx<totalBars){
+    if(data.rhythm && barIdx<totalBars && beat<scoreEnd){
       var frame=barIdx%data.frames.length;
       var slot=data.frames[frame].findLastIndex(function(step){return step.beat<=beat%meter;});
       if(lastRhythmCell!==barIdx+'-'+slot){
@@ -2293,12 +2302,12 @@ async function playTab(data) {
         rhythmStatus.textContent=change.name+' · 第 '+(barIdx+1)+' 小节';
       }
     }
-    if(data.intro||data.angel)showScoreCursor(beat);
+    if(data.intro||data.chart)showScoreCursor(beat);
 
     if(data.easy){
       _pbBarIdx=GuitarPlayer.findBar(easyView.measures,beat);
-      easyView.mark(_pbBarIdx);
-    }else if (!data.angel && !data.intro && !data.rhythm && !data.draft && !data.barPreview && beat >= offset && barIdx !== _pbBarIdx && barIdx < totalBars) {
+      easyView.mark(_pbBarIdx,beat);
+    }else if (!data.chart && !data.intro && !data.rhythm && !data.draft && !data.barPreview && beat >= offset && barIdx !== _pbBarIdx && barIdx < totalBars) {
       var prev = tscAtRender.querySelector('.tsc-bar-playing');
       if (prev) prev.classList.remove('tsc-bar-playing');
       var cur = tscAtRender.querySelector('[data-bar-idx="' + barIdx + '"]');
@@ -2411,9 +2420,10 @@ function updateRhythmTab(){
   rhythmTab.set(GuitarRhythms.byId(rhythmSelect.value),document.getElementById('rhythmChords').value);
 }
 document.getElementById('rhythmChords').addEventListener('input',updateRhythmTab);
-function songRhythm(){
-  var pattern=GuitarRhythms.byId(getMeta('tianshi').patternIndex ?? 2);
-  return pattern.signature==='4/4'?pattern:GuitarRhythms.byId(2);
+function songRhythm(id=currentSongId){
+  const fallback=GuitarCharts.get(id)?.pattern ?? 2;
+  const pattern=GuitarRhythms.byId(getMeta(id).patternIndex ?? fallback);
+  return pattern.signature==='4/4'?pattern:GuitarRhythms.byId(fallback);
 }
 function refreshRhythms(preview){
   GuitarRhythms.fill(songPattern,songRhythm(),{signature:'4/4'});
@@ -2421,8 +2431,8 @@ function refreshRhythms(preview){
   drawRhythm();
 }
 function setSongRhythm(pattern){
-  if(currentSongId!=='tianshi' || pattern.signature!=='4/4')return;
-  setMeta('tianshi',{patternIndex:pattern.id});
+  if(!currentChart || pattern.signature!=='4/4')return;
+  setMeta(currentSongId,{patternIndex:pattern.id});
   refreshRhythms(pattern);
   if(introActive)refreshTransport(scorePlayer,playIntro);
   else if(rhythmActive)previewRhythm();
@@ -2433,8 +2443,8 @@ function drawRhythm(){
   var pattern=GuitarRhythms.byId(rhythmSelect.value);
   songPattern.title=songPattern.selectedOptions[0]?.textContent || '';
   rhythmSelect.title=rhythmSelect.selectedOptions[0]?.textContent || '';
-  var incompatible=currentSongId==='tianshi' && pattern.signature!=='4/4';
-  useRhythm.hidden=currentSongId!=='tianshi' || incompatible || rhythmSelect.value===songPattern.value;
+  var incompatible=currentChart && pattern.signature!=='4/4';
+  useRhythm.hidden=!currentChart || incompatible || rhythmSelect.value===songPattern.value;
   rhythmGrid.replaceChildren();
   var frames=GuitarRhythms.frames(pattern);
   var longest=Math.max(...frames.map(steps=>steps.length));
@@ -2468,7 +2478,8 @@ function previewRhythm(){
     var bars=GuitarArranger.chordBars(document.getElementById('rhythmChords').value,pattern,resolveChord,capo,mBpmV_);
   }catch(error){rhythmStatus.textContent=error.message;return;}
   stopMetro();
-  playTab({rhythm:true,tempo:mBpmV_,meter:pattern.meter,bars:bars,frames:GuitarRhythms.frames(pattern)});
+  playTab({rhythm:true,tempo:mBpmV_,meter:pattern.meter,bars:bars,
+    totalBeats:(bars.length-1)*pattern.meter+bars.at(-1).duration,frames:GuitarRhythms.frames(pattern)});
 }
 refreshRhythms(GuitarRhythms.byId(0));
 rhythmSelect.onchange=function(){var playing=rhythmActive;if(playing)stopPlayback();drawRhythm();if(playing)previewRhythm();};
@@ -2823,7 +2834,7 @@ function ctOpenEditor(tabId,example=false,seed=null,reading=false,fromHome=readi
   arranger.open(undefined,withPickup);
   syncDraftPlayer(true);
   ctResetChanges(reading?'点任意拍子播放':tabId?(ctLibrary.recovered?'已从本机副本恢复':'已保存到本机'):
-    published?'公开原谱 · 保存为本机副本':example?'示例 · 可直接修改':'');
+    example?.reference?'参考编配 · 保存为本机副本':published?'公开原谱 · 保存为本机副本':example?'示例 · 可直接修改':'');
   if(seed){
     ctBaseline.content=null;
     ctMarkChanged();
@@ -3027,7 +3038,17 @@ function ctDownload(blob, filename,status=text=>{ctExportStatus.textContent=text
 }
 
 // Event Bindings
-async function ctEnter(hash=''){
+document.getElementById('editChart').onclick=function(){
+  if(!currentChart)return;
+  const id=currentSongId, tempo=mBpmV_;
+  const beat=scorePlayer.beat;
+  const index=Math.min(currentChart.bars-1,Math.floor(beat/4));
+  const marker=currentChart.markers[GuitarPlayer.findBar(currentChart.markers,beat)];
+  const local=currentChart.targets[index]?.findLast(n=>n.beat<=beat)?.beat ?? marker.beat;
+  closeViewer();
+  ctEnter('#arrange/'+id+'/'+(index+1),tempo,GuitarTab.ticks(local-index*4));
+};
+async function ctEnter(hash='',tempo,tick=0){
   await ctLibrary.ready;
   if(ctOvl.classList.contains('on'))return;
   mountPanel(ctOvl);
@@ -3036,6 +3057,15 @@ async function ctEnter(hash=''){
     (ctLExport.disabled?'请检查浏览器的本地存储权限。':'请先导出备份，再检查浏览器存储。') :
     ctLibrary.recovered ? '已从本机副本恢复曲谱。' : '';
   const [,slug,opening]=hash.split('/');
+  if(hash.startsWith('#arrange/') && GuitarCharts.has(slug)){
+    const song=SONGS.find(s=>s.id===slug);
+    const sheet=GuitarCharts.sheet(song,songRhythm(slug),getMeta(slug).capo,tempo||song.bpm);
+    const bar=Number(opening);
+    const cue=Number.isInteger(bar) && bar>=1 && bar<=GuitarCharts.get(slug).bars;
+    ctOpenEditor(null,{slug:cue?slug+'/'+bar:slug,sheet,reference:true});
+    if(cue)arranger.cueMeasure(bar-1,tick);
+    return;
+  }
   const published=hash.startsWith('#arrange/') && publishedExamples.find(ex=>ex.slug===slug);
   if(published){
     if(published.intro && (opening==='upper' || opening==='low')){
@@ -3582,9 +3612,9 @@ function updateWorkbenchSummary(){
 function openWorkbench(origin,{sectionIndex,section,preset,tempo}={}){
   stopRoll();stopMetro();stopDraftAudio();stopPlayback();
   if(origin==='draft' || origin==='section'){
-    var chords=(section || arranger.track()).items.filter(item=>!item.single && item.chord!==GuitarParts.noChord && ctChord(item.chord));
+    const chords=GuitarArranger.workbenchChords((section || arranger.track()).items,ctChord);
     workbench.open(origin,section?.pattern || ctPreset(ctPattern.value),{
-      chords:chords.slice(0,8).map(item=>item.chord+(item.length?':'+item.length:'')).join(' '),
+      chords,
       tempo:ctETempo.value,capo:ctECapo.value,sectionIndex:sectionIndex
     });
   }else if(origin==='home'){
@@ -3596,7 +3626,7 @@ function openWorkbench(origin,{sectionIndex,section,preset,tempo}={}){
   }
 }
 document.getElementById('arrWorkbench').onclick=function(){openWorkbench('draft');};
-document.getElementById('readerWorkbench').onclick=function(){openWorkbench(currentSongId==='tianshi'?'song':'reader');};
+document.getElementById('readerWorkbench').onclick=function(){openWorkbench(currentChart?'song':'reader');};
 document.getElementById('workbenchCard').onclick=function(){openWorkbench('home');};
 updateWorkbenchSummary();
 var publicRhythms=typeof GuitarPublicRhythms==='undefined' ? null : GuitarPublicRhythms.mount(function(){
@@ -3641,7 +3671,7 @@ function openGuitarLink(){
     });
     return;
   }
-  if(/^#arrange(?:-demo|-pick|-new|-library|\/[a-z0-9-]+(?:\/(?:upper|low))?)?$/.test(location.hash) && !workbench.isOpen() && !vwr.classList.contains('on') &&
+  if(/^#arrange(?:-demo|-pick|-new|-library|\/[a-z0-9-]+(?:\/(?:upper|low|[1-9]\d{0,2}))?)?$/.test(location.hash) && !workbench.isOpen() && !vwr.classList.contains('on') &&
       !ctOvl.classList.contains('on') && !tscOvl.classList.contains('on')){
     ctEnter(location.hash);
     return;

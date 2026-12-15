@@ -164,6 +164,38 @@ def chord_path(chroma, bass, silent):
     return path[::-1], ROOTS[root]
 
 
+def passing_chords(body, bass, energy, beats, meter, count, gate):
+    """Refine confident triads on eighth notes, leaving weak or solo bass alone."""
+    width = meter * 2
+    boundaries = np.searchsorted(beats, np.arange(count * width + 1) / 2)
+    out = []
+    for bar in range(count):
+        changes = []
+        for i in range(width):
+            slot = bar * width + i
+            begin, end = boundaries[slot:slot+2]
+            if end <= begin or energy[begin:end].mean() < gate:
+                continue
+            low = bass[:, begin:end].sum(axis=1)
+            root = int(low.argmax())
+            if (low[root] <= 0 or low[root] < .31 * low.sum() or
+                    np.partition(low, -2)[-2] > low[root] * .67):
+                continue
+            tones = np.roll(body[:, begin:end].sum(axis=1), -root)
+            tones = tones / max(1e-9, tones.sum())
+            minor = tones[3] > tones[4]
+            third = tones[3 if minor else 4]
+            score = tones[0] + third + tones[7]
+            if (tones[0] < .10 or tones[7] < .09 or third < .09 or
+                    tones[4 if minor else 3] > third * .62 or score < .65):
+                continue
+            name = ROOTS[root] + ("m" if minor else "")
+            if not changes or name != changes[-1]["name"]:
+                changes.append({"beat": i / 2, "name": name, "score": round(float(score), 2)})
+        out.append(changes if len(changes) > 1 and changes[0]["beat"] == 0 else [])
+    return out
+
+
 def harmony(feats, times, bpm, meter, count):
     body, bass, energy, seconds = feats
     pos = beat_position(times,bpm)
@@ -183,6 +215,7 @@ def harmony(feats, times, bpm, meter, count):
         b.append(np.mean(bass[:,step],axis=1))
         e.append(np.mean(energy[step]))
     path, key = chord_path(np.array(c),np.array(b),np.array(e) <= gate)
+    passing = passing_chords(body, bass, energy, beats, meter, count, gate * 4)
     result = []
     for i in range(count):
         changes = []
@@ -190,5 +223,12 @@ def harmony(feats, times, bpm, meter, count):
             name, confidence = path[i*(meter//size)+k]
             if not changes or name != changes[-1]["name"]:
                 changes.append({"beat":k*size,"name":name,"score":confidence})
+        # Never replace a written rest or the richer harmony of a slow
+        # change just to follow a different bass note.
+        detail = passing[i]
+        if (detail and len(detail) >= len(changes) and
+                any(c["beat"] % size for c in detail) and
+                all(c["name"] != "N.C." for c in changes)):
+            changes = detail
         result.append(changes)
     return key, result
