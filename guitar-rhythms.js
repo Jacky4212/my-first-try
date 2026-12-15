@@ -22,7 +22,9 @@ const GuitarRhythms = (() => {
   }
   function add(id, group, title, symbols, hint = '', oldTitle = '') {
     const signature = group.split(' ')[0];
-    const pattern = makePattern(id, signature, title, symbols);
+    const bars = Array.isArray(symbols) ? symbols : [symbols];
+    const pattern = makePattern(id, signature, title, bars[0]);
+    if (bars.length===2) pattern.frames=[pattern.steps,makePattern(id,signature,title,bars[1]).steps];
     Object.assign(pattern, {group, hint, legacy:group.endsWith('旧版')});
     if (!pattern.legacy) list.push(pattern);
     ids.set(id, pattern);
@@ -33,6 +35,7 @@ const GuitarRhythms = (() => {
   // One character per subdivision. A dot rings through without a new attack.
   const strum = '4/4 · 扫弦', pick = '4/4 · 指弹';
   add(0, strum, '四拍下扫', '↓·↓·↓·↓·', '《好好》的简易弹唱型。每拍扫一下。');
+  add(43, strum, '下 下 下 下上', '↓·↓·↓·↓↑', '前三拍各下扫一次，第四拍下上各半拍。');
   add(1, strum, '八分交替', '↓↑↓↑↓↑↓↑', '《多远都要在一起》可用这种轻扫伴奏。');
   add(20, strum, '下 下上 × 2', '↓·↓↑↓·↓↑');
   add(21, strum, '下 下 下上 下上', '↓·↓·↓↑↓↑');
@@ -41,9 +44,21 @@ const GuitarRhythms = (() => {
   add(23, strum, '切分加切音', '↓·×↑·↑×↑', '第二、四拍用掌根止住琴弦。');
   add(3, strum, '低音和弦交替', '低·↓↑低·↓↑');
   add(22, strum, '低弦起扫', '⇓···↓·↓↑⇓···↓·↓↑', '《后来》第 51、52 小节。第一、三拍只扫低音弦。');
-  add(17, strum, '下－下下上下上下下下上', '↓···↓·↓↑↓↑↓·↓·↓↑', '《后来》副歌的节奏。第三拍是下、上、下，末格留空。');
-  add(18, strum, '下－下下上', '↓···↓·↓↑');
-  add(19, strum, '下--下-下下上', '↓··↓·↓↓↑');
+  add(17, strum, '下－下下上下上下下下上', '↓···↓·↓↑↓↑↓·↓·↓↑', '《后来》副歌。第二、四拍是前八后十六，第三拍是前十六后八。');
+  add(18, strum, '下－下下上', '↓···↓·↓↑', '第一下留两拍，第三拍下扫，第四拍下上各半拍。');
+  add(19, strum, '下--下-下下上', '↓··↓·↓↓↑', '第二、三拍的后半拍下扫，第四拍下上各半拍。');
+  // Hyphens in a spoken count are ambiguous. The written beats, not
+  // characters in the title, determine every attack. Count 4+2+1+½+½.
+  add(41, strum, '下----下--下-下上', ['↓·······','↓···↓·↓↑'],
+    '数八个正拍。第一小节只扫一下，第二小节末尾的下上合占一拍。');
+  add(42, strum, '下下下下上 · 一小节数八', '↓·······↓···↓·↓↑',
+    '数八个半拍。第四拍是下、下上，末尾两下合占半拍。');
+  add(44, strum, '下 下下上 × 2', '↓···↓·↓↑↓···↓·↓↑',
+    '两拍一组。偶数拍的下、下上是前八后十六。');
+  add(45, strum, '民谣切分 × 2', '↓·↓↑·↑↓↑↓·↓↑·↑↓↑',
+    '两拍一组。每组第二拍正拍空挥，随后上、下、上。');
+  add(46, strum, '下--下-下下上 × 2', '↓··↓·↓↓↑↓··↓·↓↓↑',
+    '两拍一组。第一下占四分之三拍，末尾下上各四分之一拍。');
 
   add(24, pick, '53231323', '低3231323', '《滴答》《晴天》主歌的分解和弦。');
   add(10, pick, '53212321', '低3212321', '', '指弹分解');
@@ -137,6 +152,63 @@ const GuitarRhythms = (() => {
     return count+(signature.endsWith('/8')?' 大拍':' 拍');
   }
   function hits(steps){return steps.filter(s=>s.symbol!=='·').length;}
+  // Re-gridding can keep the number of attacks yet move an offbeat.
+  // Compare each measure separately so coincident ticks cannot mask a move.
+  function gridWarning(before,after) {
+    let lost=0, moved=0;
+    before.forEach((ticks,i)=>{
+      lost+=ticks.length-after[i].length;
+      moved+=after[i].filter(t=>!ticks.includes(t)).length;
+    });
+    return [lost>0?'删去 '+lost+' 个弹奏点':'', moved?'移动 '+moved+' 个弹奏点':''].filter(Boolean).join('，');
+  }
+  // A beat can span several grid cells. Show the time to the next hand
+  // movement, not the width of the first cell or the sample's release.
+  function durations(steps,signature) {
+    const points=steps.filter((s,i)=>!i || s.symbol!=='·');
+    return points.map((s,i)=>{
+      const start=Math.round(s.beat*12), end=Math.round((points[i+1]?.beat??meters[signature])*12);
+      const label=({'↓':'下','↑':'上','⇓':'低扫','×':'切','·':'空'})[s.symbol] || stepLabel(s);
+      return {start,ticks:end-start,label};
+    });
+  }
+  function beatFraction(ticks) {
+    const whole=Math.floor(ticks/12), rem=ticks%12;
+    if (!rem) return String(whole);
+    const part={2:'⅙',3:'¼',4:'⅓',6:'½',8:'⅔',9:'¾',10:'⅚'}[rem];
+    return part ? (whole||'')+part : (whole?whole+'又':'')+rem+'/12';
+  }
+  function timingText(pattern) {
+    const unit=pattern.signature.endsWith('/8')?'大拍':'拍';
+    return frames(pattern).map(steps=>{
+      const spans=durations(steps,pattern.signature);
+      if (spans.length>1 && spans.every(s=>s.ticks===spans[0].ticks && s.label!=='空'))
+        return '每下 '+beatFraction(spans[0].ticks)+' '+unit+' × '+spans.length;
+      const values=spans.map(({label,ticks})=>label+' '+beatFraction(ticks)+unit);
+      const half=values.length/2;
+      if (Number.isInteger(half) && values.slice(half).every((v,i)=>v===values[i]))
+        return '（'+values.slice(0,half).join('  ')+'）× 2';
+      return values.join('  ');
+    }).join(' ｜ ');
+  }
+  // Scale the picking pattern against an unchanged metronome. A one-bar
+  // phrase played twice as fast repeats twice. A two-bar phrase fits once.
+  function scaleTime(signature,bars,factor) {
+    const length=meters[signature]*12;
+    if (factor===2 && bars.length===2) throw new Error('两小节已是最长循环。');
+    if (factor!==2 && factor!==.5) throw new Error('不支持这个时值比例。');
+    const cycle=bars.length===1 && factor===.5 ? [bars[0],bars[0]] : bars;
+    const out=Array.from({length:cycle.length*factor},()=>new Map([[0,{symbol:'·'}]]));
+    cycle.forEach((steps,k)=>steps.forEach(s=>{
+      const tick=(k*length+Math.round(s.beat*12))*factor;
+      if (!Number.isInteger(tick)) {
+        if (s.symbol==='·') return;
+        throw new Error('再减半会落在现有精度之外，已保留原节奏。');
+      }
+      out[Math.floor(tick/length)].set(tick%length,gesture(s));
+    }));
+    return out.map(points=>Array.from(points,([tick,action])=>({beat:tick/12,...action})));
+  }
   function validTitle(title){
     return typeof title==='string' && title.length<=24 && /^[^|{}\[\]\x00-\x1f]{1,24}$/u.test(title) && !!title.trim();
   }
@@ -267,21 +339,32 @@ const GuitarRhythms = (() => {
   // (including swing) even if the picker later offers a different pattern.
   // Custom IDs already contain their entire score.
   function pin(pattern) {
-    const {id,signature,title,symbols,steps}=pattern;
-    return {id,signature,title,symbols,ticks:steps.map(s=>Math.round(s.beat*12))};
+    const {id,signature,title}=pattern;
+    const pack=steps=>({symbols:steps.map(s=>s.symbol).join(''),ticks:steps.map(s=>Math.round(s.beat*12))});
+    const [first,second]=frames(pattern);
+    return {id,signature,title,...pack(first),...(second?{second:pack(second)}:{})};
   }
   function fromPin(value) {
     if (!Number.isSafeInteger(value?.id) || value.id<0) return null;
-    const {id,signature,title,symbols,ticks}=value;
-    const checked=custom(signature,title,symbols);
-    if (!checked || !Array.isArray(ticks) || ticks.length!==symbols.length ||
-        ticks.some((tick,i)=>!Number.isInteger(tick) || tick<0 || tick>=checked.meter*12 ||
-          (i ? tick<=ticks[i-1] : tick!==0))) return null;
+    const {id,signature,title}=value;
+    const bars=Object.hasOwn(value,'second') ? [value,value.second] : [value];
+    for (const bar of bars) {
+      const checked=custom(signature,title,bar?.symbols);
+      if (!checked || !Array.isArray(bar.ticks) || bar.ticks.length!==bar.symbols.length ||
+          bar.ticks.some((tick,i)=>!Number.isInteger(tick) || tick<0 || tick>=checked.meter*12 ||
+            (i ? tick<=bar.ticks[i-1] : tick!==0))) return null;
+    }
     const current=ids.get(id);
-    if (current && current.signature===signature && current.symbols===symbols &&
-        current.title===title && current.steps.every((s,i)=>Math.round(s.beat*12)===ticks[i])) return current;
-    const pattern=makePattern(id,signature,title,symbols);
-    pattern.steps.forEach((s,i)=>{s.beat=ticks[i]/12;});
+    if (current && current.signature===signature && current.title===title &&
+        frames(current).length===bars.length && frames(current).every((steps,k)=>
+          steps.length===bars[k].ticks.length && steps.every((s,i)=>
+            s.symbol===bars[k].symbols[i] && Math.round(s.beat*12)===bars[k].ticks[i]))) return current;
+    const [pattern,second]=bars.map(({symbols,ticks})=>{
+      const p=makePattern(id,signature,title,symbols);
+      p.steps.forEach((s,i)=>{s.beat=ticks[i]/12;s.count=countAt(signature,ticks[i]);});
+      return p;
+    });
+    if (second) pattern.frames=[pattern.steps,second.steps];
     return {...pattern,group:'原谱保留',legacy:true};
   }
   function byId(id) { return decode(id) || ids.get(Number(id)) || ids.get(0); }
@@ -332,11 +415,11 @@ const GuitarRhythms = (() => {
         select.append(group);
       }
       const option = new Option(p.name+(p.frames?.length===2?' · 两小节':''), p.id);
-      option.title = p.hint || describe(p);
+      option.title = [p.hint,timingText(p)].filter(Boolean).join(' ');
       groups.get(p.group).append(option);
     }
     if (selected) select.value = selected.id;
     else if (!inherit) select.value = 0;
   }
-  return {list, byId, byName, publicPattern, catalogue, loadCatalogue, shared, revision, gesture, capture, sequence, frames, stepsAt, divisionsOf, stepLabel, caption, countAt, measureLabel, hits, sameSteps, pin, fromPin, fill, describe, scoreSymbols, meters, custom, library, save, backup, restore, storeKey};
+  return {list, byId, byName, publicPattern, catalogue, loadCatalogue, shared, revision, gesture, capture, sequence, frames, stepsAt, divisionsOf, stepLabel, caption, countAt, measureLabel, durations, beatFraction, timingText, scaleTime, hits, gridWarning, sameSteps, pin, fromPin, fill, describe, scoreSymbols, meters, custom, library, save, backup, restore, storeKey};
 })();

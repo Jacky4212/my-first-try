@@ -39,6 +39,76 @@ test('menu identities, beat grids and existing drafts', () => {
   assert.equal(R.byId(19).symbols,'↓··↓·↓↓↑');
 });
 
+test('five strums can end in one quarter or one eighth without changing BPM',()=>{
+  const expected=[
+    [41,[0,48,72,84,90],[48,24,12,6,6]],
+    [42,[0,24,36,42,45],[24,12,6,3,3]],
+    [43,[0,12,24,36,42],[12,12,12,6,6]]
+  ];
+  for (const [id,times,lengths] of expected) {
+    const p=R.byId(id);
+    assert.equal(p.meter,4);
+    assert.equal(R.frames(p).length,id===41?2:1);
+    const spans=R.frames(p).flatMap(steps=>R.durations(steps,p.signature));
+    assert.deepEqual(Array.from(spans,s=>s.ticks),lengths);
+    assert.equal(spans.map(s=>s.label).join(''),'下下下下上');
+    for (const bpm of [55,70,120,180]) {
+      const bars=arr.chordBars('G',p,name=>({strings:scoreShapes[name]}),0,bpm);
+      assert.equal(bars.length,R.frames(p).length);
+      // Only the first string marks a stroke. The rest follow with a natural spread.
+      const strokes=bars.flatMap((bar,i)=>bar.notes.filter(n=>n.string===(n.up?1:6)).map(n=>[n,48*i+12*n.beat]));
+      assert.deepEqual(Array.from(strokes,([,tick])=>tick),times);
+      assert.equal(strokes.map(([n])=>n.string).join(''),'66661');
+    }
+  }
+  assert.match(R.timingText(R.byId(41)),/下 4拍 ｜ 下 2拍  下 1拍  下 ½拍  上 ½拍/);
+  assert.match(R.timingText(R.byId(42)),/下 ¼拍  上 ¼拍$/);
+});
+
+test('scaling preserves the picking hand, positions and meter or rejects an inexact attack',()=>{
+  const scaled=(id,factor)=>R.scaleTime('4/4',R.frames(R.byId(id)),factor);
+  for (const [normal,fast] of [[41,42],[18,44],[2,45],[19,46]]) {
+    const short=scaled(normal,.5);
+    assert.equal(short.length,1);
+    assert.ok(R.sameSteps(short[0],R.byId(fast).steps));
+    const long=scaled(fast,2);
+    assert.equal(long.length,2);
+    long.forEach((steps,i)=>assert.ok(R.sameSteps(steps,R.stepsAt(R.byId(normal),i))));
+  }
+  assert.throws(()=>scaled(41,2),/两小节/);
+  assert.throws(()=>scaled(42,.5),/已保留原节奏/);
+  const cycle=[[{beat:0,symbol:'↑',strings:[6,5,4],gentle:true},{beat:1.5,symbol:'拨',strings:[4,1]}]];
+  const short=R.scaleTime('4/4',cycle,.5);
+  const restored=R.scaleTime('4/4',short,2);
+  assert.ok(restored.every(steps=>R.sameSteps(steps,cycle[0])));
+  for (const pattern of [...R.list,R.byId(9),R.byId(16)]) {
+    for (const steps of R.frames(pattern)) {
+      const spans=R.durations(steps,pattern.signature);
+      assert.ok(spans.every(s=>Number.isInteger(s.ticks) && s.ticks>0));
+      assert.equal(spans.reduce((sum,s)=>sum+s.ticks,0),12*pattern.meter);
+    }
+  }
+});
+
+test('saved two-measure presets carry both grids even when the original definition is unavailable',()=>{
+  const p=R.byId(41), pin=JSON.parse(JSON.stringify(R.pin(p)));
+  assert.equal(R.fromPin(pin),p);
+  assert.equal(pin.second.symbols,'↓···↓·↓↑');
+  const copy=R.fromPin({...pin,id:9001});
+  assert.ok(copy.legacy);
+  assert.ok(copy.frames.every((steps,i)=>R.sameSteps(steps,p.frames[i])));
+  assert.equal(R.fromPin({...pin,second:null}),null);
+  assert.equal(R.fromPin({...pin,second:{...pin.second,ticks:[0,6,12,18,24,30,36,48]}}),null);
+  for (let i=0;i<=40;i++) {
+    const old=R.byId(i);
+    assert.equal(R.fromPin(R.pin(old)),old);
+    assert.ok(!Object.hasOwn(R.pin(old),'second'));
+  }
+  assert.equal(R.gridWarning([[0,9],[12]],[[0,6],[12]]),'移动 1 个弹奏点');
+  assert.equal(R.gridWarning([[0,3,9],[6]],[[0,6],[6]]),'删去 1 个弹奏点，移动 1 个弹奏点');
+  assert.equal(R.gridWarning([[0],[0,9]],[[0],[0,9]]),'');
+});
+
 test('Chinese pop TAB examples use sounding bass strings and simultaneous pinches', () => {
   const pluck = (id,key) => parts.patternNotes(R.byId(id),scoreShapes[key],0,90);
   assert.equal(strokeStrings(pluck(24,'C')),'53231323');
@@ -88,7 +158,11 @@ test('all patterns stay in time and on playable strings, including short offbeat
       const item = arr.timeline(arr.parse('[@R:'+shift+'][C:'+duration+']'),p).items[1];
       for (const bpm of [20,90,300]) {
         const notes = arr.notesFor(item,scoreShapes.C,2,bpm);
-        assert.ok(notes.length && notes.every(n => n.beat>=0 && n.duration>0 &&
+        // Exact cycles have intentional gaps. A short chord inside a gap
+        // must not manufacture an extra downstroke.
+        if (p.frames && !R.hits(item.strokes)) assert.equal(notes.length,0);
+        else assert.ok(notes.length,p.name);
+        assert.ok(notes.every(n => n.beat>=0 && n.duration>0 &&
           n.beat+n.duration<=duration+.00001 && Number.isFinite(n.pitch)),p.name);
         for (const {beat,symbol} of item.strokes) {
           if (symbol!=='·') assert.ok(notes.some(n=>n.beat===beat));
@@ -198,10 +272,11 @@ test('shared library changes do not write into personal storage or alter saved p
 test('every existing rhythm can be captured with the same attacks and meter, including swing and compound time',()=>{
   const {R}=load();
   for(const p of R.list) {
-    const saved=R.sequence(p.signature,'我的练习',[p.steps]);
+    const saved=R.sequence(p.signature,'我的练习',R.frames(p));
     assert.ok(saved,p.name);
-    assert.ok(R.sameSteps(p.steps,saved.steps),p.name);
+    assert.equal(saved.frames.length,R.frames(p).length);
+    assert.ok(saved.frames.every((steps,i)=>R.sameSteps(steps,R.stepsAt(p,i))),p.name);
     assert.equal(saved.meter,p.meter);
-    assert.ok(R.sameSteps(saved.steps,R.byId(saved.id).steps));
+    assert.ok(saved.frames.every((steps,i)=>R.sameSteps(steps,R.stepsAt(R.byId(saved.id),i))));
   }
 });

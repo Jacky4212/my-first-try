@@ -8,6 +8,8 @@ const GuitarTabEditor = (() => {
   const indexOf = (bar,tick) => bar.index+'-'+tick;
   const position = (bar,cell) => bar.beat+cell.tick/T.TICKS;
   const isCustom = bar => bar.items.some(item => item.tab);
+  const cycles = R.list.filter(p=>p.frames?.length===2);
+  const namedPatterns = () => [...R.library(),...R.shared(),...cycles];
   const signatures = ['4/4','3/4','2/4','6/8','12/8'];
   const modeOf = s => s==='·'?'空拍':T.isStrum(s)?'扫弦':'拨弦';
   function el(tag,cls,text) {
@@ -52,10 +54,11 @@ const GuitarTabEditor = (() => {
       return bar.pattern.title+suffix;
     }
     const steps=R.capture(bar);
-    for (const p of library || [...R.library(),...R.shared()]) {
+    let single;
+    for (const p of library || namedPatterns()) {
       if (p.signature!==bar.pattern.signature) continue;
       if (p.frames?.length!==2) {
-        if (R.sameSteps(p.steps,steps)) return p.title;
+        if (!single && R.sameSteps(p.steps,steps)) single=p;
         continue;
       }
       for (const half of [0,1]) {
@@ -65,7 +68,7 @@ const GuitarTabEditor = (() => {
           return p.title+' '+(half+1)+'/2';
       }
     }
-    const match=R.list.find(p=>p.signature===bar.pattern.signature && R.sameSteps(p.steps,steps));
+    const match=single || R.list.find(p=>!p.frames && p.signature===bar.pattern.signature && R.sameSteps(p.steps,steps));
     return match?.title || '自编 · '+R.hits(steps)+' 下';
   }
   function formatCount(bar,c) {
@@ -123,10 +126,18 @@ const GuitarTabEditor = (() => {
     };
   }
 
+  // A half-beat edit cell can start a four-beat strum followed by empty cells.
+  function attackSpan(bar,c) {
+    const next=bar.cells.find(n=>n.tick>c.tick && (n.change || n.action.symbol!=='·'));
+    return (next?.tick ?? T.ticks(bar.duration))-c.tick;
+  }
   function paintCell(b,bar,i,editable) {
     const c=bar.cells[i];
     const mode = modeOf(c.action.symbol);
-    const label = '第 '+(bar.index+1)+' 小节，'+formatCount(bar,c)+'，'+T.label(c)+'，'+T.describe(c)+'，时值 '+T.beatLabel(T.span(bar,c))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍');
+    const unit=bar.pattern.signature.endsWith('/8')?' 大拍':' 拍';
+    const held=c.action.symbol!=='·' && attackSpan(bar,c)>T.span(bar,c)
+      ? '，本次占 '+T.beatLabel(attackSpan(bar,c))+unit : '';
+    const label = '第 '+(bar.index+1)+' 小节，'+formatCount(bar,c)+'，'+T.label(c)+'，'+T.describe(c)+'，格长 '+T.beatLabel(T.span(bar,c))+unit+held;
     b.replaceChildren();
     if (b.tagName==='BUTTON') {
       b.title=label;
@@ -758,15 +769,16 @@ const GuitarTabEditor = (() => {
       const choices=[...new Set([...Object.keys(names).map(Number),length])]
         .sort((a,b)=>a-b).filter(n=>n===length || !T.timing(bar,c,n).error)
         .map(n=>[n,time(n)+(names[n]?' · '+names[n]:'')]);
-      const third=T.timing(bar,c,'third'), pair=T.timing(bar,c,'pair');
+      const third=T.timing(bar,c,'third'), pair=T.timing(bar,c,'pair'), halfPair=T.timing(bar,c,'halfPair');
       if (!third.error) choices.push(['third','三等分这一格']);
       if (!pair.error) choices.push(['pair','两音各占半拍']);
+      if (!halfPair.error) choices.push(['halfPair','两音合占半拍']);
       const pick=menu('这一格的时值',choices,length,value=>{
         pick.value=length;
         applyTime(value);
       });
       const current=el('label','tab-time-value');
-      current.append(el('span','','时值'),el('b','',time(length)),pick);
+      current.append(el('span','','格长'),el('b','',time(length)),pick);
       current.title='调整这一格占用的时间，空格延续前音';
       pick.title=current.title;
       function applyTime(operation) {
@@ -828,14 +840,14 @@ const GuitarTabEditor = (() => {
       const div = menu('每拍格数',[['','混合拍格'],...divisions.map(n=>[n,(bar.pattern.signature.endsWith('/8')?'大拍 ':'每拍 ')+n+' 格'])],n || '',v=>{
         if (!v) return;
         const cells = T.subdivide(bar,Number(v));
-        const hits = slots => slots.filter(slot=>slot.action.symbol!=='·').length;
-        const lost = hits(bar.cells)-hits(cells);
+        const points = slots => slots.filter(slot=>slot.action.symbol!=='·').map(slot=>slot.tick);
+        const warning = R.gridWarning([points(bar.cells)],[points(cells)]);
         const applyGrid = () => write(bar,c,cells,{sound:false});
-        if (lost<=0) return applyGrid();
+        if (!warning) return applyGrid();
         // Keep the original grid intact until a lossy change is confirmed.
         div.value = n || '';
         const {d,close} = dialog('调整拍格');
-        const hint = el('p','tab-scope-hint','第 '+(bar.index+1)+' 小节改为每拍 '+v+' 格，会删去 '+lost+' 个弹奏点。');
+        const hint = el('p','tab-scope-hint','第 '+(bar.index+1)+' 小节改为每拍 '+v+' 格，会'+warning+'。');
         hint.id='tab-grid-warning';
         d.setAttribute('aria-describedby',hint.id);
         const actions = el('div','tab-grid-actions');
@@ -928,6 +940,8 @@ const GuitarTabEditor = (() => {
         }
       }
       if (action.gentle && !activeString) info.textContent=strokeLabel(active)+' · 轻柔慢扫，尾音更长';
+      if (!activeString && symbol!=='·' && symbol!=='×' && (mode==='扫弦' || attackSpan(bar,c)>T.span(bar,c)))
+        info.textContent+=' · 占 '+R.beatFraction(attackSpan(bar,c))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍');
       const foot = el('div','tab-beat-foot');
       const listen = pressed(btn('tab-hear','点选听音',()=>{
         monitor.checked=!monitor.checked;
@@ -1257,7 +1271,11 @@ const GuitarTabEditor = (() => {
           b.disabled=!!(two && isBar && !batch && !pair);
           const suffix=!two?'':b.disabled?' · 需要两个相邻完整小节':pair?' · 套用第 '+(bar.index+1)+'–'+(bar.index+2)+' 小节':' · 两小节';
           const label = el('span','tab-preset-label',pattern.title+suffix);
-          const symbols = el('span','tab-symbols',frames.map(R.caption).join(' ｜ '));
+          const caption=frames.map(R.caption).join(' ｜ '), timing=R.timingText(pattern);
+          const plain=frames.flat().every(s=>'↓↑⇓×·'.includes(s.symbol) && !s.strings && !s.gentle);
+          const symbols = el('span','tab-symbols',plain && !timing.startsWith('每下') ? timing : caption);
+          b.title=[pattern.hint,caption,timing].filter(Boolean).join('　');
+          b.setAttribute('aria-label',label.textContent+'，'+timing);
           b.append(label,symbols,svg('right'));
           if (batch) pressed(b,!!scope.picked && (pattern.id===undefined ? scope.picked.title===pattern.title : pattern.id===scope.picked.id));
           else if (isBar ? pattern.title+(two?' 1/2':'')===activeName : String(pattern.id)===style.value) pressed(b,true);
@@ -1311,7 +1329,8 @@ const GuitarTabEditor = (() => {
         return b;
       };
       set('.tab-bar-head .tab-chord',title,'更换第 '+(bar.index+1)+' 小节和弦，当前 '+title);
-      set('.tab-bar-head .tab-pattern',pattern,'第 '+(bar.index+1)+' 小节节奏型，'+bar.pattern.signature+' '+pattern+'，共 '+T.beatLabel(T.ticks(bar.duration))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍')+'，弹 '+R.hits(R.capture(bar))+' 下')
+      const brief=pattern.replace(/^(.+) ([12]\/2)$/,'$2 · $1');
+      set('.tab-bar-head .tab-pattern',brief,'第 '+(bar.index+1)+' 小节节奏型，'+bar.pattern.signature+' '+pattern+'，共 '+T.beatLabel(T.ticks(bar.duration))+(bar.pattern.signature.endsWith('/8')?' 大拍':' 拍')+'，弹 '+R.hits(R.capture(bar))+' 下')
         .classList.toggle('custom',isCustom(bar));
     }
     function renderBar(bar,mode='edit') {
@@ -1463,9 +1482,15 @@ const GuitarTabEditor = (() => {
       preview.append(grid);
       return preview;
     }
-    function refreshNames() {
-      const library=[...R.library(),...R.shared()];
-      for (const bar of track()?.bars || []) {
+    function refreshNames(edited) {
+      // Only adjacent measures can gain or lose a two-bar match during
+      // an in-place edit. Keep the fret field and the rest of the score mounted.
+      const bars=track()?.bars || [];
+      const targets=Number.isInteger(edited)
+        ? [bars[edited-1],bars[edited+1]].filter(b=>b && isCustom(b)) : bars;
+      if (!targets.length) return;
+      const library=namedPatterns();
+      for (const bar of targets) {
         const card=byId('tab-bar-'+bar.index);
         if (card?.querySelector('.tab-pattern')) updateHeading(card,bar,library);
       }

@@ -97,7 +97,13 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
 #rwPalette button { display:grid; place-items:center; gap:1px; padding:6px 0; font-size:13px; }
 #rwPalette button b { font-size:18px; }
 #rwPalette button[aria-pressed="true"] { background:#463758; color:#edddff; border-color:var(--lilac); }
-.rw-preview { margin-top:18px; grid-template-columns:minmax(0,1fr) 106px auto; }
+.rw-preview { margin-top:12px; grid-template-columns:minmax(0,1fr) 100px auto auto; }
+#rhythmWorkbench #rwClick {
+  display:flex; gap:5px; align-items:center; justify-content:center; padding:5px 11px;
+  color:var(--subtle); background:var(--raised); border-color:var(--line);
+}
+#rhythmWorkbench #rwClick[aria-pressed="true"] { color:var(--play); background:#213d38; border-color:var(--play); }
+#rwClick .gi { width:19px; height:19px; }
 #rhythmWorkbench #rwPlay { min-width:140px; color:var(--play); background:#213d38; border-color:#40605c; }
 #rhythmWorkbench #rwPlay[aria-pressed="true"] { background:#493345; border-color:#785771; color:var(--red); }
 #rhythmWorkbench footer { border-top:1px solid var(--line); background:#1b1e31; }
@@ -136,7 +142,9 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
   #rwPalette[data-mode="pick"] button[data-symbol="交"] b { display:none; }
   #rwPalette[data-mode="pick"] button[data-symbol="交"]::after { content:"交替低音"; font-size:12px; }
   .rw-modes, .rw-preview { margin-top:12px; }
-  .rw-preview { grid-template-columns:minmax(0,1fr) 74px auto; gap:7px; }
+  .rw-preview { grid-template-columns:minmax(0,1fr) 74px auto auto; gap:7px; }
+  #rhythmWorkbench #rwClick { padding-inline:8px; }
+  #rwClick span { display:none; }
   #rhythmWorkbench :is(#rwSave,#rwPlay) { min-width:0; padding:8px 10px; }
   #rhythmWorkbench .rw-tools button { padding-inline:7px; }
   #rwHelp, #rwInfo, #rwStatus { font-size:12px; }
@@ -176,12 +184,13 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
   #rhythmWorkbench #rwGrid { grid-column:1; grid-row:3 / 5; align-self:start; gap:5px; }
   #rwGrid:is([data-size="16"],[data-size="12"])[data-beats="4"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #rwGrid button b { font-size:17px; }
-  #rwHelp { grid-column:1; grid-row:5; }
+  #rwHelp { grid-column:1; grid-row:6; }
   #rwPalette[data-mode="pick"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
   #rwPalette:is([data-mode="pinch"],[data-mode="pick"]) button { white-space:normal; font-size:12px; padding:2px; }
   #rwPalette[data-mode="pick"] button { display:flex; gap:4px; justify-content:center; }
   #rhythmWorkbench #rwPlay { min-width:0; }
-  .rw-preview { grid-template-columns:minmax(0,1fr) 74px auto; gap:7px; }
+  .rw-preview { grid-template-columns:minmax(0,1fr) 74px auto auto; gap:7px; }
+  #rwClick span { display:none; }
   #rhythmWorkbench #rwInfo, #rwStatus, #rwHelp { font-size:12px; }
 }
 
@@ -192,13 +201,25 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
   #rhythmWorkbench header { gap:3px; }
   #rhythmWorkbench #rwClose { width:33px; }
   #rhythmWorkbench .rw-tools button { padding-inline:5px; }
-  .rw-preview { grid-template-columns:minmax(0,1fr) 65px auto; gap:5px; }
+  .rw-preview { grid-template-columns:minmax(0,1fr) 65px auto auto; gap:5px; }
   #rhythmWorkbench #rwSave, #rhythmWorkbench #rwPlay { padding-inline:6px; }
   #rwGrid button b { font-size:17px; }
   #rhythmWorkbench #rwPalette:not([data-mode="pick"]) button { font-size:12px; }
   #rhythmWorkbench .rw-tools :is(#rwUndo,#rwRedo) { min-width:31px; }
 }
 /* One or two measures share a meter, with their own subdivisions. */
+@media (min-width:740px) and (min-height:541px) {
+  #rhythmWorkbench .rw-body:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:20px; }
+  #rhythmWorkbench .rw-body > * { grid-column:1 / -1; }
+  #rhythmWorkbench .rw-body .rw-cycle { grid-column:1; grid-row:4; }
+  #rhythmWorkbench .rw-body .rw-tools { grid-column:2; grid-row:4; margin:10px 0; }
+}
+@media (min-width:651px) and (min-height:541px) and (max-height:800px) {
+  #rhythmWorkbench :is(header,footer,.rw-body) { padding-block:10px; }
+  #rhythmWorkbench .rw-save label { display:flex; align-items:center; white-space:nowrap; }
+  .rw-modes { margin:9px 0 6px; }
+  .rw-preview { margin-top:8px; }
+}
 .rw-cycle { display:flex; align-items:center; gap:6px; margin:10px 0; }
 #rhythmWorkbench .rw-cycle button {
   background:#26283e; border:1px solid var(--line); min-height:34px;
@@ -212,7 +233,22 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
 #rhythmWorkbench #rwGrid.mixed { grid-template-columns:minmax(0,1fr); overflow-x:auto; scrollbar-width:thin; }
 #rwGrid.mixed > div { width:100%; padding-bottom:3px; }
 #rwGrid button b.long { font-size:12px; overflow-wrap:anywhere; word-break:break-all; }
-#rwPalette[data-mode="time"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.rw-timing { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; margin-top:9px; }
+#rwTiming {
+  flex:1 1 260px; font-size:14px; font-weight:550; line-height:1.7; font-variant-numeric:tabular-nums;
+  color:var(--play); white-space:pre-wrap; overflow-wrap:anywhere; text-wrap:pretty;
+}
+.rw-scale { display:flex; gap:5px; }
+#rhythmWorkbench .rw-scale button {
+  min-height:34px; padding:4px 10px; border-radius:10px; color:var(--blue); font-size:13px;
+  background:var(--wash); border-color:#546881;
+}
+#rwPalette[data-mode="time"] { grid-template-columns:repeat(3,minmax(0,1fr)) repeat(2,minmax(62px,1.4fr)); }
+@media (max-width:510px) {
+  #rwTiming { flex-basis:100%; font-size:13px; }
+  .rw-scale { width:100%; }
+  .rw-scale button { flex:1; }
+}
 #rwLibraryList span:nth-child(3) { overflow-wrap:anywhere; }
 @media (max-width:420px) {
   .rw-cycle { gap:4px; margin:7px 0; }
@@ -221,9 +257,12 @@ body:has(#rhythmWorkbench[open]) { overflow:hidden; }
 }
 @media (min-width:651px) and (max-height:540px) {
   #rhythmWorkbench .rw-cycle { grid-column:1; grid-row:3; margin:0; }
+  #rhythmWorkbench .rw-timing { grid-column:1; grid-row:5; margin:0; }
   #rhythmWorkbench #rwGrid, #rhythmWorkbench .rw-body #rwTab { grid-column:1; grid-row:4; }
   #rhythmWorkbench .rw-tools { grid-row:2; grid-column:1; }
-  #rhythmWorkbench :is(#rwPalette,.rw-preview,#rwInfo) { grid-column:2; }
+  #rhythmWorkbench #rwPalette { grid-column:2; grid-row:3; align-self:start; }
+  #rhythmWorkbench .rw-preview { grid-column:2; grid-row:4; align-self:start; }
+  #rhythmWorkbench #rwInfo { grid-column:2; grid-row:5; }
 }
 /* This page prepares one request. GitHub checks the publisher's identity. */
 #rhythmAdmin {

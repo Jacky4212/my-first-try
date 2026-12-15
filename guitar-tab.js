@@ -354,33 +354,33 @@ const GuitarTab = (() => {
       const copies=Array.from({length:n-1},(_,j)=>at(start+(j+1)*length/n,cell.action));
       return {cells:[...cells.slice(0,i+1),...copies,...cells.slice(i+1)]};
     }
-    if (operation==='pair') {
-      if (cell.action.symbol==='·') return bad('请先选择要并入一拍的第一个音。');
+    if (operation==='pair' || operation==='halfPair') {
+      const total=operation==='pair'?TICKS:TICKS/2, step=total/2;
+      if (cell.action.symbol==='·') return bad('请点要合并的第一个音。');
       const second=cells.findIndex((c,j)=>j>i && c.action.symbol!=='·');
       if (second<0) return bad('本小节后面没有另一个音。');
-      const stop=cellAt(cells,Math.max(start+TICKS-1,cells[second].tick));
-      if (second===i+1 && next.tick===start+TICKS/2 && span(bar,next)===TICKS/2)
-        return bad('这两个音已经各占半拍。');
-      if (start+TICKS>limit || cells[second+1] && cells[second+1].tick<start+TICKS &&
-          cells.slice(second+1).some(c=>c.tick<start+TICKS && c.action.symbol!=='·'))
-        return bad('这一拍还放不下两个半拍，请先腾出位置。');
+      const stop=cellAt(cells,Math.max(start+total-1,cells[second].tick));
+      if (second===i+1 && next.tick===start+step && span(bar,next)===step)
+        return bad(total===TICKS?'这两个音已经各占半拍。':'这两个音已经各占四分之一拍。');
+      if (start+total>limit || cells.slice(second+1).some(c=>c.tick<start+total && c.action.symbol!=='·'))
+        return bad('这段时值内放不下两个音，请先腾出位置。');
       if (cells.slice(i+1,cells.indexOf(stop)+1).some(c=>c.change || c.item!==cell.item)) {
-        // Compress two adjacent one-beat tokens when no lyric, chord or
-        // other attack would move. Keep the spare beat in the same token.
+        // Two adjacent equal notes can share their original span. Leave
+        // its second half open so later chords and lyrics keep their time.
         const left=cell.item, other=cells[second], right=other.item;
         if (left && right && left!==right && left.textAt===right.start && !right.text?.trim() &&
-            left.beat===bar.beat+start/TICKS && left.duration===1 && right.duration===1 &&
-            other.tick===start+TICKS && other.name===cell.name && start+TICKS*2<=limit &&
-            !cells.slice(i+1).some(s=>s.tick<start+TICKS*2 && s!==other && (s.action.symbol!=='·' || s.change))) {
-          const steps=[{...cell.action,beat:0},{...other.action,beat:0.5},{symbol:'·',beat:1}];
-          const token=encode(head(cell.name,2),{signature:bar.pattern.signature,steps});
+            left.beat===bar.beat+start/TICKS && left.duration===total/TICKS && right.duration===left.duration &&
+            other.tick===start+total && other.name===cell.name && start+total*2<=limit &&
+            !cells.slice(i+1).some(s=>s.tick<start+total*2 && s!==other && (s.action.symbol!=='·' || s.change))) {
+          const steps=[{...cell.action,beat:0},{...other.action,beat:step/TICKS},{symbol:'·',beat:total/TICKS}];
+          const token=encode(head(cell.name,2*total/TICKS),{signature:bar.pattern.signature,steps});
           if (decode(token)) return {direct:()=>[{start:left.start,end:right.textAt,text:'['+token+']'}]};
         }
         return bad('请在同一个和弦内调整，不移动换和弦和歌词的位置。');
       }
-      const tail=cells.slice(second+1).filter(c=>c.tick>=start+TICKS);
-      const middle=at(start+TICKS/2,cells[second].action);
-      if ((tail[0]?.tick ?? limit)>start+TICKS) tail.unshift(at(start+TICKS,rest));
+      const tail=cells.slice(second+1).filter(c=>c.tick>=start+total);
+      const middle=at(start+step,cells[second].action);
+      if ((tail[0]?.tick ?? limit)>start+total) tail.unshift(at(start+total,rest));
       return {cells:[...cells.slice(0,i+1),middle,...tail]};
     }
     if (operation==='merge' && !next) return bad('已经是本小节最后一格。');

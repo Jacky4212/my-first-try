@@ -183,7 +183,8 @@ const GuitarArranger = (() => {
         });
       }
     }
-    // A captured pattern may intentionally leave an entire chord silent.
+    // A multi-bar or captured grid may intentionally leave a whole chord
+    // silent. The workbench, applied tab and song must share its onsets.
     if (!blank && !item.pattern.frames && strokes.every(stroke => stroke.symbol === '·')) {
       const strum = steps.some(s => '↓↑⇓'.includes(s.symbol));
       return [{beat:0, symbol:strum ? '↓' : '低'}];
@@ -1014,6 +1015,7 @@ const GuitarArranger = (() => {
         remember(entry);
         source.value=updated;
         read();
+        tabs.refreshNames(bar.index);
         onEdit();
         return;
       }
@@ -1038,6 +1040,7 @@ const GuitarArranger = (() => {
         const left=card.querySelector('.tab-scroll').scrollLeft;
         const replacement=tabs.renderBar(next);
         card.replaceWith(replacement);
+        tabs.refreshNames(next.index);
         replacement.querySelector('.tab-scroll').scrollLeft=left;
         refreshTarget();
       } else render();

@@ -372,6 +372,7 @@
 #ctOvl .tab-preset .gi { grid-column: 2; grid-row: 1/3; color: var(--muted); }
 #ctOvl .tab-preset[aria-pressed="true"] { border-color: var(--lilac); background: #403855; }
 .tab-symbols { font-size: 13px; letter-spacing: .04em; color: var(--blue); white-space: normal; overflow-wrap: anywhere; }
+.tab-preset .tab-symbols { white-space:pre-wrap; letter-spacing:0; font-variant-numeric:tabular-nums; line-height:1.55; }
 .tab-bar-menu { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 #ctOvl .tab-bar-menu button { min-height: 48px; display: inline-flex; align-items: center; gap: 8px; }
 #ctOvl .tab-bar-menu button:last-child { color: var(--red); }

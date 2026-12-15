@@ -366,6 +366,7 @@ body button:has(.gi) { align-items:center; }
 #rhythmGrid span.strong { color:var(--blue); background:#3a3b5d; }
 #rhythmGrid span.current { background:var(--mint); color:#19302e; }
 .rhythm-controls small { color:var(--subtle); font-size:13px; line-height:1.75; }
+#rhythmDuration { color:var(--play); font-variant-numeric:tabular-nums; white-space:pre-wrap; overflow-wrap:anywhere; }
 #rhythmHint { color:#b5dfed; margin-top:-9px; }
 #rhythmStatus { color:var(--mint); overflow-wrap:anywhere; }
 #rhythmStatus:empty, #rhythmHint:empty { display:none; }
@@ -390,7 +391,7 @@ body button:has(.gi) { align-items:center; }
   #rhythmPanel label:has(#rhythmChords) span { display:none; }
   #rhythmPanel :is(select,input) { margin-top:2px; }
   .rhythm-actions { grid-column:1/-1; margin-top:2px; }
-  .rhythm-controls #rhythmLegend, .rhythm-controls #rhythmHint { order:3; }
+  .rhythm-controls :is(#rhythmDuration,#rhythmLegend,#rhythmHint) { order:3; }
   .rhythm-controls #rhythmHint { margin-top:0; }
   #rhythmGrid span { line-height:1.45; }
   #rhythmPanel .pane-title { padding-block:2px; }

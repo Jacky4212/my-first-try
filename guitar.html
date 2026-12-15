@@ -6,12 +6,12 @@
 <title>吉他谱 - 双鱼小栈</title>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261215d">
+<link rel="stylesheet" href="guitar-studio.css?v=20261215e">
 <link rel="stylesheet" href="guitar-arranger.css?v=20261215d">
 <link rel="stylesheet" href="guitar-lyrics.css?v=20261215d">
-<link rel="stylesheet" href="guitar-workbench.css?v=20261214k">
+<link rel="stylesheet" href="guitar-workbench.css?v=20261215e">
 <link rel="stylesheet" href="guitar-player.css?v=20261214m">
-<link rel="stylesheet" href="guitar-tab.css?v=20261215d">
+<link rel="stylesheet" href="guitar-tab.css?v=20261215e">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -110,6 +110,7 @@
       <label>试听和弦<span>两拍可写 Em:2</span><input id="rhythmChords" value="C G Am F" autocomplete="off"></label>
       <div id="rhythmGrid" aria-label="节奏拍格"></div>
       <div id="rhythmTab" class="tab-preview" aria-label="试听六线谱" hidden></div>
+      <small id="rhythmDuration"></small>
       <small id="rhythmLegend"></small>
       <small id="rhythmHint"></small>
       <div class="rhythm-actions">
@@ -583,6 +584,13 @@
       </select></label>
       <label>每拍分格<select id="rwDivision"></select></label>
     </div>
+    <div class="rw-preview">
+      <label>试听和弦<input id="rwChords" autocomplete="off" value="C G Am F" placeholder="C G Am F"></label>
+      <label>速度 BPM<input id="rwTempo" type="number" inputmode="numeric" min="20" max="300" value="90"></label>
+      <button id="rwClick" type="button" aria-label="节拍器" title="跟着正拍数，第一拍稍重" aria-pressed="false"><svg class="gi" aria-hidden="true"><use href="#gi-beat"></use></svg><span>节拍器</span></button>
+      <button id="rwPlay" aria-pressed="false">▶ 循环试听</button>
+    </div>
+    <p id="rwInfo"></p>
     <div class="rw-tools">
       <button id="rwTabToggle" aria-controls="rwTab" aria-pressed="false" title="查看六线谱">六线谱</button>
       <button id="rwUndo" aria-label="撤销上一步" title="撤销"><svg class="gi" aria-hidden="true"><use href="#gi-undo"></use></svg></button>
@@ -598,6 +606,13 @@
     </div>
     <div id="rwGrid" role="group" aria-label="一小节的拍格"></div>
     <div id="rwTab" class="tab-preview" aria-label="编辑节奏六线谱" hidden></div>
+    <div class="rw-timing" role="group" aria-label="节奏时值">
+      <div id="rwTiming" aria-label="每下占拍"></div>
+      <div class="rw-scale">
+        <button id="rwShort">时值减半</button>
+        <button id="rwLong">时值加倍</button>
+      </div>
+    </div>
     <p id="rwHelp">先选动作，再点拍格。再点同一格可清空。</p>
     <div class="rw-modes" role="group" aria-label="右手动作">
       <button data-palette="strum">扫弦</button>
@@ -606,12 +621,6 @@
       <button data-palette="time">时值</button>
     </div>
     <div id="rwPalette" role="group" aria-label="选择要填入的动作"></div>
-    <div class="rw-preview">
-      <label>试听和弦<input id="rwChords" autocomplete="off" value="C G Am F" placeholder="C G Am F"></label>
-      <label>速度 BPM<input id="rwTempo" type="number" inputmode="numeric" min="20" max="300" value="90"></label>
-      <button id="rwPlay" aria-pressed="false">▶ 循环试听</button>
-    </div>
-    <p id="rwInfo"></p>
   </div>
   <footer>
     <div class="rw-save">
@@ -660,11 +669,11 @@
 
 <script src="guitar-library.js?v=20261214i"></script>
 <script src="guitar-examples.js?v=20261214p"></script>
-<script src="guitar-rhythms.js?v=20261215d"></script>
+<script src="guitar-rhythms.js?v=20261215e"></script>
 <script src="guitar-sound.js?v=20261215d"></script>
 <script src="guitar-parts.js?v=20261215d"></script>
 <script src="guitar-player.js?v=20261214m"></script>
-<script src="guitar-tab.js?v=20261215d"></script>
+<script src="guitar-tab.js?v=20261215e"></script>
 <script src="guitar-keys.js?v=20261214j"></script>
 <script src="guitar-lyrics.js?v=20261215d"></script>
 <script src="guitar-lyrics-dialog.js?v=20261215d"></script>
@@ -674,12 +683,12 @@
 <script src="guitar-transcriber/browser.js?v=20261215d"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
 <script src="guitar-transcriber/tab_renderer.js?v=20261214j"></script>
-<script src="guitar-tab-editor.js?v=20261215d"></script>
+<script src="guitar-tab-editor.js?v=20261215e"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
-<script src="guitar-arranger.js?v=20261215d"></script>
+<script src="guitar-arranger.js?v=20261215e"></script>
 <script src="guitar-pdf.js?v=20261215d"></script>
 <script src="guitar-sheet.js?v=20261215d"></script>
-<script src="guitar-workbench.js?v=20261214k"></script>
+<script src="guitar-workbench.js?v=20261215e"></script>
 <script src="guitar-public.js?v=20261214k"></script>
 <script src="angel-score.js"></script>
 <script src="hourai-score.js?v=20261214a"></script>
@@ -1298,9 +1307,9 @@ function initMCtx(){
   if(!mCtx) mCtx = new (window.AudioContext || window.webkitAudioContext)();
   if(mCtx.state === 'suspended') mCtx.resume();
 }
-function mClick(t, acc){
-  var o = mCtx.createOscillator(), g = mCtx.createGain();
-  o.connect(g); g.connect(mCtx.destination);
+function mClick(t, acc, ctx=mCtx, output=ctx.destination){
+  var o = ctx.createOscillator(), g = ctx.createGain();
+  o.connect(g); g.connect(output);
   o.frequency.value = acc ? 1200 : 800;
   o.type = 'sine';
   g.gain.setValueAtTime(acc ? 0.45 : 0.22, t);
@@ -2207,6 +2216,15 @@ async function playTab(data) {
 
   queue.sort(function(a,b){return a.beat-b.beat;});
   var dispatch=GuitarPlayer.scheduler(queue,offset,range), loopBar=0;
+  // Use the guitar clock for the count, including long gaps between strokes.
+  // A dedicated gain allows switching the click mid-bar without a restart.
+  var clickBus;
+  if(data.loop?.bindClick){
+    clickBus=ctx.createGain();
+    clickBus.gain.value=0;
+    clickBus.connect(ctx.destination);
+    data.loop.bindClick(enabled=>clickBus.gain.setTargetAtTime(enabled ? .16 : 0,ctx.currentTime,.005));
+  }
   var ahead=player?GuitarPlayer.lookahead(spb):1.5;
   now=ctx.currentTime+.10-offset*spb;
   function schedule(){
@@ -2218,6 +2236,10 @@ async function playTab(data) {
       loopBar=Math.max(loopBar,Math.floor(through/meter));
       if(loopBar*meter<=through){
         queueGuitar([data.loop.bar(loopBar)],loopBar);
+        if(clickBus)for(let beat=0;beat<meter;beat++){
+          const t=now+(loopBar*meter+beat)*spb;
+          if(t>=ctx.currentTime-.01)mClick(t,beat===0,ctx,clickBus);
+        }
         loopBar++;
         for(var voice of queue){
           if(now+voice.beat*spb>=ctx.currentTime-.035)voice.startVoice();
@@ -2434,6 +2456,7 @@ function drawRhythm(){
     });
   });
   updateRhythmTab();
+  document.getElementById('rhythmDuration').textContent=GuitarRhythms.timingText(pattern);
   document.getElementById('rhythmLegend').textContent=GuitarRhythms.describe(pattern);
   document.getElementById('rhythmHint').textContent=[pattern.hint,incompatible?'这首歌是 4/4 拍，其他拍号可单独试听。':''].filter(Boolean).join(' ');
   rhythmStatus.textContent='';

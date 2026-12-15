@@ -631,6 +631,60 @@ test('4/4 accepts 8, 12 or 16 attacks, varying divisions and intentional gaps',(
   const crowded=read('[C|4/4;0:低,4:2,8:3,12:↑]').bars[0];
   assert.ok(T.timing(crowded,crowded.cells[0],'pair').error);
 });
+test('two strums in a half beat preserve later onsets, chords, lyrics and string choices',()=>{
+  const text='[G|4/4;0:↓654,6:↑12,12:低,24:C>双,36:↓]词[D]句';
+  const bar=read(text).bars[0], result=T.timing(bar,bar.cells[0],'halfPair');
+  assert.ok(result.cells);
+  const next=read(patch(text,bar,result.cells));
+  assert.equal(next.track.beats,8);
+  assert.equal(next.track.items.map(it=>it.text).join(''),'词句');
+  const edited=next.bars[0];
+  assert.equal(edited.cells.map(c=>c.tick).join(),'0,3,6,12,24,36');
+  assert.equal(edited.cells.map(c=>c.action.symbol).join(''),'↓↑·低双↓');
+  assert.equal(edited.cells[0].strings.join(''),'654');
+  assert.equal(edited.cells[1].strings.join(''),'12');
+  assert.equal(edited.cells.find(c=>c.tick===24).name,'C');
+  assert.match(T.timing(edited,edited.cells[0],'halfPair').error,/四分之一/);
+  const change=read('[G|4/4;0:↓,6:C>↑,12:低]').bars[0];
+  assert.match(T.timing(change,change.cells[0],'halfPair').error,/同一个和弦/);
+  const late=read('[G|4/4;0:低,42:↓,45:↑]').bars[0];
+  assert.ok(T.timing(late,late.cells[1],'pair').error);
+});
+
+test('the eight-beat preset cycles through both bars on the page, on playback and after a local save',()=>{
+  const src='[G]甲[C]乙[Em]丙[Am]丁', pattern=R.byId(41);
+  const initial=read(src,41);
+  const music=A.music(null,chord).capture(41,A.parse(src).sections);
+  const saved=A.music(JSON.parse(JSON.stringify(music)),chord).byId(41);
+  assert.equal(saved,pattern);
+  const bars=read(src).bars;
+  const result=read(T.replace(src,T.rangePatches(T.rhythmRange(bars,1,4,'4/4'),saved)));
+  assert.equal(result.track.items.map(i=>i.text).join(''),'甲乙丙丁');
+  for (const arrangement of [initial,result]) {
+    assert.equal(arrangement.track.beats,16);
+    for (const [i,bar] of arrangement.bars.entries()) {
+      assert.equal(Editor.rhythmName(bar,arrangement.bars),pattern.title+' '+(i%2+1)+'/2');
+      assert.ok(R.sameSteps(R.capture(bar),pattern.frames[i%2]));
+      assert.equal(sound(bar.items[0]).filter(n=>Number.isInteger(n.beat*2)).map(n=>n.beat).join(),i%2?'0,2,3,3.5':'0');
+    }
+  }
+  assert.doesNotMatch(Editor.rhythmName(result.bars[0],[result.bars[0]]),/1\/2$/);
+});
+
+test('a mid-bar chord marker during the long first strum never creates a sixth attack',()=>{
+  const pattern=R.byId(41);
+  const custom=R.sequence('4/4','八拍练习',pattern.frames);
+  const text='[G:2]甲[C:2]乙[D:2]丙[Am:2]丁';
+  const source=read(text);
+  const applied=read(T.replace(text,T.rhythmPatches(source.bars,pattern.frames)));
+  for (const take of [read(text,pattern.id),read(text,custom.id),applied]) {
+    const onsets=take.track.items.flatMap(it=>sound(it).filter(n=>Number.isInteger(n.beat*2)).map(n=>it.beat+n.beat));
+    assert.deepEqual(Array.from(onsets),[0,4,6,7,7.5]);
+    assert.equal(take.track.items.map(i=>i.text).join(''),'甲乙丙丁');
+    assert.equal(take.track.items.map(i=>i.beat).join(),'0,2,4,6');
+  }
+});
+
 test('adjacent single notes may occupy two eighths or merge, but lyrics and chord boundaries are protected',()=>{
   const source='[@C4][@E4][G:2]字末';
   const before=read(source).bars[0];
@@ -647,6 +701,15 @@ test('adjacent single notes may occupy two eighths or merge, but lyrics and chor
   assert.equal(ns.map(n=>n.beat).join(','),'0,0.5');
   const halves='[@C4:0.5][@E4:0.5][G:3]词';
   const b=read(halves).bars[0], result=T.timing(b,b.cells[0],'merge');
+  const tighter=T.timing(b,b.cells[0],'halfPair');
+  const fast=read(T.replace(halves,tighter.direct()));
+  assert.equal(fast.track.beats,4);
+  assert.equal(sound(fast.track.items[0]).map(n=>n.pitch).join(),'60,64');
+  assert.equal(sound(fast.track.items[0]).map(n=>n.beat).join(),'0,0.25');
+  assert.equal(fast.track.items[1].beat,1);
+  assert.equal(fast.track.items[1].text,'词');
+  const phrase=read('[@C4:0.5]甲[@E4:0.5]乙[G:3]词').bars[0];
+  assert.ok(T.timing(phrase,phrase.cells[0],'halfPair').error);
   assert.equal(result.removed.length,1);
   for(const i of [0,1]) {
     const updated=read(T.replace(halves,result.direct(b.cells[i].action)));
