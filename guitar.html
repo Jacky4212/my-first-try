@@ -7,7 +7,7 @@
 <script async id="guitarStarter" src="guitar-start.js?v=20261216a" onerror="this.remove()"></script>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261216a">
+<link rel="stylesheet" href="guitar-studio.css?v=20261216e">
 <link rel="stylesheet" href="guitar-arranger.css?v=20261216a">
 <link rel="stylesheet" href="guitar-lyrics.css?v=20261215d">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261215e">
@@ -680,7 +680,7 @@
 </dialog>
 
 <script src="guitar-library.js?v=20261214i"></script>
-<script src="guitar-examples.js?v=20261216c"></script>
+<script src="guitar-examples.js?v=20261216e"></script>
 <script src="guitar-rhythms.js?v=20261215e"></script>
 <script src="guitar-sound.js?v=20261216b"></script>
 <script src="guitar-performance.js?v=20261216b"></script>
@@ -764,19 +764,23 @@ var filterText = '';
 var showFavOnly = false;
 const publishedExamples=typeof GuitarExamples==='undefined' ? [] : GuitarExamples;
 const sharedScores=publishedExamples.map(example=>({
-  id:example.slug,example,title:example.sheet.title,artist:example.sheet.artist,piano:!!example.sheet.lead?.notes?.length
+  id:example.slug,example,title:example.sheet.title,artist:example.sheet.artist
 }));
-const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261216d';
+const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261216e';
 var homeSheets=[];
 function refreshHomeSheets(){
   homeSheets=Object.values(ctLoadAll()).filter(t=>t.listed===true)
     .sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))
     .map(t=>({id:'local-'+encodeURIComponent(t.id),sheetId:t.id,title:t.title || '未命名曲谱',
-      artist:t.artist || '我的曲谱',piano:!!t.lead?.notes?.length}));
+      artist:t.artist || '我的曲谱'}));
   renderList(filterText);
 }
 
 // ===== Render list =====
+function songKind(playable,description){
+  return '<span class="song-kind'+(playable?' playable':'')+'" aria-hidden="true" title="'+description+'">'+
+    icon(playable?'audio':'score')+'</span>';
+}
 function renderList(filter){
   const all=SONGS.concat(sharedScores,homeSheets);
   var data = all;
@@ -816,21 +820,22 @@ function renderList(filter){
     if(s.sheetId || s.example){
       const title=escHtml(s.title), artist=escHtml(s.artist), id=escHtml(s.id);
       const source=s.example?'公开谱':'本机';
+      const kind=s.example?'可播放':'自编曲谱，可播放';
       const cover=s.example?.cover
         ? '<img class="cover" alt="" src="'+escHtml(s.example.cover)+'">'
         : '<span aria-hidden="true" class="cover">'+icon(s.example?'music':'compose')+'</span>';
       return '<div class="card local-score'+(s.example?' public-score':'')+'" data-id="'+id+'">'+
-        '<button class="open-score" aria-label="打开《'+title+'》 '+artist+'">'+
+        '<button class="open-score" aria-label="打开《'+title+'》 '+artist+'，'+kind+'">'+
           cover+
           '<span class="n"><strong>'+title+'</strong><small><span>'+source+'</span><span> · '+artist+'</span></small></span>'+
-          '<span class="song-kind playable">'+icon('audio')+(s.piano?'吉他 + 钢琴':'自编曲谱')+'</span>'+
+          songKind(true,kind)+
         '</button>'+
         '<button class="local-edit" aria-label="编辑《'+title+'》">'+icon('edit')+'<span>编辑</span></button>'+
         '<button class="star'+(sm.fav?' on':'')+'" aria-label="收藏《'+title+'》" aria-pressed="'+!!sm.fav+'" data-id="'+id+'">'+icon('heart')+'</button>'+
         '<span class="row-arrow" aria-hidden="true">'+icon('next')+'</span></div>';
     }
     var playable=s.id==='hourai'||GuitarCharts.has(s.id);
-    var description=s.id==='hourai'?'吉他 + 钢琴':playable?'吉他 · 参考编配':'看谱';
+    var description=s.id==='hourai'?'可播放':playable?'参考编配，可播放':'仅看谱';
     var capo=Array.from({length:13},function(_,n){
       return '<option value="'+n+'"'+(Number(sm.capo)===n?' selected':'')+'>'+(n?n+' 品':'不夹')+'</option>';
     }).join('');
@@ -838,7 +843,7 @@ function renderList(filter){
       '<button class="open-score" aria-label="打开《'+s.title+'》 '+s.artist+'，'+description+'">'+
         '<span aria-hidden="true" class="cover"></span>'+
         '<span class="n"><strong>'+s.title+'</strong><small>'+s.artist+'</small></span>'+
-        '<span class="song-kind'+(playable?' playable':'')+'">'+icon(playable?'audio':'score')+description+'</span>'+
+        songKind(playable,description)+
       '</button>'+
       '<label class="capo-label"><span>变调夹</span><select aria-label="《'+s.title+'》变调夹" class="capo-badge" data-id="'+s.id+'">'+capo+'</select></label>'+
       '<button class="star'+(sm.fav?' on':'')+'" aria-label="收藏《'+s.title+'》" aria-pressed="'+!!sm.fav+'" data-id="'+s.id+'" title="'+(sm.fav?'取消收藏':'加入收藏')+'">'+icon('heart')+'</button>'+
@@ -2682,7 +2687,6 @@ function ctRenderList(filter){
   ctLList.innerHTML = entries.map(function(t){
     var title = t.title || '未命名曲谱', info = [];
     if(t.listed) info.push('已加入全部曲谱');
-    if(t.lead?.notes?.length) info.push('钢琴主唱');
     if(t.artist) info.push(t.artist);
     const tuning=GuitarKeys.read(t);
     if(tuning.shapeKey || tuning.capo)info.push(tuningLabel(tuning));

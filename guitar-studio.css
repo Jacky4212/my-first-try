@@ -158,29 +158,30 @@ body button:has(.gi) { align-items:center; }
 .srch .clr.on, .ct-lsrch .ct-lclr.on { display:grid; place-items:center; flex:none; }
 :is(.srch,.ct-lsrch):focus-within { border-color:var(--blue); box-shadow:0 0 0 3px #a8d8ea1a; }
 .list { background:var(--glass); border-radius:18px; border:1px solid var(--glass-line); box-shadow:0 8px 24px #070c240e; }
-.card { padding:0 23px; gap:clamp(18px, 3.8vw, 54px); position:relative; cursor:pointer; min-height:85px; }
+.card { --score-action:122px; padding:0 23px; gap:clamp(18px, 3.8vw, 54px); position:relative; cursor:pointer; min-height:85px; }
 .card:first-child { border-radius:17px 17px 0 0; }
 .card:last-child { border-radius:0 0 17px 17px; }
 .card:only-child { border-radius:17px; }
 .card + .card::before { content:""; position:absolute; top:0; left:23px; right:23px; height:1px; background:#dbd9ff21; }
-.open-score { flex:1; text-align:left; min-height:84px; gap:18px; }
+.open-score { flex:1; min-width:0; text-align:left; min-height:84px; gap:18px; }
 .cover { flex:none; width:54px; height:54px; border-radius:10px; box-shadow:inset 0 0 0 1px #ffffff1e; background: url("guitar-covers.svg") no-repeat 0 50% / 500% 100%; }
 [data-id="amani"] .cover { background-position:25% 50%; }
 [data-id="tianshi"] .cover { background-position:50% 50%; }
 [data-id="star"] .cover { background-position:75% 50%; }
 [data-id="coldday"] .cover { background-position:100% 50%; }
 .open-score .n { min-width:0; flex:1; }
-.open-score .n > * { display:block; overflow:hidden; text-overflow:ellipsis; }
+.open-score .n > * { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .open-score strong { font-size:18px; font-weight:660; line-height:1.5; }
 .open-score small { font-weight:440; font-size:14px; color:var(--muted); margin-top:1px; }
-.song-kind { gap:6px; font-weight:510; font-size:13px; min-width:110px; justify-content:flex-start; color:var(--muted); }
+.song-kind { flex:none; color:var(--muted); }
 .song-kind .gi { width:17px; height:17px; }
 .song-kind.playable { color:var(--blue); }
-.capo-label { color:var(--muted); gap:10px; font-size:13px; }
+.capo-label, .card .local-edit { flex:0 0 var(--score-action); }
+.capo-label { color:var(--muted); gap:10px; font-size:13px; white-space:nowrap; }
 .capo-badge {
   background:#a8d8ea14 var(--chevron) no-repeat right 6px center/16px;
   border:1px solid transparent; padding:5px 21px 5px 11px; min-height:36px;
-  color:#c4e6fa; width:73px; font-size:14px; font-weight:550; cursor:pointer;
+  color:#c4e6fa; flex:1; min-width:0; font-size:14px; font-weight:550; cursor:pointer;
 }
 .star { color:#b8b7d4; width:42px; height:42px; flex:none; }
 .star .gi { width:22px; height:22px; }
@@ -211,10 +212,9 @@ body button:has(.gi) { align-items:center; }
   .studio-tools { margin:12px 0 18px; padding:4px; }
   .studio-tools strong { font-size:15px; }
   .tool-icon { width:41px; height:41px; border-radius:12px; }
-  .card { gap:15px; padding:0 12px; }
+  .card { --score-action:73px; gap:15px; padding:0 12px; }
   .card + .card::before { left:12px; right:12px; }
   .open-score { gap:13px; }
-  .song-kind { min-width:95px; }
 }
 @media (max-width:600px) {
   .studio-home { width:auto; margin:0 14px; padding-block:14px max(12px,env(safe-area-inset-bottom)); }
@@ -228,16 +228,13 @@ body button:has(.gi) { align-items:center; }
   .srch { width:100%; }
   .srch input { font-size:16px; }
   .fav-fil button { font-size:16px; min-height:42px; padding-block:8px; }
-  .card { gap:5px; min-height:78px; padding-right:6px; }
-  .open-score { min-height:78px; min-width:0; display:grid; grid-template-columns:46px auto minmax(0,1fr); grid-template-rows:1fr 1fr; gap:0 11px; padding-block:10px; }
-  .cover { width:46px; height:46px; grid-row:1 / 3; }
-  .open-score .n { display:contents; }
-  .open-score strong { align-self:end; font-size:16px; grid-column:2 / -1; white-space:nowrap; }
-  .open-score small { grid-column:2; grid-row:2; font-size:13px; align-self:start; }
-  .song-kind { display:none; }
-  .song-kind.playable { display:flex; min-width:0; grid-column:3; grid-row:2; margin-top:2px; white-space:nowrap; align-self:start; font-size:12px; gap:3px; }
-  .song-kind.playable .gi { height:15px; width:15px; }
-  .capo-badge { width:63px; font-size:13px; padding:5px 15px 5px 8px; background-position:right 3px center; min-height:38px; }
+  .card { --score-action:63px; gap:5px; min-height:78px; padding-right:6px; }
+  .open-score { min-height:78px; gap:11px; padding-block:10px; }
+  .cover { width:46px; height:46px; }
+  .open-score strong { font-size:16px; }
+  .open-score small { font-size:13px; }
+  .song-kind .gi { height:15px; width:15px; }
+  .capo-badge { font-size:13px; padding:5px 15px 5px 8px; background-position:right 3px center; min-height:38px; }
   .star { width:38px; }
   .star .gi { width:21px; }
   .studio-foot { padding-top:17px; }
@@ -245,11 +242,10 @@ body button:has(.gi) { align-items:center; }
 @media (max-width:374px) {
   .studio-home { margin:0 9px; padding-top:9px; }
   .studio-tools strong { font-size:14px; }
-  .open-score { grid-template-columns:38px auto minmax(0,1fr); gap:0 7px; }
+  .open-score { gap:clamp(4px, 10vw - 28px, 7px); }
   .cover { width:38px; height:38px; }
   .card { gap:2px; padding-left:8px; padding-right:3px; }
   .open-score strong { font-size:15px; }
-  .song-kind.playable .gi { display:none; }
   .studio-banner::before { width:60%; background-position:12% 50%; background-size:auto 100%; }
 }
 
@@ -633,7 +629,7 @@ body button:has(.gi) { align-items:center; }
 @media(max-width:620px){
   .local-score .open-score small span+span { display:none; }
 }
-.local-score .local-edit { display:inline-flex;align-items:center;justify-content:center;min-height:40px;gap:7px;padding-inline:14px;color:var(--blue);background:var(--raised);border-radius:12px;border:1px solid var(--line); }
+.local-score .local-edit { display:inline-flex;align-items:center;justify-content:center;min-height:40px;gap:6px;padding-inline:5px;color:var(--blue);background:var(--raised);border-radius:12px;border:1px solid var(--line); }
 .local-score .local-edit .gi { width:17px;height:17px; }
 @media(max-width:620px){
   .local-score .local-edit { padding:0;min-width:38px; }
