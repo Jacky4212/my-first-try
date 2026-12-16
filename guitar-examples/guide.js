@@ -6,11 +6,9 @@ const slug=document.body.dataset.score;
 const example=GuitarExamples.find(e=>e.slug===slug);
 const doc=example.sheet;
 const layout=GuitarGuide.arrange(example);
-const instruments=GuitarPerformance.instruments({base:'../'});
 const {bars,lead}=layout;
 const spb=60/Number(doc.tempo),last=layout.beats*spb;
 get('seek').max=last;
-instruments.warm(true);
 document.querySelectorAll('.scrollrow').forEach((holder,i)=>{
  const ids=bars.slice(i*2,i*2+2).map(bar=>bar.index);
  holder.innerHTML=GuitarGuide.row(layout,ids);
@@ -21,6 +19,18 @@ if(location.hash==='#home'){
  back.setAttribute('aria-label','返回全部曲谱');
  back.title='返回全部曲谱';
 }
+// This deferred script paints and binds the score before the audio scripts.
+const audioReady=new Promise(resolve=>{
+ document.addEventListener('DOMContentLoaded',()=>{
+  if(typeof GuitarSound==='undefined' || typeof GuitarPerformance==='undefined' || typeof GuitarPlayer==='undefined'){
+   resolve(null);
+   return;
+  }
+  const instruments=GuitarPerformance.instruments({base:'../'});
+  instruments.warm(true);
+  resolve(instruments);
+ },{once:true});
+});
 const rows=[...document.querySelectorAll('.system')];
 const byKind=['chord','vocal','fret','beatpoint'].map(k=>[...document.querySelectorAll('g.'+k)]);
 const cues=[{id:'first',beat:0},{id:'verse',beat:lead[0].beat},{id:'chorus',beat:47.25},{id:'lastLine',beat:75.5}];
@@ -35,7 +45,8 @@ function lastBefore(a,v,fetch){
  return a[Math.max(0,lo-1)]
 }
 function at(){
- const raw=startSec+(running?Math.max(0,ctx.currentTime-clock)*rate:0);
+ if(!running)return startSec;
+ const raw=startSec+Math.max(0,ctx.currentTime-clock)*rate;
  return Math.max(0,Math.min(last,GuitarPlayer.wrapBeat(raw,loop)));
 }
 function paintRange(e){e.style.setProperty('--val',(Number(e.value)/Number(e.max)*100)+'%')}
@@ -114,7 +125,10 @@ function volume(tag){
 function silence(){
  clearInterval(timer);cancelAnimationFrame(frame);
  running=false;pending=false;seq++;
- GuitarSound.close(ctx);
+ if(ctx){
+  if(mix)GuitarSound.close(ctx);
+  else ctx.close().catch(()=>{});
+ }
  ctx=mix=null;
 }
 function stop(end=false){
@@ -130,9 +144,14 @@ async function go(target,focus=true){
  try{
    const ac=new (window.AudioContext || window.webkitAudioContext)();
    ctx=ac;
-   const [samples,piano]=await Promise.all([
-     instruments.load('guitar',ac),instruments.load('piano',ac),ac.resume()
-   ]);
+   // Resume inside the user gesture, even when the first tap beats the download.
+   const load=async kind=>{
+     const instruments=await audioReady;
+     if(seq!==run)return null;
+     if(!instruments)throw new Error('音频组件未能加载');
+     return instruments.load(kind,ac);
+   };
+   const [samples,piano]=await Promise.all([load('guitar'),load('piano'),ac.resume()]);
    if(seq!==run)return;
    const graph=GuitarSound.graph(ac);
    mix={g:ac.createGain(),p:ac.createGain()};

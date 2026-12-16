@@ -757,6 +757,8 @@ const GuitarTabEditor = (() => {
     // controls mounted while switching between a measure, a cell and the
     // unsaved C example. Selecting a preview never inserts a chord.
     const where=el('span','tab-audition-target');
+    const measureLabel=el('span','tab-audition-measure'),beatLabel=el('span','tab-audition-beat');
+    where.append(measureLabel,beatLabel);
     const briefing=btn('tab-audition','试听这一格',()=>{
       if (auditionTarget) audition(auditionTarget.bar,auditionTarget.cell,true);
     },'试听这一格','play');
@@ -786,10 +788,9 @@ const GuitarTabEditor = (() => {
       auditionTarget=cell ? target : null;
       const demo=bar && bar===sample?.bar;
       const name=demo?'C 示例'+(sample.count>1?' '+(bar.index+1)+'/'+sample.count:''):bar?'第 '+(bar.index+1)+' 小节':'暂无小节';
-      const at=cell?formatCount(bar,cell).replace('第 ',''):'';
-      where.textContent=name+(at?' · '+at:'');
-      where.title=where.textContent;
-      where.dataset.short=bar?(demo?'C 示例':(bar.index+1)+' 节')+' · '+at:name;
+      measureLabel.textContent=name;
+      measureLabel.dataset.short=demo?'C 示例':bar?(bar.index+1)+' 节':name;
+      beatLabel.textContent=cell?' · '+formatCount(bar,cell).replace('第 ',''):'';
       briefing.disabled=!target.canPlayCell;
       briefing.title=cell ? T.describe(cell) : '请先添加音符';
       for (const button of ranges) {

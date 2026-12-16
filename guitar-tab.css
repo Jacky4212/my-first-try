@@ -733,6 +733,8 @@
   #ctOvl .tab-example-tabs { margin-block:1px; }
   #ctOvl .tab-bar .tab-staff.editable { --lane:16px; --count:17px; --action-height:18px; }
 }
+/* Suppress the changing subdivision during playback, keeping all controls in place. */
+#tabAuditions:has(+ #draftPlayer:is([data-mode="loading"],[data-mode="playing"])) .tab-audition-beat { display:none; }
 #ctOvl #tabAuditions[hidden],
 #ctOvl #ctEView[data-view="blocks"] .arr-monitor,
 #ctOvl #ctEView.listen-only #tabAuditions .tab-hear { display:none; }
@@ -742,7 +744,7 @@
 }
 .tab-audition-target {
   color:var(--blue); font-size:13px; font-weight:580; font-variant-numeric:tabular-nums;
-  min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline-end:8px;
+  width:9.75em; min-width:0; text-align:end; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline-end:8px;
 }
 #ctOvl #tabAuditions button {
   background:#223838; border-color:#385751; color:var(--play); font-size:13px;
@@ -770,8 +772,9 @@
   #ctOvl #tabAuditions button[data-short] span { display:none; }
   #ctOvl #tabAuditions button[data-short]::after { content:attr(data-short); }
   #ctOvl #tabAuditions button[data-short] .gi { width:13px; height:13px; }
-  .tab-audition-target { font-size:0; padding-inline-end:1px; }
-  .tab-audition-target::after { content:attr(data-short); font-size:12px; }
+  .tab-audition-target { width:6.8em; font-size:12px; padding-inline-end:1px; }
+  .tab-audition-measure { font-size:0; }
+  .tab-audition-measure::after { content:attr(data-short); font-size:12px; }
 }
 @media (max-width:405px), (max-height:410px) {
   #ctOvl #tabAuditions { padding:3px 5px; gap:4px; }

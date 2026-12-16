@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="guitar-lyrics.css?v=20261215d">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261215e">
 <link rel="stylesheet" href="guitar-player.css?v=20261215h">
-<link rel="stylesheet" href="guitar-tab.css?v=20261215h">
+<link rel="stylesheet" href="guitar-tab.css?v=20261216d">
 </head>
 <body class="guitar-app">
 <svg aria-hidden="true" width="0" height="0" class="icon-sheet" xmlns="http://www.w3.org/2000/svg">
@@ -696,7 +696,7 @@
 <script src="guitar-transcriber/browser.js?v=20261215h"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
 <script src="guitar-transcriber/tab_renderer.js?v=20261215h"></script>
-<script src="guitar-tab-editor.js?v=20261215h"></script>
+<script src="guitar-tab-editor.js?v=20261216d"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
 <script src="guitar-arranger.js?v=20261216a"></script>
 <script src="guitar-pdf.js?v=20261215d"></script>
@@ -766,7 +766,7 @@ const publishedExamples=typeof GuitarExamples==='undefined' ? [] : GuitarExample
 const sharedScores=publishedExamples.map(example=>({
   id:example.slug,example,title:example.sheet.title,artist:example.sheet.artist,piano:!!example.sheet.lead?.notes?.length
 }));
-const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261216b';
+const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261216d';
 var homeSheets=[];
 function refreshHomeSheets(){
   homeSheets=Object.values(ctLoadAll()).filter(t=>t.listed===true)

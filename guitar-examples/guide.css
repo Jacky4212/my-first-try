@@ -6,11 +6,8 @@
 *{box-sizing:border-box}body{margin:0;font-family:UI,"Microsoft YaHei",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}body,button,input{font-family:UI,"Microsoft YaHei",sans-serif}
 button,a{touch-action:manipulation}
 .paper{background:#fff;color:var(--ink);display:flex;flex-direction:column;min-width:0;line-height:1.4}
-.mast,.paperhead,.ribbon,.paperfoot{display:flex;align-items:center;justify-content:space-between}
-.mast{font-weight:500;color:var(--muted);font-size:15.4px;letter-spacing:.035em;border-bottom:1px solid #d2d7e3;padding-bottom:10px}
-.imprint{display:flex;align-items:center;color:var(--teal);font-weight:680}
-.imprint i{width:7px;height:16px;border-radius:4px;background:var(--teal);margin-right:9px;display:inline-block;transform:skew(-14deg)}
-.paperhead{align-items:baseline;gap:5px;margin:15px 0 18px}
+.paperhead,.ribbon,.paperfoot{display:flex;align-items:center;justify-content:space-between}
+.paperhead{align-items:baseline;gap:5px;margin:0 0 18px}
 .paperhead h1{font-family:Serif,serif;display:inline;margin:0;font-size:clamp(30px,3.85vw,43px);letter-spacing:.035em;line-height:1.3;font-weight:710}
 .sub{font-weight:500;color:var(--muted);font-size:17.5px;padding-left:10px}
 .spec{display:flex;align-items:baseline;gap:19px;font-size:20px;font-variant-numeric:tabular-nums}
@@ -33,9 +30,7 @@ html,body,main{width:210mm!important;padding:0!important;margin:0!important;back
 .no-print,.cursor,dialog{display:none!important}
 .paper{font-size:10pt;width:210mm;height:296.8mm;padding:10mm 12mm 9.5mm;break-after:page;break-inside:avoid;margin:0;box-shadow:none!important;border:0!important}
 .paper:last-of-type{break-after:auto}
-.mast{font-size:8pt;padding-bottom:2mm}
-.imprint i{width:1.1mm;height:2.9mm;margin-right:1.65mm}
-.paperhead{margin:2.7mm 0 3.2mm}.paperhead h1{font-size:20pt}
+.paperhead{margin:0 0 3.2mm}.paperhead h1{font-size:20pt}
 .sub{display:none}
 .spec{font-size:10.2pt;gap:3.5mm}.spec span{font-size:9.4pt;padding-left:3.5mm}
 .ribbon{min-height:8.4mm;margin:0 0 1.7mm;padding:1.1mm 2.3mm;gap:2.4mm;border-radius:1.4mm}
@@ -81,7 +76,6 @@ nav{display:flex;align-items:center;gap:5px}
 .hit{cursor:pointer;outline:none;touch-action:manipulation}
 .hit:hover>rect:first-of-type,.hit:active>rect:first-of-type{fill:rgba(12,131,110,.08)}
 .hit.live>rect:first-of-type{fill:rgba(41,188,161,.16)}
-.hit.live text{fill:#084f46;font-weight:755}
 .hit.chord.live>rect:first-of-type{fill:rgba(148,224,206,.18)}
 .cursor{pointer-events:none}
 .paperfoot{margin-top:10px}
@@ -146,23 +140,22 @@ nav{gap:2px}
 .guide-player .wrap{gap:6px}
 #here small{font-size:12px}#here b{font-size:16px}.controls{gap:5px}
 .intro{font-size:14px}.intro .tip{display:none}
-.mast{font-size:13px}.ribbon strong{font-size:16px}.ribbon span{margin:0}.ribbon em{display:none}
+.ribbon strong{font-size:16px}.ribbon span{margin:0}.ribbon em{display:none}
 .paperhead{gap:10px}.spec{gap:9px;font-size:16px}.spec span{font-size:15px;padding-left:10px}
 .paperhead h1{font-size:35px}.sub{font-size:14px}
 .pageno{display:none}
 }
 @media(max-width:735px){
 .topbar .cover{display:none}
-nav .smallhide,.sub,.ribbon span,.mast .imprint{display:none}
+nav .smallhide,.sub,.ribbon span{display:none}
 nav button,.ctl{padding-inline:9px;min-height:37px}.mainbtn{padding-inline:12px}
 nav{gap:5px}
-.paperhead{margin:8px 0 10px;display:flex;align-items:flex-start;flex-direction:column;gap:9px}
+.paperhead{margin:0 0 10px;display:flex;align-items:flex-start;flex-direction:column;gap:9px}
 .paperhead h1{font-size:32px}.spec{font-size:15px;gap:10px;flex-wrap:wrap}.spec span{font-size:14px}
 .wrap{width:94%}.guide-main{max-width:100%;width:100%;padding-top:9px;padding-bottom:calc(var(--bot) + 20px)}
 .intro{padding-inline:3%;margin-bottom:10px;justify-content:center}
 .shortcuts{width:100%;justify-content:space-between}
 .shortcuts button{padding-inline:10px;min-height:35px;font-size:14px}
-.mast{font-size:12.5px;padding-bottom:7px}
 .paper{border-radius:0;padding:16px 3% 16px}
 .paper+.paper{margin-top:12px}
 .ribbon{min-height:38px;padding:5px 9px;border-radius:8px;margin-bottom:3px;gap:10px}
@@ -213,47 +206,43 @@ nav{gap:5px}
  .ribbon em{display:none}
 }
 @media screen and (max-width:840px){
- .system text{text-rendering:geometricPrecision}
- .system > text {font-size:18px}
- .system .chord text:first-of-type,.system .beatpoint text {font-size:19px}
- .system .chord text:last-of-type {font-size:27px}
- .system .vocal text:last-of-type:not(:only-of-type) {font-size:23px}
- /* Enlarge just the six-string track on small screens. Hit boxes,
-    strokes and fret labels stay on the same timing grid as the lyrics. */
- .system{aspect-ratio:1080/340}
- .system :is(.string-zone,.fret){transform-origin:0 171px;transform:scaleY(1.4)}
- .system :is(.string-zone,.fret) text{transform-box:fill-box;transform-origin:center;transform:scaleX(1.4)}
- .system :is(.beat-caption,.beatpoint){transform:translateY(38px)}
- .system .sweep-mark,.system .fret-bg{transform-box:fill-box;transform-origin:center}
- .system .sweep-mark{--nudge:2px;transform:translateX(var(--nudge)) scaleX(1.22)}
- .system .sweep-mark.back{--nudge:-2px}
- .system .cursor > *{transform-origin:0 68px;transform:scaleY(1.17)}
+  .system{aspect-ratio:1080/344}
+  .system text{text-rendering:geometricPrecision}
+  .system > g:not(.tab-track) > text{font-size:18px}
+  .system .chord text:first-of-type,.system .beatpoint text{font-size:19px}
+  .system .chord text:last-of-type{font-size:27px}
+  .system .vocal text:last-of-type:not(:only-of-type){font-size:23px}
+  /* The same staff, pulse and vocal order is used by the enlarged phone view. */
+  .system .tab-track{transform:translateY(85px) scaleY(1.4)}
+  .system .beat-track{transform:translateY(217px)}
+  .system .voice-track{transform:translateY(250px)}
+  .system .cursor rect{height:271px}
+  .system .tab-track text{transform-box:fill-box;transform-origin:center;transform:scaleX(1.4)}
+  .system .sweep-mark,.system .fret-bg{transform-box:fill-box;transform-origin:center}
+  .system .sweep-mark{--nudge:2px;transform:translateX(var(--nudge)) scaleX(1.22)}
+  .system .sweep-mark.back{--nudge:-2px}
 }
 
 @media screen and (max-width:553px){
- /* Fit the whole line first. Scale vertically by track to preserve the
-    space between strings, keeping every hit target on its musical time. */
- .guide-main:not(.larger) .system{aspect-ratio:1080/486}
- .guide-main:not(.larger) .system > :is(.vocal,.chord,line:not(.string-zone),text:not(.beat-caption)){
-   transform-origin:0 0;transform:scaleY(1.45)
- }
- .guide-main:not(.larger) .system > text{font-size:21px}
- .guide-main:not(.larger) .system > text:not(.beat-caption){transform:translateX(5px) scaleY(1.45)}
- .guide-main:not(.larger) .system .chord text:first-of-type{font-size:23px}
- .guide-main:not(.larger) .system .chord text:last-of-type{font-size:27px;transform-box:fill-box;transform-origin:left;transform:scaleX(1.22)}
- .guide-main:not(.larger) .system .chord .shape {transform-box:fill-box;transform-origin:left;transform:translateX(9px) scaleX(1.34)}
- .guide-main:not(.larger) .system .chord .shape.extended{transform:translateX(27px) scaleX(1.34)}
- .guide-main:not(.larger) .system .sweep-mark{--nudge:7px;transform:translateX(var(--nudge)) scaleX(1.58)}
- .guide-main:not(.larger) .system .sweep-mark.back{--nudge:-7px}
- .guide-main:not(.larger) .system .fret-bg{transform:scaleX(1.4)}
- .guide-main:not(.larger) .system .vocal text:last-of-type:not(:only-of-type){transform:scaleX(1.245)}
- .guide-main:not(.larger) .system .vocal text{transform-box:fill-box;transform-origin:center;transform:scaleX(1.29)}
- .guide-main:not(.larger) .system :is(.string-zone,.fret){transform:translateY(77px) scaleY(2.02)}
- .guide-main:not(.larger) .system :is(.string-zone,.fret) text{transform:scaleX(1.94)}
- .guide-main:not(.larger) .system .beatpoint text{font-size:26px}
- .guide-main:not(.larger) .system .beatpoint{transform:translateY(177px)}
- .guide-main:not(.larger) .system .beat-caption{transform:translate(6px,177px)}
- .guide-main:not(.larger) .system .cursor > *{transform:translateY(30px) scaleY(1.68)}
+  /* Keep all six strings legible without stretching the time axis. */
+  .guide-main:not(.larger) .system{aspect-ratio:1080/494}
+  .guide-main:not(.larger) .chord-track{transform:scaleY(1.45)}
+  .guide-main:not(.larger) .tab-track{transform:translateY(121px) scaleY(2.02)}
+  .guide-main:not(.larger) .beat-track{transform:translateY(312px) scaleY(1.45)}
+  .guide-main:not(.larger) .voice-track{transform:translateY(359px) scaleY(1.45)}
+  .guide-main:not(.larger) .system .cursor rect{y:97px;height:390px}
+  .guide-main:not(.larger) .system > g:not(.tab-track) > text{font-size:21px;transform:translateX(5px)}
+  .guide-main:not(.larger) .system .chord text:first-of-type{font-size:23px}
+  .guide-main:not(.larger) .system .chord text:last-of-type{font-size:27px;transform-box:fill-box;transform-origin:left;transform:scaleX(1.22)}
+  .guide-main:not(.larger) .system .chord .shape {transform-box:fill-box;transform-origin:left;transform:translateX(9px) scaleX(1.34)}
+  .guide-main:not(.larger) .system .chord .shape.extended{transform:translateX(27px) scaleX(1.34)}
+  .guide-main:not(.larger) .system .sweep-mark{--nudge:7px;transform:translateX(var(--nudge)) scaleX(1.58)}
+  .guide-main:not(.larger) .system .sweep-mark.back{--nudge:-7px}
+  .guide-main:not(.larger) .system .fret-bg{transform:scaleX(1.4)}
+  .guide-main:not(.larger) .system .vocal text:last-of-type:not(:only-of-type){transform:scaleX(1.245)}
+  .guide-main:not(.larger) .system .vocal text{transform-box:fill-box;transform-origin:center;transform:scaleX(1.29)}
+  .guide-main:not(.larger) .system .tab-track text{transform:scaleX(1.94)}
+  .guide-main:not(.larger) .system .beatpoint text{transform-box:fill-box;transform-origin:center;transform:scaleX(1.36)}
 }
 
 @media screen and (max-width:385px){.topbar .tinfo small{display:none}.topbar .tinfo b{white-space:nowrap;font-size:17px}}

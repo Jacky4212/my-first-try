@@ -52,6 +52,20 @@ test('the public guide and editor share the full, playable four-bar intro and pi
   assert.ok(bars.at(-1).cells.slice(1).every(c=>!c.strings.length));
 });
 
+test('guide pages start with the score, with black notation and the guitar above the sung line',()=>{
+  assert.doesNotMatch(html,/class="imprint"|双鱼小栈\s*\/\s*粤语弹唱/);
+  const rows=svg.match(/<svg\b[\s\S]*?<\/svg>/g);
+  assert.equal(rows.length,Math.ceil(bars.length/2));
+  for(const row of rows){
+    const tracks=Array.from(row.matchAll(/<g class="(\w+)-track"(?: transform="translate\(0 (\d+)\)")?>/g));
+    assert.deepEqual(tracks.map(m=>m[1]),['chord','tab','beat','voice']);
+    const heights=tracks.map(m=>Number(m[2]||0));
+    assert.ok(heights.every((y,i)=>!i || y>heights[i-1]));
+    for(const [,color] of row.matchAll(/<text\b[^>]* fill="([^"]+)"/g))assert.equal(color,'#000');
+    for(const [,color] of row.matchAll(/<path\b[^>]* stroke="([^"]+)"/g))assert.equal(color,'#000');
+  }
+});
+
 test('the printed positions and playable frets agree with the editor on every attack and rest',()=>{
   const hits=Array.from(svg.matchAll(/<g data-at="([\d.]+)" data-kind="fret" data-bar="(\d+)" aria-label="([^"]+)"/g));
   let hit=0;
