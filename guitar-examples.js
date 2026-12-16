@@ -5,6 +5,7 @@
 const GuitarExamples = [
   {
     slug: 'tiantang-1',
+    cover: 'guitar-examples/tiantang-1.svg',
     intro: true,
     description: '钢琴主唱 · 四小节前奏 · 民谣切分',
     // Indices of further notes on the preceding syllable, for the printed melody.

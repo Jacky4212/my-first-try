@@ -680,7 +680,7 @@
 </dialog>
 
 <script src="guitar-library.js?v=20261214i"></script>
-<script src="guitar-examples.js?v=20261216a"></script>
+<script src="guitar-examples.js?v=20261216c"></script>
 <script src="guitar-rhythms.js?v=20261215e"></script>
 <script src="guitar-sound.js?v=20261216b"></script>
 <script src="guitar-performance.js?v=20261216b"></script>
@@ -816,9 +816,12 @@ function renderList(filter){
     if(s.sheetId || s.example){
       const title=escHtml(s.title), artist=escHtml(s.artist), id=escHtml(s.id);
       const source=s.example?'公开谱':'本机';
+      const cover=s.example?.cover
+        ? '<img class="cover" alt="" src="'+escHtml(s.example.cover)+'">'
+        : '<span aria-hidden="true" class="cover">'+icon(s.example?'music':'compose')+'</span>';
       return '<div class="card local-score'+(s.example?' public-score':'')+'" data-id="'+id+'">'+
         '<button class="open-score" aria-label="打开《'+title+'》 '+artist+'">'+
-          '<span aria-hidden="true" class="cover">'+icon(s.example?'music':'compose')+'</span>'+
+          cover+
           '<span class="n"><strong>'+title+'</strong><small><span>'+source+'</span><span> · '+artist+'</span></small></span>'+
           '<span class="song-kind playable">'+icon('audio')+(s.piano?'吉他 + 钢琴':'自编曲谱')+'</span>'+
         '</button>'+
@@ -2479,11 +2482,11 @@ function showScoreExamples(host,filter=''){
     }else{
       item.href=exampleLink(example);
     }
-    const detail=edit?tuningLabel(GuitarKeys.read(sheet))+' · '+sheet.tempo+' BPM'+
-      (sheet.lead?.notes?.length?' · 钢琴主唱':''):description;
+    const detail=edit?tuningLabel(GuitarKeys.read(sheet))+' · '+sheet.tempo+' BPM':description;
+    const badge=edit?'':'<span>扒谱实例</span>';
     item.innerHTML='<span class="example-icon">'+icon(edit?'compose':'play')+'</span>'+
       '<span class="example-data"><span class="example-name"><strong>'+escHtml(sheet.title)+'</strong>'+
-      '<span>'+(edit?'公开原谱':'扒谱实例')+'</span></span><small>'+escHtml(detail)+'</small></span>'+
+      badge+'</span><small>'+escHtml(detail)+'</small></span>'+
       '<span class="example-go">'+(edit?'打开编曲':'看谱试听')+icon('next')+'</span>';
     host.append(item);
   }

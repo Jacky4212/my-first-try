@@ -202,6 +202,10 @@
             margin: 36px 0 30px;
         }
         .tab-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
             padding: 12px 32px;
             border: none;
             border-radius: 50px;
@@ -265,7 +269,29 @@
             background: rgba(255, 255, 255, 0.08);
             box-shadow: 0 8px 30px rgba(100, 60, 160, 0.15);
         }
-        .card .icon { font-size: 28px; margin-bottom: 8px; }
+        /* 首页图标按 5 列 × 2 行排布，导航用简化的小尺寸图形。 */
+        .home-icon {
+            display: block;
+            flex: none;
+            width: 22px;
+            height: 22px;
+            background: url("home-icons.svg") no-repeat 0 0 / 500% 200%;
+        }
+        .icon-book     { background-position:  25%   0%; }
+        .icon-flower   { background-position:  50%   0%; }
+        .icon-palette  { background-position:  75%   0%; }
+        .icon-pendulum { background-position: 100%   0%; }
+        .icon-guitar   { background-position:   0% 100%; }
+        .icon-gamepad  { background-position:  25% 100%; }
+        .icon-tomato   { background-position:  50% 100%; }
+        .icon-chart    { background-position:  75% 100%; }
+        .icon-tv       { background-position: 100% 100%; }
+        .card .home-icon {
+            width: 46px;
+            height: 46px;
+            margin: -3px 0 8px -3px;
+            filter: drop-shadow(0 3px 5px #19143942);
+        }
         .card h3 { font-size: 17px; font-weight: 600; color: #e0d0e8; margin-bottom: 4px; }
         .card p  { font-size: 13px; color: #8a7aaa; line-height: 1.6; }
 
@@ -342,9 +368,9 @@
         </header>
 
         <nav class="tabs" id="tabs">
-            <button class="tab-btn active" data-tab="tools">🧰 常用工具</button>
-            <button class="tab-btn" data-tab="study">📚 学习空间</button>
-            <button class="tab-btn" data-tab="about">🌸 关于</button>
+            <button class="tab-btn active" data-tab="tools"><span class="home-icon icon-tools" aria-hidden="true"></span>常用工具</button>
+            <button class="tab-btn" data-tab="study"><span class="home-icon icon-book" aria-hidden="true"></span>学习空间</button>
+            <button class="tab-btn" data-tab="about"><span class="home-icon icon-flower" aria-hidden="true"></span>关于</button>
         </nav>
 
         <section class="tab-content active" id="tab-tools"><div class="grid" id="tools-grid"></div></section>
@@ -370,28 +396,28 @@
         //  数据
         // ================================================================
         const tools = [
-            { icon: '🎨', name: 'Canva',           desc: '在线设计工具',        url: 'https://www.canva.com' },
-            { icon: '🕰️', name: '时光摆',          desc: '桌面双摆模拟器',     url: 'pendulum.html' },
-            { icon: '🎸', name: '吉他谱',           desc: '智能扒谱 · 自编曲谱 · 节奏工作台', url: 'guitar.html' },
-            { icon: '🎮', name: '小游戏',           desc: '2048 · 扫雷 · 贪吃蛇 · Flappy Bird', url: 'games.html' },
+            { icon: 'palette',   name: 'Canva',           desc: '在线设计工具',        url: 'https://www.canva.com' },
+            { icon: 'pendulum',  name: '时光摆',          desc: '桌面双摆模拟器',     url: 'pendulum.html' },
+            { icon: 'guitar',    name: '吉他谱',           desc: '智能扒谱 · 自编曲谱 · 节奏工作台', url: 'guitar.html' },
+            { icon: 'gamepad',   name: '小游戏',           desc: '2048 · 扫雷 · 贪吃蛇 · Flappy Bird', url: 'games.html' },
         ];
         const study = [
-            { icon: '🍅', name: '番茄钟',          desc: '专注计时 · 提高效率', url: 'pomodoro.html' },
-            { icon: '📊', name: 'Kaggle',          desc: '数据科学 & 机器学习',  url: 'https://www.kaggle.com' },
-            { icon: '📺', name: 'Bilibili',        desc: '视频学习平台',         url: 'https://www.bilibili.com' },
+            { icon: 'tomato',    name: '番茄钟',          desc: '专注计时 · 提高效率', url: 'pomodoro.html' },
+            { icon: 'chart',     name: 'Kaggle',          desc: '数据科学 & 机器学习',  url: 'https://www.kaggle.com' },
+            { icon: 'tv',        name: 'Bilibili',        desc: '视频学习平台',         url: 'https://www.bilibili.com' },
         ];
 
         function renderCards(id, data) {
             const g = document.getElementById(id);
             if (!data || !data.length) {
-                g.innerHTML = '<div class="empty-state" style="text-align:center;padding:60px 0;color:#6a5a80"><div style="font-size:48px;margin-bottom:12px">🌸</div><p>还没有内容～</p></div>';
+                g.innerHTML = '<div class="empty-state" style="text-align:center;padding:60px 0;color:#6a5a80"><span class="home-icon icon-flower" aria-hidden="true" style="width:48px;height:48px;margin:0 auto 12px"></span><p>还没有内容～</p></div>';
                 return;
             }
             g.innerHTML = data.map(d => {
                 const isExt = /^https?:\/\//.test(d.url);
                 const target = isExt ? ' target="_blank" rel="noopener"' : '';
                 return `<a href="${d.url}"${target} class="card" tabindex="0" role="button" style="text-decoration:none;color:inherit">
-                    <div class="icon">${d.icon}</div>
+                    <span class="home-icon icon-${d.icon}" aria-hidden="true"></span>
                     <h3>${d.name}</h3>
                     <p>${d.desc}</p>
                 </a>`;

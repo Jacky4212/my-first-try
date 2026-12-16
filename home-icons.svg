@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 128" stroke-linecap="round" stroke-linejoin="round">
+  <title>双鱼小栈 · 主页图标</title>
+  <defs>
+    <linearGradient id="rose" x2=".3" y2="1">
+      <stop stop-color="#ffe4cf"/><stop offset=".45" stop-color="#ff96b7"/><stop offset="1" stop-color="#e863a0"/>
+    </linearGradient>
+    <linearGradient id="shell" x2=".7" y2="1">
+      <stop stop-color="#f6f5ff"/><stop offset=".5" stop-color="#c7c0ff"/><stop offset="1" stop-color="#9580ed"/>
+    </linearGradient>
+    <linearGradient id="aqua" x2=".65" y2="1">
+      <stop stop-color="#e6fff9"/><stop offset=".52" stop-color="#77e9e0"/><stop offset="1" stop-color="#549cda"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".45" y2="1">
+      <stop stop-color="#fff9d1"/><stop offset=".5" stop-color="#ffd28c"/><stop offset="1" stop-color="#f08c75"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".7" y2="1">
+      <stop stop-color="#4e518d"/><stop offset="1" stop-color="#342757"/>
+    </linearGradient>
+    <path id="star" d="M0-7Q1-1 6 0Q1 1 0 7Q-1 1-6 0Q-1-1 0-7Z"/>
+  </defs>
+
+  <!-- 常用工具 -->
+  <g>
+    <path d="M20 20V14Q20 8 26 8H38Q44 8 44 14V20" fill="none" stroke="#ffe1e7" stroke-width="5"/>
+    <rect x="5" y="17" width="54" height="40" rx="8" fill="#b04b88"/>
+    <rect x="5" y="16" width="54" height="37" rx="7" fill="url(#rose)" stroke="#ffcedb" stroke-width="2"/>
+    <path d="M5 30Q32 42 59 30" fill="none" stroke="#9b4378" stroke-width="4"/>
+    <path d="M11 22H26" stroke="#fff8eb" stroke-width="2.7"/>
+    <rect x="24" y="28" width="16" height="16" rx="4.5" fill="#763e72"/>
+    <use href="#star" transform="translate(32 36) scale(1.18)" fill="#fff0b1"/>
+  </g>
+
+  <!-- 学习空间 -->
+  <g transform="translate(64)">
+    <path d="M3 20Q21 17 32 26Q43 17 61 20V54Q44 51 32 59Q20 51 3 54Z" fill="#8e89e3"/>
+    <path d="M4 17Q20 15 32 25Q44 15 60 17V50Q43 48 32 55Q21 48 4 50Z" fill="#60c8e8" stroke="#b7eaff" stroke-width="2"/>
+    <path d="M9 12Q20 12 32 21V50Q21 43 9 44Z" fill="#edfaff"/>
+    <path d="M55 12Q44 12 32 21V50Q43 43 55 44Z" fill="url(#aqua)"/>
+    <path d="M43 16L50 14V36L46 33L43 38Z" fill="#ff91ad"/>
+    <path d="M15 24L24 27M15 32L23 35" stroke="#84accf" stroke-width="2.4"/>
+    <use href="#star" transform="translate(32 11) scale(1.12)" fill="#ffdf93"/>
+  </g>
+
+  <!-- 关于 -->
+  <g transform="translate(160 31.5) rotate(-10) scale(.95)">
+    <defs>
+      <path id="petal" d="M0 0L-9-12.4C-15-22-7-34 0-25C7-34 15-22 9-12.4Z"/>
+      <g id="sakura">
+        <use href="#petal"/>
+        <use href="#petal" transform="rotate(72)"/>
+        <use href="#petal" transform="rotate(144)"/>
+        <use href="#petal" transform="rotate(216)"/>
+        <use href="#petal" transform="rotate(288)"/>
+      </g>
+    </defs>
+    <use href="#sakura" y="2.5" fill="#b74f89" stroke="#b74f89" stroke-width="1.8"/>
+    <use href="#sakura" fill="url(#rose)" stroke="#ffd0df" stroke-width="1.5"/>
+    <circle r="10.5" fill="#d45083"/>
+    <use href="#star" transform="rotate(10) scale(1.55)" fill="#fff1a6"/>
+  </g>
+
+  <!-- Canva -->
+  <g transform="translate(192)">
+    <path d="M32 10C15 10 4 21 4 36C4 51 18 60 32 59C45 58 42 48 43 44C44 39 58 42 58 31C58 21 46 10 32 10Z" fill="#6465b0"/>
+    <path d="M32 6C15 6 4 17 4 32C4 47 18 56 32 55C45 54 42 44 43 40C44 35 58 38 58 27C58 17 46 6 32 6Z" fill="url(#aqua)" stroke="#d3fff3" stroke-width="1.6"/>
+    <path d="M8 29Q10 15 27 10" fill="none" stroke="white" stroke-width="2" opacity=".85"/>
+    <g stroke="#fff6eb" stroke-width="1.1">
+      <circle cx="31" cy="16" r="5.3" fill="#ff7594"/>
+      <circle cx="17.7" cy="22.8" r="5.1" fill="#ffba58"/>
+      <circle cx="15.6" cy="37" r="4.9" fill="#7567dc"/>
+    </g>
+    <ellipse cx="28" cy="44.5" rx="4.5" ry="3.6" fill="#364374" stroke="#b7eff7" stroke-width="1.4"/>
+    <g transform="translate(43 33) rotate(28)">
+      <path d="M-4-3H4L2 26Q0 33-2 26Z" fill="url(#gold)" stroke="#a3527b" stroke-width="1.6"/>
+      <path d="M-4-10C-11-19 2-23 2-31C11-20 8-14 4-10Z" fill="url(#rose)" stroke="#ffe3f2" stroke-width="1.5"/>
+      <path d="M-2-15Q-4-18 1-22" stroke="#ffeeef" fill="none" stroke-width="1.8"/>
+      <rect x="-5" y="-11" width="10" height="10" rx="2" fill="url(#ink)" stroke="#dcd7ff" stroke-width="1.4"/>
+      <path d="M-4-5H4" stroke="#aca5f6" stroke-width="2"/>
+    </g>
+    <use href="#star" x="8" y="10" fill="#ffe7a6"/>
+  </g>
+
+  <!-- 时光摆 -->
+  <g transform="translate(256)">
+    <path d="M9 42Q24 67 53 49" fill="none" stroke="#ffd8a8" stroke-dasharray="2 5" stroke-width="2.1"/>
+    <path d="M30 37L43 53" stroke="#ffcc8a" stroke-width="4.3"/>
+    <circle cx="43" cy="53" r="7.8" fill="#bc597e"/>
+    <circle cx="43" cy="51" r="7.3" fill="url(#gold)" stroke="#fff0ba" stroke-width="1.7"/>
+    <path d="M39 50L41 48" stroke="#fff5d2" stroke-width="2.4"/>
+    <circle cx="29" cy="25.5" r="20.5" fill="#b75c81"/>
+    <circle cx="29" cy="23" r="20" fill="url(#gold)" stroke="#fff0c8" stroke-width="1.7"/>
+    <circle cx="29" cy="23" r="15.5" fill="#fff5de" stroke="#c77184" stroke-width="1.6"/>
+    <path d="M29 11V13M17 23H19M29 35V33M41 23H39" stroke="#df8a82" stroke-width="2.3"/>
+    <path d="M22 18L29 23L36 15" stroke="#52447b" stroke-width="3.1" fill="none"/>
+    <circle cx="29" cy="23" r="2.7" fill="#f68794"/>
+    <use href="#star" fill="#ffeea4" x="54" y="11"/>
+    <path d="M53 36L55 32M49 41L51 39" stroke="#fee7b0" stroke-width="1.8"/>
+  </g>
+
+  <!-- 吉他谱 -->
+  <g transform="translate(0 64)">
+    <use href="#star" x="13" y="14" fill="#ffdf89"/>
+    <use href="#star" transform="translate(50 44) scale(.65)" fill="#ffe5ef"/>
+    <g transform="translate(33.5 31) rotate(42) scale(.93)">
+      <defs><path id="body" d="M0-6C-11-7-15-1-11 7C-9 12-16 13-16 21C-16 38 16 38 16 21C16 13 9 12 11 7C15-1 11-7 0-6Z"/></defs>
+      <use href="#body" x="2" y="2" fill="#b1518d"/>
+      <use href="#body" fill="url(#rose)" stroke="#ffdfc9" stroke-width="1.8"/>
+      <path d="M-12 19Q-15 25-7 29" stroke="#ffe4e3" stroke-width="2.2" fill="none"/>
+      <path d="M-3.4-25H3.4L4.4 6H-4.4Z" fill="url(#ink)" stroke="#ffcfaa" stroke-width="1.5"/>
+      <path d="M-2.8-19H2.8M-3-13H3M-3-7H3M-3.5-1H3.5" stroke="#f1bcdf" stroke-width="1.4"/>
+      <path d="M-6-32H6M-6-27H6" stroke="#ffe5a7" stroke-width="3"/>
+      <path d="M-3-23L-4-34Q0-37 4-34L3-23Z" fill="#ef8da8" stroke="#ffe2b2" stroke-width="1.8"/>
+      <circle cy="11" r="7.4" fill="url(#ink)" stroke="#ffe7af" stroke-width="2.2"/>
+      <rect x="-7" y="22" width="14" height="3.6" rx="1.8" fill="#6c3a71"/>
+      <path d="M-1.3 3V23M1.3 3V23" stroke="#ffe2cb" stroke-width="1.1"/>
+    </g>
+  </g>
+
+  <!-- 小游戏 -->
+  <g transform="translate(64 64)">
+    <g transform="translate(.4 .8) scale(.95) rotate(-7 32 34)">
+      <path d="M13 19Q15 10 24 13L25 20M40 19L41 13Q51 12 52 20" fill="#ab97f9" stroke="#d3c5ff" stroke-width="1.5"/>
+      <defs><path id="gamepad" d="M20 16Q32 19 44 16C55 14 58 26 61 43C63 56 54 59 47 51L40 43H24L17 51C10 59 1 56 3 43C6 26 9 14 20 16Z"/></defs>
+      <use href="#gamepad" y="4" fill="#6754af"/>
+      <use href="#gamepad" fill="url(#shell)" stroke="#e0dbff" stroke-width="1.7"/>
+      <path d="M10 27Q12 19 19 20M23 20L27 21" fill="none" stroke="#fffaff" stroke-width="1.8"/>
+      <path d="M16.5 24H22V29H27V34.5H22V39.5H16.5V34.5H11.5V29H16.5Z" fill="url(#ink)" stroke="#f6e9ff" stroke-width="1.2"/>
+      <g stroke="#7155a4" stroke-width="1.3">
+        <circle cx="46" cy="24" r="3.2" fill="#ffda8a"/>
+        <circle cx="39.5" cy="30.3" r="3.2" fill="#77d9ff"/>
+        <circle cx="46" cy="36.6" r="3.2" fill="#70f1cd"/>
+        <circle cx="52.5" cy="30.3" r="3.2" fill="#ff7aa4"/>
+      </g>
+      <path d="M29 37H34" stroke="#6b599f" stroke-width="2.8"/>
+    </g>
+    <use href="#star" x="12" y="10" fill="#fff0ad"/>
+  </g>
+
+  <!-- 番茄钟 -->
+  <g transform="translate(128 64)">
+    <defs>
+      <linearGradient id="berry" x2=".44" y2="1">
+        <stop stop-color="#ffcc9c"/><stop offset=".55" stop-color="#ff7c83"/><stop offset="1" stop-color="#f1527a"/>
+      </linearGradient>
+    </defs>
+    <path d="M32 18C13 10 3 22 6 40C8 55 20 63 32 60C44 63 56 55 58 40C61 22 51 10 32 18Z" fill="#a84478"/>
+    <path d="M32 15C13 7 3 19 6 37C8 52 20 60 32 57C44 60 56 52 58 37C61 19 51 7 32 15Z" fill="url(#berry)" stroke="#ffb9b5" stroke-width="1.8"/>
+    <path d="M11 31Q11 22 19 19" fill="none" stroke="#ffebd6" stroke-width="2.8"/>
+    <path d="M32 15Q30 8 36 5" fill="none" stroke="#79e2bd" stroke-width="4"/>
+    <path d="M32 14Q39 7 48 10Q44 16 37 16Q41 18 42 22Q34 22 30 17Q25 20 20 19L24 15Q18 14 16 9Q24 7 32 14Z" fill="#77e7bd" stroke="#c4ffcf" stroke-width="1.3"/>
+    <path d="M19 43A15.2 15.2 0 1 0 19 28" fill="none" stroke="#bd476b" stroke-width="5"/>
+    <path d="M19 42A15.2 15.2 0 1 0 19 27" fill="none" stroke="#fff4d9" stroke-width="3.5"/>
+    <path d="M17 34.5H19M32 35L39 28" stroke="#fff5d8" stroke-width="3.5"/>
+    <circle cx="32" cy="35" r="3.5" fill="#ffedf2"/>
+    <use href="#star" x="55" y="13" fill="#ffeeab"/>
+  </g>
+
+  <!-- Kaggle -->
+  <g transform="translate(192 67)">
+    <rect x="4" y="53" width="56" height="5" rx="2.5" fill="#7773c7"/>
+    <rect x="8" y="36" width="12" height="17" rx="3" fill="url(#shell)" stroke="#e4dfff" stroke-width="1.4"/>
+    <rect x="26" y="29" width="12" height="24" rx="3" fill="url(#rose)" stroke="#ffd8de" stroke-width="1.4"/>
+    <rect x="44" y="20" width="12" height="33" rx="3" fill="url(#aqua)" stroke="#bffff3" stroke-width="1.4"/>
+    <path d="M6 53H58" stroke="#d5dbff" stroke-width="3.2"/>
+    <path d="M11 40V44M29 33V38M47 24V30" stroke="#fff" stroke-width="1.6" opacity=".8"/>
+    <path d="M8 28L23 15L34 20L51 9" fill="none" stroke="#ffe1a4" stroke-width="2.9"/>
+    <g fill="#fff5c9" stroke="#ffa57c" stroke-width="1.2">
+      <circle cx="8" cy="28" r="3.4"/><circle cx="23" cy="15" r="3.4"/><circle cx="34" cy="20" r="3.4"/>
+    </g>
+    <use href="#star" transform="translate(52 9) scale(1.16)" fill="#fff3b4" stroke="#ffce82" stroke-width="1"/>
+  </g>
+
+  <!-- Bilibili -->
+  <g transform="translate(256 64)">
+    <path d="M19 6L30 18H34L45 6" stroke="#ffbdd7" stroke-width="4.5" fill="none"/>
+    <path d="M15 52V57M49 52V57" stroke="#bd649c" stroke-width="7"/>
+    <rect x="5" y="18" width="54" height="38" rx="10" fill="#a44e8c"/>
+    <rect x="5" y="15" width="54" height="38" rx="10" fill="url(#rose)" stroke="#ffd1dc" stroke-width="1.8"/>
+    <rect x="11" y="21" width="42" height="26" rx="6" fill="url(#ink)" stroke="#fff0f7" stroke-width="1.8"/>
+    <path d="M15 27Q15 24 20 24H29L15 37Z" fill="#afbeff" opacity=".18"/>
+    <path d="M18 33L24 30M40 30L46 33" stroke="#d5f8ff" stroke-width="3.3"/>
+    <path d="M26 37Q29 42 32 37Q35 42 38 37" fill="none" stroke="#fff4df" stroke-width="2.5"/>
+    <use href="#star" x="54" y="12" fill="#ffeda2"/>
+  </g>
+</svg>
