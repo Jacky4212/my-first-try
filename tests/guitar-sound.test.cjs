@@ -106,6 +106,40 @@ test('the release is continuous, falls progressively and never jumps up after se
   }
 });
 
+test('ringing strings and piano notes reach the release without an instantaneous gain change',()=>{
+  for(const [level,support,hold,fade] of [
+    [.47,1.03,.37,.078], // A2, picked again before the next support point
+    [.41,.50,.74,.37],
+    [.37,.21,2.5,2.55], // final gentle downstroke
+    [2.1,.48,60/70/4,.135], // sixteenth-note piano
+    [1.4,.46,.41,.09],
+    [.3,0,.022,.068]
+  ]){
+    for(const skip of [0,hold*.62,hold-.001,hold+fade*.6]){
+      const points=[];
+      const gain={
+        setValueAtTime:(value,time)=>points.push({kind:'step',value,time}),
+        linearRampToValueAtTime:(value,time)=>points.push({kind:'ramp',value,time})
+      };
+      const at=8.5;
+      S.applyGain(gain,at,level,hold,fade,skip,support);
+      assert.deepEqual(points[0],{kind:'step',value:0,time:at});
+      for(let i=1;i<points.length;i++){
+        assert.equal(points[i].kind,'ramp');
+        assert.ok(points[i].time>points[i-1].time);
+        assert.ok(points[i].value>=0);
+      }
+      const stop=points.at(-1);
+      assert.ok(Math.abs(stop.time-(at+hold+fade-skip))<1e-9 && stop.value<1e-8);
+      if(!skip){
+        const peak=points.find(p=>Math.abs(p.time-(at+hold))<1e-9);
+        const expected=level*(1+support*(1-Math.exp(-hold/(support>.6 ? .46 : .295))));
+        assert.ok(Math.abs(peak.value-expected)<1e-9);
+      }
+    }
+  }
+});
+
 test('the short stereo room has no direct tap or steady noise floor',()=>{
   for (const sr of [44100,48000]) {
     const room=S.room(context(sr));
@@ -285,6 +319,36 @@ test('opening the guitar editor and playing share one fetch and reuse verified b
   assert.deepEqual([...disk.keys()],[sample]);
   const reopened=S.sampleStore({open,request:()=>assert.fail('unexpected network request')});
   assert.equal(await reopened.decode(decoder,sample),37);
+});
+
+test('background instruments fetch together but decode one at a time without blocking foreground audio',async()=>{
+  const downloads=[],started=[];
+  const store=S.sampleStore({open:async()=>null,request:async url=>{
+    downloads.push(url);
+    return {ok:true,arrayBuffer:async()=>Uint8Array.of(Number(url)).buffer};
+  }});
+  let done,begin;
+  const first=new Promise(resolve=>{begin=resolve;});
+  const ctx={decodeAudioData:async bytes=>{
+    const id=new Uint8Array(bytes)[0];
+    started.push(id);
+    if(id===1){
+      begin();
+      await new Promise(resolve=>{done=resolve;});
+      throw Object.assign(Error('decoder timeout'),{name:'TimeoutError'});
+    }
+    return id;
+  }};
+  const a=store.decode(ctx,'1',{background:true});
+  const b=store.decode(ctx,'2',{background:true});
+  await first;
+  assert.equal(await store.decode(ctx,'3'),3);
+  assert.deepEqual(downloads,['1','2','3']);
+  assert.deepEqual(started,[1,3]);
+  done();
+  await assert.rejects(a,/timeout/);
+  assert.equal(await b,2);
+  assert.deepEqual(started,[1,3,2]);
 });
 
 test('an unreadable cached take is reloaded only once, and a full cache does not block audio',async()=>{

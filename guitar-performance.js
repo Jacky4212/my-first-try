@@ -73,7 +73,7 @@ const GuitarPerformance = (()=>{
       while(tasks.length && active<3){
         const {path,ctx,install,cached}=tasks.shift();
         active++;
-        store.decode(ctx,path,{cacheOnly:cached && conserve()}).then(take=>{
+        store.decode(ctx,path,{cacheOnly:cached && conserve(),background:true}).then(take=>{
           install(take);
           full.add(path);
           retry.delete(path);

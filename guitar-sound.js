@@ -42,14 +42,25 @@ const GuitarSound = (() => {
       }
       return files.get(url);
     }
-    async function decode(ctx,url,{cacheOnly=false}={}) {
+    // Keep downloads concurrent, but avoid several long MP3s being decoded
+    // at once while a phone is already rendering both instruments. The two
+    // small startup banks and foreground fallbacks never wait on this queue.
+    let decodeTail=Promise.resolve();
+    function decodeTake(ctx,bytes,background){
+      const start=()=>ctx.decodeAudioData(bytes.slice(0));
+      if(!background)return start();
+      const take=decodeTail.then(start);
+      decodeTail=take.then(()=>{},()=>{});
+      return take;
+    }
+    async function decode(ctx,url,{cacheOnly=false,background=false}={}) {
       // A click can coincide with the failure of a background fetch. Retry
       // only the unavailable take, not every recording in the bank.
       for (let attempt=0;attempt<2;attempt++) {
         let file;
         try {
           file=await get(url,attempt>0,cacheOnly);
-          const buffer=await ctx.decodeAudioData(file.bytes.slice(0));
+          const buffer=await decodeTake(ctx,file.bytes,background);
           if (file.cache) {
             const cache=file.cache;
             file.cache=null;
@@ -140,7 +151,9 @@ const GuitarSound = (() => {
     if (support) for (const t of [.06,.18,.38,.78,1.3]) {
       if (from<t && t<hold) gain.linearRampToValueAtTime(body(t),at+t-skip);
     }
-    if (from<hold) gain.setValueAtTime(body(hold),at+hold-skip);
+    // The string or piano is still vibrating here. A step to the final
+    // sustain gain injects a short click at the start of every release.
+    if (from<hold) gain.linearRampToValueAtTime(body(hold),at+hold-skip);
     for (let i=1;i<=14;i++) {
       const t=hold+fade*i/14;
       if (t>from) gain.linearRampToValueAtTime(body(hold)*amplitude(t,hold,fade),at+(t-skip));

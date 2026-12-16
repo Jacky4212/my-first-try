@@ -682,8 +682,8 @@
 <script src="guitar-library.js?v=20261214i"></script>
 <script src="guitar-examples.js?v=20261216a"></script>
 <script src="guitar-rhythms.js?v=20261215e"></script>
-<script src="guitar-sound.js?v=20261216a"></script>
-<script src="guitar-performance.js?v=20261216a"></script>
+<script src="guitar-sound.js?v=20261216b"></script>
+<script src="guitar-performance.js?v=20261216b"></script>
 <script src="guitar-parts.js?v=20261215h"></script>
 <script src="guitar-player.js?v=20261215h"></script>
 <script src="guitar-tab.js?v=20261215h"></script>
@@ -766,7 +766,7 @@ const publishedExamples=typeof GuitarExamples==='undefined' ? [] : GuitarExample
 const sharedScores=publishedExamples.map(example=>({
   id:example.slug,example,title:example.sheet.title,artist:example.sheet.artist,piano:!!example.sheet.lead?.notes?.length
 }));
-const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261216a';
+const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261216b';
 var homeSheets=[];
 function refreshHomeSheets(){
   homeSheets=Object.values(ctLoadAll()).filter(t=>t.listed===true)

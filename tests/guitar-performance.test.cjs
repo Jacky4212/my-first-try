@@ -93,7 +93,7 @@ test('a slow cache and an unavailable network do not delay warm-up, pause or see
 
 test('lazy full recordings are bounded, deduplicated, and cannot cut a playing note',async()=>{
   const tasks=[];
-  const store={decode:(_,url)=>new Promise((resolve,reject)=>tasks.push({url,resolve,reject}))};
+  const store={decode:(_,url,options)=>new Promise((resolve,reject)=>tasks.push({url,resolve,reject,options}))};
   const loader=instrumentFixture().start({base:'../',store});
   const g=await loader.load('guitar'),p=await loader.load('piano');
   assert.equal(tasks.length,0);
@@ -102,6 +102,7 @@ test('lazy full recordings are bounded, deduplicated, and cannot cut a playing n
   p.prepare(0);
   assert.equal(tasks.length,3);
   assert.equal(tasks[0].url,'../guitar-samples/E2.mp3');
+  assert.ok(tasks.every(item=>item.options.background));
   const full={id:42};
   tasks[0].resolve(full);
   await pump();
