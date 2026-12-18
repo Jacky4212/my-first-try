@@ -115,11 +115,10 @@ body button:has(.gi) { align-items:center; }
 .studio-banner a:hover { color:white; }
 .studio-banner a:focus-visible { outline-color: white; }
 .studio-banner a .gi { width:18px; }
-.studio-banner h1 { font: 680 clamp(44px, 5vw, 57px)/1.24 var(--display); letter-spacing:.07em; margin:7px 0 8px; width:fit-content;
+.studio-banner h1 { font: 680 clamp(44px, 5vw, 57px)/1.24 var(--display); letter-spacing:.07em; margin:7px 0 0; width:fit-content;
   color:#f6afcf; background:var(--title-gradient); background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent;
 }
 @media (forced-colors:active) { .studio-banner h1 { -webkit-text-fill-color:currentColor; } }
-.studio-banner p { color:#dfd8ee; font-size:15px; letter-spacing:.04em; }
 .studio-tools {
   display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
   background:var(--glass); border:1px solid var(--glass-line); border-radius:18px;
@@ -222,7 +221,6 @@ body button:has(.gi) { align-items:center; }
   .studio-banner::before { width:63%; right:0; background-position:20% 50%; }
   .studio-banner a { font-size:13px; }
   .studio-banner h1 { margin:6px 0 0; font-size:39px; }
-  .studio-banner p { display:none; }
   .studio-tools { border-radius:16px; }
   .library-head { flex-direction:column-reverse; align-items:stretch; gap:5px; margin-bottom:10px; }
   .srch { width:100%; }
