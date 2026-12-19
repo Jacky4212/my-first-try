@@ -158,6 +158,30 @@ const GuitarPerformance = (()=>{
     return {load,warm};
   }
 
+  // Events are sorted latest first for same-string lookahead. Walk them
+  // forwards once to see which fingers stay in place across a chord change.
+  // Never write the inferred hand movements back into a saved score.
+  function frettingHand(events) {
+    const ringing=new Map();
+    for (let i=events.length-1;i>=0;i--) {
+      const event=events[i],{note,beat}=event;
+      if (note.grip) for (const [string,previous] of ringing) {
+        if (previous.beat>=beat) continue;
+        if (previous.note.fret!==note.grip[6-string]) {
+          previous.lift=beat;
+          ringing.delete(string);
+        } else if (beat<=previous.held+1e-6) {
+          previous.held=Math.max(previous.held,beat+note.duration);
+        }
+      }
+      if (note.muted || note.fret==null) ringing.delete(note.string);
+      else {
+        event.held=beat+note.duration;
+        ringing.set(note.string,event);
+      }
+    }
+  }
+
   // Both interactive pages build the very same note envelopes. Beat times
   // stay independent of decoding, display refreshes and the selected tempo.
   function voices(ctx,{graph,samples,piano,clock,spb,scoreEnd,meter=4,
@@ -165,38 +189,55 @@ const GuitarPerformance = (()=>{
     const queue=[];
     let ringingUntil=0;
     function guitar(sourceBars, startBar=0){
-      const events=[];
-      sourceBars.forEach((bar,i)=>{
-        for (const note of bar.notes) events.push({note,beat:(startBar+i)*meter+note.beat});
+      if (!sourceBars.length) return;
+      const events=[],picks=new Map(),rests=[];
+      const edge=loop ? (startBar+sourceBars.length)*meter : right;
+      // The workbench may change the next bar while playing. Use one bar
+      // of lookahead for finger lifts, rests and returning picks only.
+      const bars=loop ? [...sourceBars,loop.bar(startBar+sourceBars.length)] : sourceBars;
+      const through=loop ? edge+meter : right;
+      bars.forEach((bar,i)=>{
+        const start=(startBar+i)*meter;
+        for (const rest of bar.rests || []) if (start+rest<through) rests.push(start+rest);
+        for (const source of bar.notes) {
+          const note=source.playString ? {...source,string:source.playString} : source;
+          const beat=start+note.beat;
+          if (beat>=through || !(note.duration>0)) continue;
+          events.push({note,beat});
+          if (note.muteAll) rests.push(beat);
+          if (beat<edge && !note.strum && !note.muted) {
+            picks.set(beat,(picks.get(beat) || 0)+1);
+          }
+        }
       });
       events.sort((a,b)=>b.beat-a.beat);
+      frettingHand(events);
+      rests.sort((a,b)=>a-b);
+      let silence=Infinity;
       const next=new Map();
-      const edge=loop ? (startBar+sourceBars.length)*meter : right;
       const looping=!!(loop || range);
-      if (loop && events.length) {
-        // The workbench schedules one bar at a time so a rhythm can be
-        // edited while it plays. Look ahead without scheduling that bar.
-        for (const note of loop.bar(startBar+sourceBars.length).notes) {
-          const beat=edge+note.beat;
-          if (beat<(next.get(note.string)?.beat ?? Infinity)) next.set(note.string,{beat,note});
-        }
-      }
       const lastBeat=events[0]?.beat;
       const lastStroke=lastBeat-(events[0]?.note.strokeOffset || 0);
       for (const event of events) {
         const {beat,note}=event;
-        if (beat>=edge || !(note.duration>0)) continue;
+        while (rests.at(-1)>beat) silence=rests.pop();
         const following=next.get(note.string);
-        const gap=(following?.beat ?? right)-beat;
+        const gap=(following?.beat ?? through)-beat;
         if (gap<=0) continue;
         next.set(note.string,event);
+        if (beat>=edge) continue;
         // A slow sweep can span hundreds of ms. Recognize all its strings
         // by their shared onset, including before a written rest.
         const lastBrush=note.gentle && !looping && Math.abs(beat-note.strokeOffset-lastStroke)<1e-6;
+        // A one-bar audition has no returning pick at the right boundary.
+        // Allow the normal release there, reserving the longer ending for
+        // the full score or a deliberately gentle final brush.
         const timing=GuitarSound.envelope(note,{
-          spb,gap:lastBrush && barPreview && !following ? Infinity : gap*spb,
+          spb,gap:barPreview && !looping && !following ? Infinity : gap*spb,
+          ring:note.fret===0 ? ((loop ? through : scoreEnd)-beat)*spb : ((event.held ?? beat)-beat)*spb,
+          lift:(Math.min(silence,event.lift ?? Infinity)-beat)*spb,
           nextPitch:following?.note.pitch,loop:looping,
-          final:lastBrush || (!looping && (beat+note.duration>=scoreEnd-.12 ||
+          final:lastBrush || (!barPreview && !looping && (beat+note.duration>=scoreEnd-.12 ||
             ((lastBeat-beat)*spb<.08 && note.trailingBeats>0)))
         });
         // Seeking into a new chord shouldn't retrigger the previous
@@ -205,7 +246,7 @@ const GuitarPerformance = (()=>{
         if (end<=left || (beat<left && (!resume || note.muted))) continue;
         queue.push({beat,end,startVoice(at=beat,skip=0) {
           const voice=GuitarSound.playString(ctx,graph,samples,note,clock()+at*spb,
-            skip*spb,beat,timing);
+            skip*spb,beat,timing,picks.get(beat));
           if (voice) ringingUntil=Math.max(ringingUntil,voice.end);
         }});
       }
@@ -223,6 +264,9 @@ const GuitarPerformance = (()=>{
         const note=GuitarSound.pianoNote(line,i,{
           capo,spb,length:(end-n.beat)*spb,strum:strumming.has(Math.floor(n.beat/meter))
         });
+        // A selected loop may end on the last key of the score. Its long
+        // final release would mask the first notes of the next pass.
+        if (range) note.fade=Math.min(note.fade,(right-end)*spb+.075);
         // A long guitar intro is useful download time, not a startup barrier.
         if(audible() && prepared.size<3 && !prepared.has(note.index)){
           prepared.add(note.index);

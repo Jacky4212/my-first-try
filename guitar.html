@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>吉他谱 - 双鱼小栈</title>
-<script async id="guitarStarter" src="guitar-start.js?v=20261216a" onerror="this.remove()"></script>
+<script async id="guitarStarter" src="guitar-start.js?v=20261220a" onerror="this.remove()"></script>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
 <link rel="stylesheet" href="guitar-studio.css?v=20261218a">
@@ -679,11 +679,11 @@
 </dialog>
 
 <script src="guitar-library.js?v=20261214i"></script>
-<script src="guitar-examples.js?v=20261216e"></script>
+<script src="guitar-examples.js?v=20261220a"></script>
 <script src="guitar-rhythms.js?v=20261215e"></script>
-<script src="guitar-sound.js?v=20261216b"></script>
-<script src="guitar-performance.js?v=20261216b"></script>
-<script src="guitar-parts.js?v=20261215h"></script>
+<script src="guitar-sound.js?v=20261220a"></script>
+<script src="guitar-performance.js?v=20261220a"></script>
+<script src="guitar-parts.js?v=20261220a"></script>
 <script src="guitar-player.js?v=20261215h"></script>
 <script src="guitar-tab.js?v=20261215h"></script>
 <script src="guitar-keys.js?v=20261215h"></script>
@@ -697,7 +697,7 @@
 <script src="guitar-transcriber/tab_renderer.js?v=20261215h"></script>
 <script src="guitar-tab-editor.js?v=20261216d"></script>
 <script src="guitar-tab-print.js?v=20261214j"></script>
-<script src="guitar-arranger.js?v=20261216a"></script>
+<script src="guitar-arranger.js?v=20261220a"></script>
 <script src="guitar-pdf.js?v=20261215d"></script>
 <script src="guitar-sheet.js?v=20261215d"></script>
 <script src="guitar-workbench.js?v=20261215h"></script>
@@ -765,7 +765,7 @@ const publishedExamples=typeof GuitarExamples==='undefined' ? [] : GuitarExample
 const sharedScores=publishedExamples.map(example=>({
   id:example.slug,example,title:example.sheet.title,artist:example.sheet.artist
 }));
-const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261216e';
+const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261220a';
 var homeSheets=[];
 function refreshHomeSheets(){
   homeSheets=Object.values(ctLoadAll()).filter(t=>t.listed===true)
@@ -2476,6 +2476,7 @@ function showScoreExamples(host,filter=''){
   const query=filter.trim().toLowerCase();
   host.replaceChildren();
   for(const example of publishedExamples){
+    if(!edit && example.original)continue;
     const {sheet,slug,description}=example;
     if(query && ![sheet.title,sheet.artist].some(s=>s.toLowerCase().includes(query)))continue;
     const item=document.createElement(edit?'button':'a');
@@ -3413,8 +3414,9 @@ function stopDraftAudio(){
   monitorVoices.clear();
 }
 async function hearDraftNote(single,shape,action,{beat=0,offset=0,span=1}={}){
+  if(single?.rest){stopDraftAudio();return;}
   if(draftActive || activeBarPreview)stopPlayback();
-  if(single?.rest || (!single && !shape))return;
+  if(!single && !shape)return;
   var request=++monitorRequest;
   try{
     if(!monitorCtx){
@@ -3426,16 +3428,25 @@ async function hearDraftNote(single,shape,action,{beat=0,offset=0,span=1}={}){
     const bank=await instruments.load('guitar',ctx);
     if(request!==monitorRequest || ctx!==monitorCtx)return;
     const capo=Number(ctECapo.value), tempo=draftBpm(), spb=60/tempo;
-    const notes=single?[{pitch:single.pitch+capo,beat:0,duration:1,string:0,velocity:90}]:
+    const finger=single && GuitarTab.locate(single.pitch);
+    const notes=single?[{pitch:single.pitch+capo,beat:0,duration:1,string:finger.strings[0],fret:finger.fret,velocity:90}]:
       GuitarParts.strokeNotes([{...(action||{symbol:'↓'}),beat:offset}],offset+span,shape.strings,capo,tempo);
     const start=ctx.currentTime+.009;
+    const {grip,muteAll}=notes[0] || {};
+    for(const [string,v] of monitorVoices){
+      if(v.end<=start)monitorVoices.delete(string);
+      else if(muteAll || (grip && grip[6-string]!==v.fret)){
+        v.damp(start);
+        monitorVoices.delete(string);
+      }
+    }
     for (const note of notes) {
       const previous=monitorVoices.get(note.string);
       const at=start+(note.beat-offset)*spb;
       if (previous && previous.end>at) previous.damp(at);
-      const timing=GuitarSound.envelope(note,{spb,preview:true});
-      const voice=GuitarSound.playString(ctx,monitorGraph,bank,note,at,0,beat+note.beat-offset,timing);
-      if (voice) monitorVoices.set(note.string,voice);
+      const timing=GuitarSound.envelope(note,{spb,preview:true,ring:note.fret===0?Infinity:0});
+      const voice=GuitarSound.playString(ctx,monitorGraph,bank,note,at,0,beat+note.beat-offset,timing,notes.length);
+      if (voice) monitorVoices.set(note.string,{...voice,fret:note.fret});
     }
   }catch(error){
     if(request===monitorRequest)ctAudioStatus.textContent='试听采样加载失败，请重试';
@@ -3462,7 +3473,8 @@ function auditionDraftBar(bar,tick,scope,lead=ctLead,solo=false){
     if(!notes.length && !melody.length){ctAudioStatus.textContent='没有可试听的音符';return;}
     const preview={index,scope,start:bar.beat+offset};
     ctAudioStatus.textContent='';
-    playTab({barPreview:preview,tempo,melody,solo,totalBeats:bar.duration-offset,bars:[{notes}]});
+    const rests=GuitarArranger.rests(bar.items,bar.beat+offset);
+    playTab({barPreview:preview,tempo,melody,solo,totalBeats:bar.duration-offset,bars:[{notes,rests}]});
   }catch(error){ctAudioStatus.textContent=error.message;}
 }
 function previewDraft(fromIndex){
@@ -3492,7 +3504,8 @@ function previewDraftBeat(value){
     }catch(error){ctAudioStatus.textContent=error.message;return;}
   }
   const melody=GuitarTranscription.leadFor(ctLead,capo,0,track.beats);
-  playTab({draft:true,tempo,melody,fromBeat:target,totalBeats:track.beats,bars:[{notes}],onBeat:showDraftCursor});
+  const rests=GuitarArranger.rests(items);
+  playTab({draft:true,tempo,melody,fromBeat:target,totalBeats:track.beats,bars:[{notes,rests}],onBeat:showDraftCursor});
 }
 
 function cueLead(play){

@@ -177,13 +177,19 @@ const GuitarParts = (() => {
       // sixteenth-note and compound-meter returns.
       const span=Math.min(end,attacks[i+1]?.beat ?? end)-onset;
       const velocity=action==='×'?48:up?63:onset===0?96:Number.isInteger(onset)?84:74;
+      // Record the fretting hand only at a new grip. A melody note on one
+      // string doesn't re-finger the other five. Frets are relative to capo.
+      const change=!previous || previous.barEnd<=onset || step.chord;
+      const grip=change && frets.some(f=>f!==0) ? frets : null;
       strings.forEach((string,k)=>{
         const j=6-string, fret=fretFor(step,string,frets);
         const delay=strum ? strumDelay(k,up,tempo,onset,gentle) : action==='×' ? k*.004*tempo/60 : 0;
         const beat=onset+Math.min(delay,span*k/strings.length);
         notes.push({beat,duration:action==='×'?Math.min(.085*tempo/60,end-beat):end-beat,
           trailingBeats,
-          pitch:tuning[j]+fret+Number(capo),string,strum,up,muted:action==='×',
+          pitch:tuning[j]+fret+Number(capo),string,fret,strum,up,muted:action==='×',
+          ...(k===0 && grip ? {grip} : {}),
+          ...(k===0 && action==='×' && !step.strings ? {muteAll:true} : {}),
           ...(gentle ? {gentle:true,strokeOffset:beat-onset} : {}),
           velocity:gentle ? Math.round(velocity*(.76-.014*k)) : velocity});
       });

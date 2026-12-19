@@ -19,6 +19,21 @@ function rms(data) {
   return Math.sqrt(sum/data.length);
 }
 
+test('the same take keeps its dynamics across scores, with a softer return and a supported A2',()=>{
+  const note=Object.freeze({...stroke,string:5,pitch:45,velocity:96});
+  const full=S.touch(note,2,45);
+  const soft=S.touch({...note,velocity:63,up:true},2,45);
+  assert.deepEqual(full,S.touch(note,2,45));
+  assert.ok(soft.level<full.level && soft.attack>full.attack);
+  assert.ok(full.level<S.touch(note,2,40).level && full.support>S.touch(note,2,40).support);
+  assert.equal(S.touch({...note,muted:true},2,45).support,0);
+  const pluck={...note,strum:false};
+  const single=S.touch(pluck,2,45),pinch=S.touch(pluck,2,45,3);
+  assert.ok(pinch.level<single.level && pinch.level*Math.sqrt(3)>single.level);
+  assert.equal(pinch.support,single.support);
+  assert.deepEqual(S.touch(note,2,45,3),full);
+});
+
 test('a gentle sweep is quieter and slower, keeping every pitch, beat, direction and following attack',()=>{
   const shape=[3,2,0,0,0,3];
   for(const symbol of ['↓','↑','⇓']) for(const bpm of [40,70,120,300]) for(const span of [1/12,.25,1,2]){
@@ -277,6 +292,19 @@ test('piano phrases separate repeated notes, connect legato, and lift the lead o
   assert.ok(Math.abs(20*Math.log10(note(2,true).level/note(2).level)-2.4)<1e-8);
 });
 
+test('piano release respects fast runs, consecutive rests, re-entry and the last key',()=>{
+  const first={pitch:60,beat:0,duration:1};
+  const play=(...line)=>S.pianoNote([first,...line],0,{capo:0,spb:.8,length:.8});
+  const next={pitch:62,beat:1,duration:1};
+  const rest={pitch:0,beat:1,duration:.25};
+  assert.ok(play({...next,duration:.125}).fade<play(next).fade);
+  const breath=play(rest,{...next,beat:1.25});
+  const pause=play(rest,{...rest,beat:1.25,duration:1},{...next,beat:2.25});
+  assert.ok(breath.fade<pause.fade && pause.fade<play().fade);
+  assert.deepEqual(play(rest),play());
+  assert.equal(breath.hold,first.duration*.8);
+});
+
 test('seeking into a piano note preserves sample age and fades before the recording ends',()=>{
   const record=[],start=[],stop=[];
   const gain={setValueAtTime:(v,t)=>record.push([v,t]),linearRampToValueAtTime:(v,t)=>record.push([v,t])};
@@ -291,9 +319,25 @@ test('seeking into a piano note preserves sample age and fades before the record
   assert.deepEqual(start,[[5,.635]]);
   assert.deepEqual(stop,[6.5]);
   assert.equal(record[0][0],0);
+  const release=record.slice(1).filter(([,t])=>t>6.15 && t<=6.4);
+  assert.ok(release.length>1 && release[0][0]>release.at(-1)[0]);
   assert.ok(record.at(-1)[0]<1e-8 && Math.abs(record.at(-1)[1]-6.5)<1e-8);
   assert.equal(play(2.1),5);
   assert.equal(start.length,1);
+});
+test('a transposed short guitar take reserves a gradual fade before its last frame',()=>{
+  const points=[],record=(v,t)=>points.push([v,t]);
+  const ctx={
+    createBufferSource:()=>({playbackRate:{},connect(){},start(){},stop(){}}),
+    createGain:()=>({gain:{setValueAtTime:record,linearRampToValueAtTime:record},connect(){}})
+  };
+  const bank=[{pitch:64,offset:.04,buffer:{duration:3.04}}];
+  const note={...stroke,string:1,pitch:76};
+  const voice=S.playString(ctx,{},bank,note,2,0,0,{hold:3,fade:1});
+  assert.equal(voice.end,3.5);
+  const tail=points.filter(([,t])=>t>3.18);
+  assert.ok(tail.length>5 && tail[0][0]>tail[1][0]);
+  assert.ok(tail.at(-1)[0]<1e-8 && tail.at(-1)[1]===voice.end);
 });
 const sample='guitar-samples/D3.mp3';
 const decoder={async decodeAudioData(bytes){

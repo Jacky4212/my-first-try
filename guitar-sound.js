@@ -80,36 +80,52 @@ const GuitarSound = (() => {
     return {decode,cached,warm:url=>get(url).catch(()=>{})};
   }
 
-  // Keep the original close-miked instrument and its pick transient. Some
-  // recordings (especially A2) lose level much faster than E2 and D3.
-  // Support the body of those notes, without repeating the attack.
-  function touch(note,beat,root) {
+  // Trim the pick (dB) separately from the body of each recorded string.
+  // A2 starts louder than its neighbours but loses its fundamental early.
+  // Key by the actual recording, including when using a capo.
+  const guitarTakes={
+    40:{trim:-.25,lift:.12}, 45:{trim:-1.85,lift:2.90,time:.64},
+    50:{trim:-.20,lift:.14}, 55:{trim:-1.50,lift:1.15},
+    59:{trim:-.80,lift:1.13},64:{trim: .25,lift:1.32},
+    69:{trim: .22,lift:1.52},74:{trim:-.20,lift:1.62}
+  };
+  function touch(note,beat,root,picks=1) {
     const velocity=note.velocity || 90;
     const pulse=1+.022*Math.sin(beat*4.237)+.012*Math.cos(beat*7.31+(note.string||0));
-    const fastDecay=root===45;
-    const level=velocity/180*pulse*(note.up ? 1.02 : note.strum ? .89 : .94)*(fastDecay ? .91 : 1);
-    const lift=fastDecay ? 1.03 : root===40 || root===50 ? .21 : .50;
-    const support=note.muted ? 0 : note.strum ? lift : lift*.61;
-    return {level,support};
+    const take=guitarTakes[root];
+    const accent=note.muted ? 0 : clamp((velocity-84)*.047,-1.25,.6);
+    // The pick glances off the later strings. A pinch has simultaneous
+    // attacks so share some of the emphasis among its fingers instead.
+    let trim=take?.trim ?? 0;
+    if (note.strum && !note.gentle && note.string) {
+      trim-=note.up ? .48*(note.string-1) : .28*(6-note.string);
+    } else if (!note.strum && !note.muted && picks>1) {
+      trim-=1.45*Math.log2(picks);
+    }
+    const soft=note.muted ? 0 : clamp((90-velocity)/28,0,1);
+    const level=velocity/180*pulse*(note.up ? 1.02 : note.strum ? .89 : .94)*
+      10**((trim+accent)/20);
+    const support=note.muted ? 0 : (take?.lift ?? .50)*(note.strum ? 1 : take ? .85 : .61);
+    return {level,support,attack:.002+soft*.004,time:take?.time};
   }
 
   // gap is the time to the next attack on THIS string. An unplayed
   // subdivision is never a note-off. A palm cut is a deliberate exception.
-  function envelope(note,{spb,gap=Infinity,nextPitch,final=false,loop=false,preview=false}) {
+  function envelope(note,{spb,gap=Infinity,nextPitch,ring=0,lift=Infinity,final=false,loop=false,preview=false}) {
     const bass=note.string>=4;
     const length=Math.max(.002,note.duration*spb);
     const empty=Math.max(0,note.trailingBeats||0)*spb;
     if (note.muted) return {hold:Math.min(.022,gap*.35),fade:Math.min(.068,gap*.8)};
     const common=nextPitch===note.pitch && gap-length<2*spb;
-    const extra=Math.min(empty*.23,.32);
+    const extra=Math.min(empty*.28,.45);
     let hold=length;
-    let fade=(bass ? .28 : .37)+extra;
+    let fade=(bass ? .46 : .53)+Math.min(.28,spb*.30)+extra;
     if (preview) {
       hold=note.strum ? 1.22 : 1.08;
       fade=bass ? 1.4 : 1.14;
     } else if (final && !loop) {
       hold=Math.max(length+.09,1.05)+extra;
-      fade=(bass ? 1.54 : 1.33)+extra;
+      fade=(bass ? 1.78 : 1.53)+extra;
     } else if (common) {
       hold+=Math.min(spb*.5,.35);
       fade+=.16;
@@ -121,30 +137,40 @@ const GuitarSound = (() => {
     if (note.gentle) {
       if (preview || (final && !loop)) {
         hold=preview ? 1.55 : Math.max(length+.2,1.55)+extra;
-        fade=(bass ? 2.55 : 2.16)+(preview ? 0 : extra);
+        fade=(bass ? 2.82 : 2.45)+(preview ? 0 : extra);
       } else fade+=.22;
     }
-    if (gap<=hold+.012) {
+    // Let the recording supply its own decay for a free string or a held
+    // common tone. A change of grip can stop a string without picking it.
+    if (ring>hold) hold=ring;
+    if (lift<gap) {
+      hold=Math.min(hold,lift);
+      fade=Math.min(fade,lift-hold+.095);
+    }
+    if (!Number.isFinite(gap)) return {hold,fade};
+    const damper=Math.min(common ? .09 : bass ? .074 : .060,Math.max(.012,gap*.42));
+    if (gap<=hold) {
       // Keep the original vibration until the pick returns, then damp the
       // old string under the new attack. No advance dip before the beat.
-      const fade=Math.min(bass ? .078 : .063,Math.max(.012,gap*.42));
-      return {hold:Math.max(0,gap-fade*.16),fade};
+      return {hold:Math.max(0,gap-damper*.14),fade:damper};
     }
-    return {hold,fade:Math.min(fade,gap-hold+.052)};
+    return {hold,fade:Math.min(fade,gap-hold+damper*.86)};
   }
 
   function amplitude(time,hold,fade) {
     const x=clamp((time-hold)/fade,0,1);
-    return Math.pow((1-x)*(1-x)*(1+2*x),1.42);
+    const smooth=(1-x)*(1-x)*(1+2*x);
+    // A light, lingering tail after the main release. Preserve the short
+    // damping curve for a returning pick, palm mute or repeated piano key.
+    if (fade<.12) return Math.pow(smooth,1.42);
+    return smooth*(.40+.60*Math.exp(-3.6*x*x));
   }
-  function applyGain(gain,at,level,hold,fade,skip,support=0) {
+  function applyGain(gain,at,level,hold,fade,skip,support=0,{time=support>.6 ? .46 : .295,attack=.002}={}) {
     // Resume at the sample's current age. Only ramp in for a few ms to
     // prevent a click when resuming in the middle of a waveform.
-    const ramp=Math.min(skip ? .007 : .002,(hold+fade-skip)*.35);
+    const ramp=Math.min(skip ? .007 : attack,(hold+fade-skip)*.35);
     const from=skip+ramp;
-    // The A2 recording loses much of its fundamental by half a second.
-    // Support it later than the other strings to avoid boosting its attack.
-    const time=support>.6 ? .46 : .295;
+    // Ease the compensation in after the attack. Stop adding gain at lift-off.
     const body=t=>level*(1+support*(1-Math.exp(-Math.min(hold,t)/time)));
     gain.setValueAtTime(0,at);
     gain.linearRampToValueAtTime(body(from)*amplitude(from,hold,fade),at+ramp);
@@ -158,6 +184,14 @@ const GuitarSound = (() => {
       const t=hold+fade*i/14;
       if (t>from) gain.linearRampToValueAtTime(body(hold)*amplitude(t,hold,fade),at+(t-skip));
     }
+  }
+
+  // High transpositions and the compact startup bank can run out of audio
+  // while the key is still held. Reserve part of the recording for release.
+  function fitRelease({hold,fade},limit) {
+    const end=Math.min(hold+fade,limit);
+    const release=hold>=limit ? Math.max(fade,.5) : fade;
+    return {end,hold:Math.min(hold,end-Math.min(release,end*.24,.82))};
   }
 
   const impulses=new Map();
@@ -248,14 +282,14 @@ const GuitarSound = (() => {
   // Each sampled key has its own lead-in, level trim (dB) and sustain
   // compensation. Keep the loading order and the playback data together.
   const pianoKeys = [
-    {pitch:51,name:'Ds3',offset:.009,trim:-.55,lift:.15},
-    {pitch:54,name:'Fs3',offset:.009,trim: .65,lift:.18},
-    {pitch:57,name:'A3', offset:.010,trim:1.95,lift:.20},
-    {pitch:60,name:'C4', offset:.010,trim:-1.05,lift:.46},
-    {pitch:63,name:'Ds4',offset:.009,trim: .28,lift:.48},
-    {pitch:66,name:'Fs4',offset:.011,trim: .35,lift:.40},
-    {pitch:69,name:'A4', offset:.008,trim:-.21,lift:.51},
-    {pitch:72,name:'C5', offset:.006,trim: .15,lift:.55}
+    {pitch:51,name:'Ds3',offset:.009,trim:-.55,lift:.22},
+    {pitch:54,name:'Fs3',offset:.009,trim: .65,lift:.26},
+    {pitch:57,name:'A3', offset:.010,trim:1.95,lift:.22},
+    {pitch:60,name:'C4', offset:.010,trim:-1.05,lift:.85},
+    {pitch:63,name:'Ds4',offset:.009,trim: .28,lift:1.10},
+    {pitch:66,name:'Fs4',offset:.011,trim: .35,lift:.78},
+    {pitch:69,name:'A4', offset:.008,trim:-.21,lift:1.50},
+    {pitch:72,name:'C5', offset:.006,trim: .15,lift:1.68}
   ];
   const pianoRoots=pianoKeys.map(k=>[k.pitch,k.name]);
 
@@ -306,29 +340,42 @@ const GuitarSound = (() => {
     const emphasis=!prev?.pitch ? .35 : short ? -1.15 :
       n.beat%2===0 ? .45 : n.beat%1===0 ? -.15 : -.65;
     const repeatTouch=prev?.pitch!==n.pitch ? 0 : melody[i-2]?.pitch===n.pitch ? .22 : -.7;
-    const touch=emphasis+repeatTouch;
-    const bridge=short ? Math.min(.135,spb*.19) : Math.min(.235,spb*.28);
+    const touch=emphasis*1.65+repeatTouch*1.2;
+    // Keep neighbouring keys connected, but avoid piling up tails under
+    // a quick run. A rest gives the dampers longer to settle.
+    const bridge=short ? Math.min(.17,spb*.23) : Math.min(.33,spb*.40);
+    let fade;
+    if (repeated) fade=Math.min(.096,length*.45);
+    else if (next?.pitch) fade=Math.min(bridge,.065+next.duration*spb*.86);
+    else {
+      let j=i+1;
+      while (j<melody.length && !melody[j].pitch) j++;
+      if (j===melody.length) fade=Math.min(1.4,.85+spb*.5);
+      else {
+        const gap=Math.max(0,melody[j].beat-n.beat-n.duration)*spb;
+        fade=Math.min(.84,.175+gap*.98);
+      }
+    }
     return {
       index:pianoKeys.indexOf(key), rate:2**((pitch-key.pitch)/12),
       offset:key.offset, lift:key.lift,
       level:10**((4.5+(strum?2.4:0)+touch+key.trim)/20),
       treble:-1.30+Math.min(.45,touch)*1.15,
       hold:length-(repeated?Math.min(.021,length*.085):0),
-      fade:repeated ? Math.min(.092,length*.45) : !next?.pitch ? Math.min(.56,spb*.70) : bridge
+      fade
     };
   }
 
   function playPiano(ctx,bus,bank,note,at,age) {
     const buffer=bank[note.index];
     const limit=(buffer.duration-note.offset)/note.rate;
-    const end=Math.min(note.hold+note.fade,limit);
+    const {hold,end}=fitRelease(note,limit);
     if (end-age<.002) return at;
-    const hold=end<note.hold+note.fade ? Math.min(note.hold,Math.max(0,end-.035)) : note.hold;
     const src=ctx.createBufferSource(), env=ctx.createGain();
     const touch=filter(ctx,'highshelf',2350,1,note.treble);
     src.buffer=buffer;
     src.playbackRate.value=note.rate;
-    applyGain(env.gain,at,note.level,hold,end-hold,age,note.lift);
+    applyGain(env.gain,at,note.level,hold,end-hold,age,note.lift,{time:.39});
     src.connect(touch); touch.connect(env); env.connect(bus);
     const stop=at+end-age;
     src.start(at,note.offset+age*note.rate);
@@ -385,11 +432,11 @@ const GuitarSound = (() => {
     return buf;
   }
 
-  function playString(ctx,graph,bank,note,at,skip,beat,timing) {
+  function playString(ctx,graph,bank,note,at,skip,beat,timing,picks=1) {
     const src=ctx.createBufferSource();
     let offset=0;
     const take=bank && nearest(bank,t=>Math.abs(t.pitch-note.pitch));
-    const {level,support}=touch(note,beat,take?.pitch);
+    const dynamics=touch(note,beat,take?.pitch,picks);
     if (take) {
       bank.prepare?.(bank.indexOf(take));
       src.buffer=take.buffer;
@@ -399,12 +446,10 @@ const GuitarSound = (() => {
       src.buffer=pluck(ctx,note.pitch);
     }
     const limit=(src.buffer.duration-offset)/src.playbackRate.value;
-    // A transposed high note can reach the end of its recording early.
-    const end=Math.min(timing.hold+timing.fade,limit);
+    const {hold,end}=fitRelease(timing,limit);
     if (end-skip<.002) return;
-    const hold=Math.min(timing.hold,Math.max(0,end-.045));
     const env=ctx.createGain();
-    applyGain(env.gain,at,level,hold,end-hold,skip,support);
+    applyGain(env.gain,at,dynamics.level,hold,end-hold,skip,dynamics.support,dynamics);
     let damp;
     if (note.muted) {
       damp=filter(ctx,'lowpass',1700,-1);

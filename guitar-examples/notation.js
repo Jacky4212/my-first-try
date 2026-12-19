@@ -5,7 +5,7 @@
 // another lyric. Bar lines split the printed tie, never the sounded note.
 const GuitarGuide=(()=>{
   function arrange(example){
-    const {sheet,turns}=example;
+    const {sheet,turns,tonic}=example;
     const music=GuitarArranger.music(sheet.music,()=>null);
     const score=GuitarArranger.parse(sheet.content);
     const track=GuitarArranger.timeline(score,music.byId(sheet.pattern),music.byName);
@@ -18,9 +18,11 @@ const GuitarGuide=(()=>{
       return {...n,syllable:text[word],turn:same.has(i)};
     });
     const audio=tempo=>bars.map(bar=>({
-      notes:GuitarArranger.barNotes(bar,Number(sheet.capo),tempo,music.chord)
+      notes:GuitarArranger.barNotes(bar,Number(sheet.capo),tempo,music.chord),
+      rests:GuitarArranger.rests(bar.items,bar.beat)
     }));
-    return {bars,lead,audio,beats:track.beats};
+    const sections=score.sections.map(section=>section.label);
+    return {bars,lead,audio,beats:track.beats,tonic,sections};
   }
 
   function melody(lead,start,end){
@@ -74,7 +76,7 @@ const GuitarGuide=(()=>{
 
   // All four tracks use the same beat-to-x mapping. Each track has its own
   // vertical origin, so scaling the staff also scales the fret hit areas.
-  function row({bars,lead},ids){
+  function row({bars,lead,tonic},ids){
     const first=bars[ids[0]],last=bars[ids.at(-1)];
     const start=first.beat,stop=last.beat+last.duration;
     const step=1015/(stop-start),unit=step/4;
@@ -120,15 +122,15 @@ const GuitarGuide=(()=>{
       const marks=melody(lead,beat,beat+duration);
       marks.forEach((n,i)=>{
         const xx=x(n.beat),len=n.duration*4;
-        const gap=n.pitch-56; // 1 = A-flat 3, displayed at concert pitch.
-        const digit=n.pitch?1+[0,2,4,5,7,9,11].indexOf((gap+12)%12):0;
+        const gap=n.pitch-tonic; // Numbered notation is relative to concert 1.
+        const digit=n.pitch?1+[0,2,4,5,7,9,11].indexOf((gap%12+12)%12):0;
         const octave=n.pitch?Math.floor(gap/12):0;
         const linked=n.turn||n.tied;
         const word=n.tied?'延音':n.turn?'转音':n.syllable||'休止';
         let body=rect(xx-unit/2,0,unit*len,88);
         if(linked){
           const prev=i?x(marks[i-1].beat)+5:xx-unit/2;
-          const top=octave>0 || marks[i-1]?.pitch>=68?9:15;
+          const top=octave>0 || marks[i-1]?.pitch>=tonic+12?9:15;
           body+=`<path d="M ${prev} ${top} Q ${(prev+xx-5)/2} ${top-13} ${xx-5} ${top}" stroke="${ink}" stroke-width="1.5" fill="none"/>`;
         }
         body+=text(xx,34,digit,23,n.pitch?680:480);

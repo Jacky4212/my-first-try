@@ -49,14 +49,15 @@ function instrumentFixture(env={}){
   return {starter,start:opts=>instance.instruments({starter,...opts}),stats:()=>({decodes,contexts})};
 }
 
-test('both entry points preload the same small recordings with all 16 original keys',()=>{
-  for(const file of ['guitar.html','guitar-examples/tiantang-1.html']){
+test('the editor and guides preload the same small recordings with complete open bass tails',()=>{
+  for(const file of ['guitar.html','guitar-examples/tiantang-1.html','guitar-examples/ferry-lights.html']){
     const html=read(file);
     const tag=html.match(/<script async id="guitarStarter" src="[^"]*guitar-start\.js[^"]*"/);
     assert.ok(tag && tag.index<html.indexOf('guitar-performance.js'));
     assert.equal((html.match(/guitar-start\.js/g)||[]).length,1);
   }
   assert.ok(zlib.gzipSync(read('guitar-start.js')).length<230000);
+  for(const key of ['E2','A2','D3'])assert.ok(pack.guitar.keys[key][1]>10*pack.guitar.rate);
   for(const kind of ['guitar','piano']){
     const bank=pack[kind];
     const names=kind==='guitar'?'E2 A2 D3 G3 B3 E4 A4 D5'.split(' '):sound.pianoRoots.map(k=>k[1]);
@@ -164,6 +165,74 @@ test('local HTML uses the installed recordings and a missing pack can still use 
   assert.equal(installed[1].buffer.length,1100);
   const legacy=instrumentFixture().start({starter:null,store:{decode:async(_,url)=>url}});
   assert.equal((await legacy.load('piano'))[3],'piano-samples/C4.mp3');
+});
+
+test('one-bar previews ring out, loops close promptly and pinch counts follow the written attack',()=>{
+  const notes=[1,2,5].map(string=>Object.freeze({beat:0,pitch:64-string,string,duration:1}));
+  notes.push(Object.freeze({beat:.5,pitch:62,string:2,duration:.5}));
+  const line=[{pitch:60,beat:0,duration:1}];
+  function render(options){
+    const g=[],p=[];
+    const s={...sound,
+      playString(ctx,graph,samples,n,at,skip,beat,timing,picks){g.push({beat,timing,picks});},
+      playPiano(ctx,bus,bank,n){p.push(n);return n.hold+n.fade;}
+    };
+    const v=engine({GuitarSound:s}).voices({},{
+      clock:()=>0,spb:1,piano:[],scoreEnd:1,right:1,...options
+    });
+    v.guitar([{notes}]);
+    v.melody([],line,{});
+    for(const event of v.queue)event.startVoice(event.beat,0);
+    return {g,p};
+  }
+  const preview=render({barPreview:true}),loop=render({range:{start:0,end:1}});
+  assert.deepEqual(preview.g.map(n=>n.picks).sort(),[1,3,3,3]);
+  assert.equal(preview.g.filter(n=>n.timing.fade>.25).length,3);
+  assert.ok(preview.p[0].fade>1);
+  for (const {beat,timing} of loop.g) assert.ok(beat+timing.hold+timing.fade<=1.08);
+  assert.ok(loop.p[0].hold+loop.p[0].fade<=1.08);
+});
+
+function stringTimes(bars,opts={},start=0){
+  const heard=[];
+  const s={...sound,playString(ctx,graph,bank,note,at,skip,beat,timing){
+    heard.push({note,at,beat,...timing});
+  }};
+  const v=engine({GuitarSound:s}).voices({},{clock:()=>0,spb:1,scoreEnd:8,...opts});
+  v.guitar(bars,start);
+  for(const e of v.queue)e.startVoice();
+  return heard.sort((a,b)=>a.at-b.at);
+}
+
+test('a free bass crosses other strings and blank beats until a pick, rest, changed grip or palm mute',()=>{
+  const bass=Object.freeze({beat:0,string:4,fret:0,pitch:50,duration:1});
+  const chord=Object.freeze({beat:1,string:3,fret:0,pitch:55,duration:3,grip:[-1,-1,0,0,0,3]});
+  const notes=[bass,chord,{...bass,beat:3.5}];
+  const [first]=stringTimes([{notes}]);
+  assert.ok(first.hold>3.48 && first.hold+first.fade<3.59);
+  for(const bar of [
+    {notes,rests:[2]},
+    {notes:[...notes,{...chord,beat:2,grip:[-1,0,2,0,2,0]}]},
+    {notes:[...notes,{...chord,beat:2,muted:true,muteAll:true}]}
+  ]){
+    const [cut]=stringTimes([bar]);
+    assert.equal(cut.hold,2);
+    assert.ok(cut.fade>0 && cut.fade<=.1);
+  }
+  const [common]=stringTimes([{notes:[{...bass,fret:2,pitch:52},{...chord,grip:[-1,0,2,0,2,0]}]}]);
+  assert.equal(common.hold,4);
+  const [range]=stringTimes([{notes}],{spb:.5,right:2,range:{start:0,end:2}});
+  assert.ok(range.hold>.98 && range.hold+range.fade<=1.08);
+});
+
+test('workbench looks across a bar line for a rest without playing the next bar twice',()=>{
+  const bass={beat:0,string:4,fret:0,pitch:50,duration:4};
+  const loop={bar:i=>{assert.equal(i,5);return {notes:[{...bass,beat:2}],rests:[1]};}};
+  const played=stringTimes([{notes:[bass]}],{scoreEnd:0,loop,spb:.5},4);
+  assert.equal(played.length,1);
+  assert.equal(played[0].beat,16);
+  assert.equal(played[0].hold,2.5);
+  assert.ok(played[0].fade<=.1);
 });
 
 test('piano and guitar share an audio clock through the intro, seeks and slow practice',()=>{

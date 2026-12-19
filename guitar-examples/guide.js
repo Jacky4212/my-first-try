@@ -33,7 +33,8 @@ const audioReady=new Promise(resolve=>{
 });
 const rows=[...document.querySelectorAll('.system')];
 const byKind=['chord','vocal','fret','beatpoint'].map(k=>[...document.querySelectorAll('g.'+k)]);
-const cues=[{id:'first',beat:0},{id:'verse',beat:lead[0].beat},{id:'chorus',beat:47.25},{id:'lastLine',beat:75.5}];
+const cues=[{id:'first',beat:0},{id:'verse',beat:lead[0].beat},
+ {id:'chorus',beat:example.cues.chorus},{id:'lastLine',beat:example.cues.lastLine}];
 const vols={g:100,p:80},enabled={g:true,p:true};
 let ctx,mix,timer,seq=0,frame=0,startSec=0,clock=0,rate=1,running=false,pending=false,loop=null,activeRow=-1,prevBar=-1,prevText='',dismiss,holdScroll=0;
 const symbol=id=>'<svg class="icon" aria-hidden="true"><use href="#ic-'+id+'"></use></svg>';
@@ -77,8 +78,11 @@ function show(sec,focus=false,cursor=true){
  const text=hint && hint.beat<=b && b<hint.beat+hint.duration?hint.syllable:'';
  const id=bar.index;
  if(id!==prevBar||text!==prevText){
-   const section=id<4?'前奏':id<12?'主歌':id<20?'副歌':'收尾';
-   get('patternName').textContent=id<4?'前奏指弹':id<12?'低 3 2 1 × 2':id<20?'民谣切分':'轻扫收尾';
+   const closing=id===bars.length-1 && chord.action.gentle;
+   const section=closing?'收尾':layout.sections[bar.section];
+   get('patternName').textContent=closing?'轻扫收尾':
+     bar.items.some(item=>item.tab) ? (bar.cells.some(c=>GuitarTab.isStrum(c.action.symbol))?'指弹与扫弦':'指弹') :
+     bar.pattern.title;
    get('pos').textContent=section+' '+String(id+1).padStart(2,'0')+(text?' · '+text:'');
    prevBar=id;prevText=text;
  }
@@ -225,7 +229,7 @@ get('rate').onclick=()=>{
  get('rate').querySelector('span').textContent=rate===1?'原速':'0.8×';
  get('rate').setAttribute('aria-pressed',String(rate!==1));get('rate').title=rate===1?'切换至 0.8 倍速':'回到原速';
  if(on)go(a,false);
- msg(rate===1?'原速 · 70 BPM':'慢练 · 56 BPM',1450)
+ msg((rate===1?'原速':'慢练')+' · '+Number((doc.tempo*rate).toFixed(1))+' BPM',1450)
 };
 get('loop').onclick=()=>{
  const s=at(),on=running||pending;

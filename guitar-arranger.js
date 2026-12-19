@@ -266,13 +266,21 @@ const GuitarArranger = (() => {
 
   function notesFor(item, shape, capo, tempo, resolve) {
     if (item.single) {
-      return item.single.rest ? [] : [{
-        pitch:item.single.pitch + capo, string:0, beat:0, duration:item.duration, velocity:90
-      }];
+      if (item.single.rest) return [];
+      const {strings,fret}=GuitarTab.locate(item.single.pitch);
+      // Keep string 0 for pitch-only tokens. Resolve the same position as
+      // the tab at playback, without reclassifying the saved score event.
+      return [{pitch:item.single.pitch+Number(capo),string:0,playString:strings[0],fret,
+        beat:0,duration:item.duration,velocity:90}];
     }
     const steps = item.tab ? GuitarTab.playSteps(item,shape,resolve) :
       item.pattern.frames ? item.strokes.map(s=>GuitarParts.rhythmStep(s,shape)) : item.strokes;
     return GuitarParts.strokeNotes(steps, item.duration, shape, capo, tempo);
+  }
+
+  // A written rest stops the hand. An empty subdivision lets it ring.
+  function rests(items,from=0) {
+    return items.filter(item=>item.single?.rest && item.beat>=from).map(item=>item.beat-from);
   }
 
   // A whole-bar cue skips only leading silence. Earlier piano notes (or
@@ -1690,5 +1698,5 @@ const GuitarArranger = (() => {
     };
   }
 
-  return {parse, music, timeline, introChoices, openingPlan, switchOpening, notesFor, barNotes, cueBeat, chordBars, previewTrack, progression, splitWord, harmonyPatches, workbenchChords, mount};
+  return {parse, music, timeline, introChoices, openingPlan, switchOpening, notesFor, rests, barNotes, cueBeat, chordBars, previewTrack, progression, splitWord, harmonyPatches, workbenchChords, mount};
 })();

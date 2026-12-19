@@ -52,6 +52,61 @@ test('the public guide and editor share the full, playable four-bar intro and pi
   assert.ok(bars.at(-1).cells.slice(1).every(c=>!c.strings.length));
 });
 
+test('Ferry Lights keeps its fingerpicking, syncopation, piano and lyric cues in the editable score',()=>{
+  const ferry=GuitarExamples.find(e=>e.slug==='ferry-lights');
+  const {sheet:s,slug,tonic,cues}=ferry, page=read('guitar-examples/'+slug+'.html');
+  assert.ok(ferry.original && page.includes('data-score="'+slug+'"') && page.includes('#arrange/'+slug));
+  assert.equal(new Set(GuitarExamples.map(e=>e.sheet.id)).size,GuitarExamples.length);
+  const m=GuitarArranger.music(s.music,()=>assert.fail('Missing pinned chord'));
+  const track=GuitarArranger.timeline(GuitarArranger.parse(s.content),m.byId(s.pattern),m.byName);
+  const view=guide.arrange(ferry);
+  assert.deepEqual(Array.from(view.sections),['前奏','主歌','副歌','尾奏']);
+  assert.equal(view.beats,96);
+  assert.equal(view.bars.length,24);
+  assert.equal(view.lead[0].beat*60/s.tempo,13.75);
+  for(const [beat,word] of [[16.5,'末'],[cues.chorus,'渡'],[cues.lastLine,'回']]){
+    assert.equal(view.lead.find(n=>n.beat===beat).syllable,word);
+  }
+  assert.equal(view.bars[4].cells.map(c=>c.action.symbol).join(''),'低3231323');
+  assert.equal(view.bars[12].cells.map(c=>c.action.symbol).join(''),'↓·↓↑·↑↓↑');
+  assert.ok(view.bars.at(-1).cells[0].action.gentle);
+  for(const rate of [1,.8]){
+    const tempo=s.tempo*rate;
+    const played=view.audio(tempo).flatMap((b,i)=>b.notes.map(n=>({...n,beat:i*4+n.beat})));
+    const edited=track.items.flatMap(i=>GuitarArranger.notesFor(i,m.chord(i.chord).strings,0,tempo,m.chord)
+      .map(n=>({...n,beat:i.beat+n.beat})));
+    assert.deepEqual(played,edited);
+    assert.equal(played.length,322);
+    const fourth=played.filter(n=>n.string===4);
+    assert.equal(fourth[0].fret,0);
+    assert.equal(fourth[1].beat,8.5);
+  }
+  const rows=Array.from({length:12},(_,i)=>guide.row(view,[i*2,i*2+1])).join('');
+  const marks=Array.from(rows.matchAll(/<g data-at="([\d.]+)" data-kind="vocal"[^>]+aria-label="主唱 · (\S+)  (\d+)"/g))
+    .filter(m=>!['休止','延音'].includes(m[2]));
+  assert.equal(marks.length,101);
+  const words=marks.filter(m=>m[2]!=='转音').map(m=>m[2]).join('');
+  assert.equal(words.length,95);
+  assert.equal(words,track.items.map(i=>i.text).join('').replace(/\s/g,''));
+  for(const [i,n] of s.lead.notes.entries()){
+    assert.equal(Number(marks[i][1]),n.beat);
+    const degree=Number(marks[i][3]);
+    assert.ok(degree>0 && [0,2,4,5,7,9,11][degree-1]===(n.pitch+12-tonic)%12);
+    assert.ok(n.beat+n.duration<=(s.lead.notes[i+1]?.beat??view.beats));
+  }
+});
+
+test('a pitch-only event uses its displayed string relative to the capo without changing its token',()=>{
+  const item=Object.freeze({single:GuitarParts.eventToken('@D3'),duration:1,beat:4});
+  const [n]=GuitarArranger.notesFor(item,null,3,72);
+  assert.equal(n.pitch,53);
+  assert.equal(n.string,0);
+  assert.equal(n.playString,4);
+  assert.equal(n.fret,0);
+  const rest=GuitarParts.eventToken('@R');
+  assert.deepEqual(Array.from(GuitarArranger.rests([{single:rest,beat:1},item,{single:rest,beat:5}],4)),[1]);
+});
+
 test('guide pages start with the score, with black notation and the guitar above the sung line',()=>{
   assert.doesNotMatch(html,/class="imprint"|双鱼小栈\s*\/\s*粤语弹唱/);
   const rows=svg.match(/<svg\b[\s\S]*?<\/svg>/g);

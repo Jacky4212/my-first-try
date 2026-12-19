@@ -16,7 +16,7 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parents[1]
 RATE = 22050
 SETS = {'guitar': 'E2 A2 D3 G3 B3 E4 A4 D5', 'piano': 'Ds3 Fs3 A3 C4 Ds4 Fs4 A4 C5'}
-LENGTH = {'guitar': 5.6, 'piano': 4.3}
+PIANO_SECONDS = 4.3
 
 
 def ffmpeg():
@@ -41,7 +41,9 @@ def render(kind):
         assert rate == sr and pcm.shape[1] == channels
         # Keep real decays (including stereo piano) rather than synthesizing
         # a tail or looping. The site uses the original long takes as they arrive.
-        end = min(round(LENGTH[kind] * sr), len(pcm))
+        # A bass string can ring through the next bar before the first
+        # full download completes. Its quiet tail costs little at VBR.
+        end = len(pcm) if kind == 'guitar' else min(round(PIANO_SECONDS * sr), len(pcm))
         entries[name] = [len(data), end]
         clip = pcm[:end].copy()
         fade = round(.08 * sr)
