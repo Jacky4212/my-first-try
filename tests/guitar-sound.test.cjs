@@ -34,6 +34,44 @@ test('the same take keeps its dynamics across scores, with a softer return and a
   assert.deepEqual(S.touch(note,2,45,3),full);
 });
 
+test('late resonance gets quieter without moving the attack or cutting any string short',()=>{
+  const trace=(touch,skip=0)=>{
+    const points=[];
+    const add=(v,t)=>points.push([t+skip,v]);
+    S.applyGain({setValueAtTime:add,linearRampToValueAtTime:add},0,touch.level,
+      2.4,1.4,skip,touch.support,touch);
+    return points;
+  };
+  for(const root of [40,45,50,55,59,64,69,74,undefined]){
+    const sweep=S.touch(stroke,0,root);
+    const picked=S.touch({...stroke,strum:false},0,root);
+    const soft=S.touch({...stroke,gentle:true},0,root);
+    assert.ok(sweep.tailDb>picked.tailDb && picked.tailDb>soft.tailDb);
+    assert.equal(S.touch({...stroke,muted:true},0,root).tailDb,0);
+    for(const touch of [sweep,picked,soft]){
+      const full=trace({...touch,tailDb:0}),lighter=trace(touch);
+      assert.deepEqual(lighter.map(p=>p[0]),full.map(p=>p[0]));
+      assert.deepEqual(lighter.filter(([t])=>t<=.06),full.filter(([t])=>t<=.06));
+      let last=1;
+      for(const [i,[t,v]] of lighter.entries()){
+        if(t<=.06 || i===lighter.length-1)continue;
+        const ratio=v/full[i][1];
+        assert.ok(ratio<last && ratio>.35);
+        if(t>=.78)assert.ok(ratio<.8);
+        last=ratio;
+      }
+      for(const age of [.57,2.83]){
+        const resumed=trace(touch,age).slice(2);
+        const rest=lighter.slice(-resumed.length);
+        resumed.forEach(([t,v],i)=>{
+          assert.ok(Math.abs(t-rest[i][0])<1e-8);
+          assert.equal(v,rest[i][1]);
+        });
+      }
+    }
+  }
+});
+
 test('a gentle sweep is quieter and slower, keeping every pitch, beat, direction and following attack',()=>{
   const shape=[3,2,0,0,0,3];
   for(const symbol of ['↓','↑','⇓']) for(const bpm of [40,70,120,300]) for(const span of [1/12,.25,1,2]){
@@ -319,6 +357,10 @@ test('seeking into a piano note preserves sample age and fades before the record
   assert.deepEqual(start,[[5,.635]]);
   assert.deepEqual(stop,[6.5]);
   assert.equal(record[0][0],0);
+  // A sustained key is lighter at 780 ms, including after a seek.
+  const v=record.find(([,t])=>Math.abs(t-5.28)<1e-8)[0];
+  const ratio=v/(1+note.lift*(1-Math.exp(-.78/.39)));
+  assert.ok(ratio>.67 && ratio<.8);
   const release=record.slice(1).filter(([,t])=>t>6.15 && t<=6.4);
   assert.ok(release.length>1 && release[0][0]>release.at(-1)[0]);
   assert.ok(record.at(-1)[0]<1e-8 && Math.abs(record.at(-1)[1]-6.5)<1e-8);

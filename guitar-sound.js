@@ -80,14 +80,13 @@ const GuitarSound = (() => {
     return {decode,cached,warm:url=>get(url).catch(()=>{})};
   }
 
-  // Trim the pick (dB) separately from the body of each recorded string.
-  // A2 starts louder than its neighbours but loses its fundamental early.
-  // Key by the actual recording, including when using a capo.
+  // Balance the attack and late resonance of the actual recording, even
+  // with a capo. E2 and D3 linger; A2 loses its fundamental much sooner.
   const guitarTakes={
-    40:{trim:-.25,lift:.12}, 45:{trim:-1.85,lift:2.90,time:.64},
-    50:{trim:-.20,lift:.14}, 55:{trim:-1.50,lift:1.15},
-    59:{trim:-.80,lift:1.13},64:{trim: .25,lift:1.32},
-    69:{trim: .22,lift:1.52},74:{trim:-.20,lift:1.62}
+    40:{trim:-.25,lift:.12,tailDb:7.9}, 45:{trim:-1.85,lift:2.90,tailDb:4.6,time:.64},
+    50:{trim:-.20,lift:.14,tailDb:7.9}, 55:{trim:-1.50,lift:1.15,tailDb:6.7},
+    59:{trim:-.80,lift:1.13,tailDb:7.2},64:{trim: .25,lift:1.32,tailDb:6},
+    69:{trim: .22,lift:1.52,tailDb:6},  74:{trim:-.20,lift:1.62,tailDb:6}
   };
   function touch(note,beat,root,picks=1) {
     const velocity=note.velocity || 90;
@@ -106,7 +105,13 @@ const GuitarSound = (() => {
     const level=velocity/180*pulse*(note.up ? 1.02 : note.strum ? .89 : .94)*
       10**((trim+accent)/20);
     const support=note.muted ? 0 : (take?.lift ?? .50)*(note.strum ? 1 : take ? .85 : .61);
-    return {level,support,attack:.002+soft*.004,time:take?.time};
+    // A normal sweep stacks several tails. Leave a little more body in a
+    // deliberate soft brush, and let the existing palm mute do its own cut.
+    let tailDb=take?.tailDb ?? 5;
+    if (note.muted) tailDb=0;
+    else if (note.gentle) tailDb*=.76;
+    else if (note.strum) tailDb+=1.2;
+    return {level,support,tailDb,attack:.002+soft*.004,time:take?.time};
   }
 
   // gap is the time to the next attack on THIS string. An unplayed
@@ -165,16 +170,24 @@ const GuitarSound = (() => {
     if (fade<.12) return Math.pow(smooth,1.42);
     return smooth*(.40+.60*Math.exp(-3.6*x*x));
   }
-  function applyGain(gain,at,level,hold,fade,skip,support=0,{time=support>.6 ? .46 : .295,attack=.002}={}) {
+  function applyGain(gain,at,level,hold,fade,skip,support=0,
+    {time=support>.6 ? .46 : .295,attack=.002,tailDb=0}={}) {
     // Resume at the sample's current age. Only ramp in for a few ms to
     // prevent a click when resuming in the middle of a waveform.
     const ramp=Math.min(skip ? .007 : attack,(hold+fade-skip)*.35);
     const from=skip+ramp;
-    // Ease the compensation in after the attack. Stop adding gain at lift-off.
-    const body=t=>level*(1+support*(1-Math.exp(-Math.min(hold,t)/time)));
+    // Keep the first 60 ms intact. Ease the older sound into the background
+    // by sample age, so seeking, long open strings and rests follow the same
+    // curve. Only the recording compensation stops changing at lift-off.
+    const body=t=>{
+      const supported=level*(1+support*(1-Math.exp(-Math.min(hold,t)/time)));
+      if (!tailDb || t<=.06) return supported;
+      const decay=1-Math.exp((.06-t)/.46);
+      return supported*10**(-tailDb*decay/20);
+    };
     gain.setValueAtTime(0,at);
     gain.linearRampToValueAtTime(body(from)*amplitude(from,hold,fade),at+ramp);
-    if (support) for (const t of [.06,.18,.38,.78,1.3]) {
+    if (support || tailDb) for (const t of [.06,.18,.38,.78,1.3,2.25]) {
       if (from<t && t<hold) gain.linearRampToValueAtTime(body(t),at+t-skip);
     }
     // The string or piano is still vibrating here. A step to the final
@@ -182,7 +195,7 @@ const GuitarSound = (() => {
     if (from<hold) gain.linearRampToValueAtTime(body(hold),at+hold-skip);
     for (let i=1;i<=14;i++) {
       const t=hold+fade*i/14;
-      if (t>from) gain.linearRampToValueAtTime(body(hold)*amplitude(t,hold,fade),at+(t-skip));
+      if (t>from) gain.linearRampToValueAtTime(body(t)*amplitude(t,hold,fade),at+(t-skip));
     }
   }
 
@@ -375,7 +388,7 @@ const GuitarSound = (() => {
     const touch=filter(ctx,'highshelf',2350,1,note.treble);
     src.buffer=buffer;
     src.playbackRate.value=note.rate;
-    applyGain(env.gain,at,note.level,hold,end-hold,age,note.lift,{time:.39});
+    applyGain(env.gain,at,note.level,hold,end-hold,age,note.lift,{time:.39,tailDb:4.1});
     src.connect(touch); touch.connect(env); env.connect(bus);
     const stop=at+end-age;
     src.start(at,note.offset+age*note.rate);
