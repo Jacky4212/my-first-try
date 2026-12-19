@@ -679,7 +679,7 @@
 </dialog>
 
 <script src="guitar-library.js?v=20261214i"></script>
-<script src="guitar-examples.js?v=20261220a"></script>
+<script src="guitar-examples.js?v=20261220b"></script>
 <script src="guitar-rhythms.js?v=20261215e"></script>
 <script src="guitar-sound.js?v=20261220a"></script>
 <script src="guitar-performance.js?v=20261220a"></script>
@@ -765,7 +765,7 @@ const publishedExamples=typeof GuitarExamples==='undefined' ? [] : GuitarExample
 const sharedScores=publishedExamples.map(example=>({
   id:example.slug,example,title:example.sheet.title,artist:example.sheet.artist
 }));
-const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261220a';
+const exampleLink=example=>'guitar-examples/'+example.slug+'.html?v=20261220b';
 var homeSheets=[];
 function refreshHomeSheets(){
   homeSheets=Object.values(ctLoadAll()).filter(t=>t.listed===true)
@@ -2476,7 +2476,6 @@ function showScoreExamples(host,filter=''){
   const query=filter.trim().toLowerCase();
   host.replaceChildren();
   for(const example of publishedExamples){
-    if(!edit && example.original)continue;
     const {sheet,slug,description}=example;
     if(query && ![sheet.title,sheet.artist].some(s=>s.toLowerCase().includes(query)))continue;
     const item=document.createElement(edit?'button':'a');

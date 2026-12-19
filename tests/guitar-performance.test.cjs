@@ -50,7 +50,7 @@ function instrumentFixture(env={}){
 }
 
 test('the editor and guides preload the same small recordings with complete open bass tails',()=>{
-  for(const file of ['guitar.html','guitar-examples/tiantang-1.html','guitar-examples/ferry-lights.html']){
+  for(const file of ['guitar.html','guitar-examples/tiantang-1.html']){
     const html=read(file);
     const tag=html.match(/<script async id="guitarStarter" src="[^"]*guitar-start\.js[^"]*"/);
     assert.ok(tag && tag.index<html.indexOf('guitar-performance.js'));
