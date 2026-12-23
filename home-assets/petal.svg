@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="60" viewBox="0 0 96 60">
+  <!-- 左半是迎光的卷边，右半是映着蓝紫星云的背面。 -->
+  <defs>
+    <linearGradient id="silk" x1=".12" y1="0" x2=".83" y2="1">
+      <stop stop-color="#ffbcb0"/>
+      <stop offset=".42" stop-color="#f85b79"/>
+      <stop offset="1" stop-color="#923771"/>
+    </linearGradient>
+    <linearGradient id="dusk" x1=".85" y1=".1" x2=".16" y2=".89">
+      <stop stop-color="#ffb8cf"/>
+      <stop offset=".4" stop-color="#d674a7"/>
+      <stop offset="1" stop-color="#9c7bce"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#silk)" d="M7 52C14 43 3 37 7 23Q9 12 18 12Q25 14 28 9C33 4 43 6 43 18C44 38 26 44 7 52Z"/>
+  <path fill="#ffd3ad" fill-opacity=".83" d="M7 25Q10 8 23 12Q28 11 31 7Q38 4 42 12C33 4 33 18 23 17Q13 14 7 25Z"/>
+  <path fill="#a13871" d="M7 52Q23 44 29 24L28 34Q38 28 43 13C46 38 26 44 7 52Z"/>
+  <path fill="none" stroke="#ffe9e5" stroke-opacity=".8" stroke-width="1.65" d="M7 51Q42 38 43 18Q43 6 34 7"/>
+  <g transform="translate(48)">
+    <path fill="url(#dusk)" d="M39 53C31 44 8 44 5 24Q2 9 11 6C22 3 22 14 29 14C45 15 33 41 39 53Z"/>
+    <path fill="#96529f" d="M39 53Q34 42 28 38Q6 26 9 7C1 12 4 29 12 36Q17 41 25 45Z"/>
+    <path fill="#ffcace" d="M9 7C18 2 24 14 30 14Q38 15 37 29Q35 19 28 19C17 19 22 8 9 7Z"/>
+    <path fill="none" stroke="#efe3ff" stroke-opacity=".82" stroke-width="1.65" d="M38 52Q36 45 19 40Q6 33 5 20Q4 11 10 7"/>
+  </g>
+</svg>

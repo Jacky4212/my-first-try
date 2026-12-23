@@ -1,0 +1,117 @@
+/* 双鱼小栈 · 基础样式，吉他谱另有专用布局与控件 */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  min-height: 100vh;
+  background: linear-gradient(145deg, #1a1d4e 0%, #301d5e 30%, #1d3d5e 60%, #2a1f60 100%);
+  color: #e8e0f0;
+}
+:focus-visible { outline: 2px solid #ffe1a7; outline-offset: 3px; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #b3b4d877; border-radius: 8px; }
+.footer { text-align: center; padding: 32px 8px 20px; color: #c3badd; font-size: 13px; letter-spacing: 1px; }
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* 首页、实验、学习与小游戏 */
+.site {
+  --ink: #fbf6ff;
+  --secondary: #d4cfe9;
+  --pink: #ffaccf;
+  --mint: #93e5d3;
+  --violet: #d8c6ff;
+  --edge: #e2ddff29;
+  --glass: linear-gradient(120deg, #e6dcff12, #d2edff08), #22254c80;
+  --gutter: clamp(12px, 4vw, 24px);
+  --page-width: 940px;
+  color-scheme: dark;
+  color: var(--ink);
+  min-height: 100svh;
+  background:
+    radial-gradient(65% 30rem at 80% -4rem, #7a57c633, transparent),
+    linear-gradient(147deg, #191d48, #2d2056 31%, #1d395b 69%, #281f52);
+  padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right))
+           max(16px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+  -webkit-tap-highlight-color: transparent;
+}
+.site [hidden] { display: none !important; }
+.site :where(button, input, select) { color: inherit; font: inherit; }
+.site :where(a, button) { touch-action: manipulation; }
+.site a { color: inherit; text-decoration: none; }
+.site button { cursor: pointer; border: 0; background: none; }
+.site button:disabled { opacity: .5; cursor: default; }
+.site svg.ui-icon { flex: none; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.site .visually-hidden, .site .skip-link:not(:focus) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.site .skip-link:focus { position: fixed; z-index: 99; top: 12px; left: 12px; padding: 12px 20px; border-radius: 12px; background: #241d49; }
+.site .hdr, .site main { width: min(100%, var(--page-width)); margin-inline: auto; }
+.site .hdr { padding-block: clamp(6px, 2.5vh, 28px) clamp(14px, 2.5vh, 24px); }
+.site .back-home {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px;
+  font-size: 14px; font-weight: 600; color: var(--secondary); border-radius: 10px;
+}
+.site .back-home:hover { color: var(--pink); }
+.site .hdr h1 {
+  display: flex; align-items: center; gap: 10px; font-size: clamp(26px, 4.8vw, 36px);
+  font-family: 'Songti SC', 'STZhongsong', 'Noto Serif CJK SC', SimSun, serif;
+  font-weight: 700; letter-spacing: .04em; line-height: 1.35;
+}
+.site .hdr h1 .home-icon { width: 1.25em; height: 1.25em; }
+.site .hdr p { color: var(--secondary); line-height: 1.65; margin-top: 5px; font-size: 14px; }
+.site .surface { border: 1px solid var(--edge); border-radius: 22px; background: var(--glass); box-shadow: 0 14px 36px #0c0f2d1f; }
+.site .switcher {
+  display: flex; gap: 4px; padding: 4px; border-radius: 17px;
+  background: #120f32a1; border: 1px solid #d8caff25;
+}
+.site .switcher button {
+  flex: 1; min-height: 42px; padding: 6px; font-size: 15px; font-weight: 600; border-radius: 12px;
+  color: var(--secondary); transition: color .18s, background-color .18s;
+}
+.site .switcher button:hover { background-color: #ffffff0d; color: var(--ink); }
+.site .switcher button.active {
+  background: linear-gradient(115deg, #f5abce34, #c9b3ff26), #3b315d;
+  color: #fff5fc; box-shadow: inset 0 0 0 1px #fac7eb4d, 0 2px 8px #1e142a24;
+}
+.site .action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 16px; min-height: 44px; color: var(--ink); font-size: 15px; font-weight: 600;
+  background: #ffffff0e; border: 1px solid var(--edge); border-radius: 13px;
+  transition: background-color .18s, box-shadow .18s, transform .18s;
+}
+.site .action.primary { color: #191931; background: var(--mint); border-color: transparent; }
+.site .action[aria-pressed="true"] { background: #9bead420; color: var(--mint); border-color: #9bead483; }
+@media (hover: hover) {
+  .site .action:hover:not(:disabled) { box-shadow: inset 0 0 0 60px #ffffff17; transform: translateY(-1px); }
+}
+.site .action:active:not(:disabled) { transform: scale(.97); }
+
+/* 原有的双鱼小栈插画图标，5 列 × 2 行 */
+.home-icon {
+  display: block; flex: none; width: 22px; height: 22px;
+  background: url("home-icons.svg") no-repeat 0 0 / 500% 200%;
+}
+.icon-book     { background-position:  25%   0%; }
+.icon-flower   { background-position:  50%   0%; }
+.icon-pendulum { background-position: 100%   0%; }
+.icon-guitar   { background-position:   0% 100%; }
+.icon-gamepad  { background-position:  25% 100%; }
+.icon-tomato   { background-position:  50% 100%; }
+.icon-chart    { background-position:  75% 100%; }
+.icon-tv       { background-position: 100% 100%; }
+
+@media (max-width: 480px) {
+  .site .hdr { padding-block: 6px 15px; }
+  .site .surface { border-radius: 18px; }
+  .site .switcher button { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site :not(.p), .site :not(.bg-flow)::before, .site :not(.bg-flow)::after { animation: none !important; transition: none !important; }
+}
+@media (forced-colors: active) {
+  .site button { border: 1px solid ButtonText; }
+  .site button.active, .site [aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -4px; }
+}
