@@ -7,7 +7,7 @@
 <script async id="guitarStarter" src="guitar-start.js?v=20261220a" onerror="this.remove()"></script>
 <link rel="stylesheet" href="common.css">
 <meta name="theme-color" content="#1a1d4e">
-<link rel="stylesheet" href="guitar-studio.css?v=20261218a">
+<link rel="stylesheet" href="guitar-studio.css?v=20261223a">
 <link rel="stylesheet" href="guitar-arranger.css?v=20261216a">
 <link rel="stylesheet" href="guitar-lyrics.css?v=20261215d">
 <link rel="stylesheet" href="guitar-workbench.css?v=20261215e">
@@ -46,6 +46,7 @@
   <symbol viewBox="0 0 24 24" id="gi-scroll"><path d="M5 5h14M5 10h14M5 15h5m4 1 3 3 3-3M17 14v5"/></symbol>
   <symbol viewBox="0 0 24 24" id="gi-volume"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
   <symbol viewBox="0 0 24 24" id="gi-mic"><path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></symbol>
+  <symbol viewBox="0 0 24 24" id="gi-desktop"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-4v4M6 10h2l1.5-3 3 6 2-5 1.5 2h2"/></symbol>
   <symbol viewBox="0 0 24 24" id="gi-undo"><path d="M8 5 3 10l5 5M4 10h10a6 6 0 0 1 6 6v2"/></symbol>
   <symbol viewBox="0 0 24 24" id="gi-redo"><path d="m16 5 5 5-5 5m4-5H10a6 6 0 0 0-6 6v2"/></symbol>
   <symbol viewBox="0 0 24 24" id="gi-score"><path d="M3 4h6q3 0 3 3v14q0-3-3-3H3ZM21 4h-6q-3 0-3 3v14q0-3 3-3h6Z"/></symbol>
@@ -196,14 +197,24 @@
           <h3>从音频生成六线谱</h3>
           <p class="hint">拖入歌曲或录一段吉他。生成的谱可试听、改编、配歌词和导出 PDF。</p>
           <div class="tsc-config">
-            <label>音源<select id="tscMode"><option value="backing">歌曲 · 只扒伴奏</option><option value="song">歌曲 · 伴奏和主唱</option><option value="guitar">纯吉他</option></select></label>
+            <label>识别<select id="tscMode"><option value="backing">歌曲伴奏</option><option value="song">伴奏与主唱</option><option value="guitar">纯吉他</option></select></label>
             <label>拍号<select id="tscMeter"><option value="4">4/4</option><option value="3">3/4</option></select></label>
             <label>速度<input id="tscBpm" type="number" min="20" max="300" inputmode="numeric" placeholder="自动" aria-label="指定 BPM，留空自动检测"></label>
           </div>
-          <div class="tsc-btns">
+          <div class="tsc-btns" id="tscSources">
             <button class="primary" id="tscPick"><svg class="gi" aria-hidden="true"><use href="#gi-upload"></use></svg>选择音频</button>
-            <button id="tscRec" aria-pressed="false"><svg class="gi" aria-hidden="true"><use href="#gi-mic"></use></svg>录音</button>
+            <button id="tscDesktop" aria-describedby="tscSourceHelp"><svg class="gi" aria-hidden="true"><use href="#gi-desktop"></use></svg>电脑内录</button>
+            <button id="tscRec" aria-label="麦克风录音"><svg class="gi" aria-hidden="true"><use href="#gi-mic"></use></svg>麦克风</button>
           </div>
+          <p id="tscSourceHelp">内录只取声音。选播放器窗口，勾选「共享音频」。<br>若共享系统音频，其他应用的声音也会录入。</p>
+          <div id="tscRecording" hidden>
+            <div class="tsc-rec-state"><span id="tscRecSource"></span><span id="tscRecTime" role="timer" hidden></span></div>
+            <div class="tsc-btns">
+              <button id="tscRecFinish" hidden><svg class="gi" aria-hidden="true"><use href="#gi-stop"></use></svg>停止并扒谱</button>
+              <button id="tscRecDiscard">取消</button>
+            </div>
+          </div>
+          <p id="tscRecStatus" role="status" aria-atomic="true"></p>
           <p class="sub">MP3、WAV、OGG、FLAC、M4A、WebM · 最大 50 MB<br>可同时选择一份 LRC 歌词，优先按时间配词</p>
           <label id="tscWordsOption" hidden><input id="tscWords" type="checkbox" checked>本机听词 · 仅文字，需校对</label>
           <label id="tscSaveOption" hidden><input id="tscRemember" type="checkbox">在本机保留转录记录，不含音频</label>
@@ -693,6 +704,7 @@
 <script src="guitar-transcriber/easy.js?v=20261215h"></script>
 <script src="guitar-transcriber/easy_view.js?v=20261215h"></script>
 <script src="guitar-transcriber/browser.js?v=20261215h"></script>
+<script src="guitar-transcriber/recorder.js?v=20261223a"></script>
 <script src="guitar-transcriber/lead.js?v=20261214i"></script>
 <script src="guitar-transcriber/tab_renderer.js?v=20261215h"></script>
 <script src="guitar-tab-editor.js?v=20261216d"></script>
@@ -1422,7 +1434,6 @@ var tscClose = document.getElementById('tscClose');
 var tscUpload = document.getElementById('tscUpload');
 var tscFile = document.getElementById('tscFile');
 var tscPick = document.getElementById('tscPick');
-var tscRec = document.getElementById('tscRec');
 var tscProg = document.getElementById('tscProg');
 var tscProgTxt = document.getElementById('tscProgTxt');
 var tscProgBar = document.getElementById('tscProgBar');
@@ -1479,21 +1490,8 @@ tscImportFile.onchange=()=>{
   tscImportFile.value='';
 };
 
-var recording = false;
-var mediaRecorder = null;
-var audioChunks = [];
 var currentMidiUrl = null;
-var _recMimeType = null;
 var _currentTaskId = null;
-
-// 浏览器兼容的 MediaRecorder MIME 类型检测
-function _bestRecMimeType() {
-  var types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/wav'];
-  for (var i = 0; i < types.length; i++) {
-    if (MediaRecorder.isTypeSupported(types[i])) return types[i];
-  }
-  return ''; // 浏览器自己选
-}
 
 function showEl(el){ el.classList.add('on'); }
 function hideEl(el){ el.classList.remove('on'); }
@@ -1509,9 +1507,10 @@ var renameField=document.getElementById('renameField');
 var renameStatus=document.getElementById('renameStatus');
 var connection=document.getElementById('tscConnection');
 var reconnect=document.getElementById('tscReconnect');
-var tscGeneration=0, pollTimer=null, historyVersion=0, recordTimer=null;
+var tscGeneration=0, pollTimer=null, historyVersion=0;
 var activeRequest=null;
 function resetTranscription(){
+  tscRecorder.reset();
   ++tscGeneration;
   clearTimeout(pollTimer);
   if(activeRequest)activeRequest.abort();
@@ -1537,7 +1536,7 @@ tscCard.addEventListener('click',function(){
 function closeTranscriber(enteringEditor=false){
   ++historyVersion;
   if(_currentTaskId)fetch(API+'/api/cancel/'+encodeURIComponent(_currentTaskId),{method:'POST'}).catch(()=>{});
-  stopRecording(true); resetTranscription(); stopPlayback();
+  resetTranscription(); stopPlayback();
   if(enteringEditor!==true)easyView.releaseFile();
   if(location.hash==='#transcribe')ctRoute('');
   unmountPanel(tscOvl,tscCard);
@@ -1761,68 +1760,8 @@ async function handleFile(file,lyricFile){
   }
 }
 
-tscRec.addEventListener('click',function(){
-  if(recording)stopRecording();
-  else startRecording();
-});
-function recordingControls(active){
-  tscPick.disabled=tscDemo.disabled=document.getElementById('tscImport').disabled=active;
-  document.getElementById('tscExamples').inert=active;
-  document.getElementById('tscHistory').inert=active;
-  tscRec.disabled=false;
-  tscRec.classList.toggle('on',active);
-  tscRec.setAttribute('aria-pressed',String(active));
-  if(!active)tscRec.innerHTML=icon('mic')+'录音';
-}
-async function startRecording(){
-  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){
-    showError('此浏览器无法录音，请使用支持录音的浏览器或选择音频文件。');return;
-  }
-  var stream,token=tscGeneration;
-  recordingControls(true);
-  tscRec.disabled=true; tscRec.textContent='正在连接麦克风…';
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    if(token!==tscGeneration){stream.getTracks().forEach(function(t){t.stop();});return;}
-    audioChunks=[];
-    _recMimeType=_bestRecMimeType();
-    mediaRecorder=new MediaRecorder(stream,_recMimeType?{mimeType:_recMimeType}:{});
-    var actual=mediaRecorder.mimeType || _recMimeType || 'audio/webm';
-    var ext=actual.split(';')[0].split('/')[1] || 'webm';
-    mediaRecorder.ondataavailable=function(e){audioChunks.push(e.data);};
-    mediaRecorder.onstop=function(){
-      stream.getTracks().forEach(function(t){t.stop();});
-      if(token!==tscGeneration)return;
-      clearInterval(recordTimer);
-      recording=false; recordingControls(false);
-      var blob=new Blob(audioChunks,{type:actual});
-      handleFile(new File([blob],'recording.'+(ext==='mp4'?'m4a':ext),{type:actual}));
-    };
-    mediaRecorder.start(); recording=true;
-    tscRec.disabled=false;
-    var start=Date.now();
-    function tick(){
-      var seconds=Math.floor((Date.now()-start)/1000);
-      tscRec.textContent='■ 停止录音 '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
-    }
-    tick(); recordTimer=setInterval(tick,1000);
-  }catch(error){
-    if(stream)stream.getTracks().forEach(function(t){t.stop();});
-    if(token===tscGeneration){recordingControls(false);showError('无法访问麦克风，请检查浏览器的录音权限。');}
-  }
-}
-function stopRecording(skipUpload){
-  clearInterval(recordTimer);
-  if(mediaRecorder && recording){
-    if(skipUpload){
-      mediaRecorder.onstop=null;
-      mediaRecorder.stream.getTracks().forEach(function(t){t.stop();});
-    }
-    if(mediaRecorder.state!=='inactive')mediaRecorder.stop();
-    recording=false;
-  }
-  recordingControls(false);
-}
+const tscRecorder=GuitarRecorder.attach(handleFile);
+
 function pollTask(token,file,companion){
   pollTimer=setTimeout(async function(){
     if(token!==tscGeneration)return;
